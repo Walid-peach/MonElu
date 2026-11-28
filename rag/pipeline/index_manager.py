@@ -21,7 +21,7 @@ from psycopg2 import sql
 load_dotenv()
 
 from rag.pipeline.chunker import chunk_all  # noqa: E402
-from rag.pipeline.embedder import embed_and_store  # noqa: E402
+from rag.pipeline.embedder import embed_and_store, tag_embedding_model  # noqa: E402
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
@@ -117,27 +117,25 @@ def _create_staging_table() -> None:
                     sql.Identifier(_STAGING_TABLE)
                 )
             )
+            tag_embedding_model(cur, _STAGING_TABLE)
         conn.commit()
     finally:
         conn.close()
 
 
 def _populate_staging_table() -> None:
-    """Embed every chunk type into the staging table."""
+    """Embed every chunk type into the staging table, reusing unchanged vectors."""
+    from rag.pipeline.chunk_law_summaries import law_summary_chunks
+    from rag.pipeline.chunk_notable_deputies import notable_deputy_chunks
+
     print("Step 1/3: Building base chunks...")
     chunks = chunk_all()
-    print(f"Starting embedding — {len(chunks)} chunks to process.\n")
-    embed_and_store(chunks, table=_STAGING_TABLE)
-
     print("\nStep 2/3: Building notable deputy chunks...")
-    from rag.pipeline.chunk_notable_deputies import build_notable_deputy_index
-
-    build_notable_deputy_index(100, table=_STAGING_TABLE)
-
-    print("\nStep 3/3: Building law summary chunks...")
-    from rag.pipeline.chunk_law_summaries import build_law_summary_index
-
-    build_law_summary_index(20, table=_STAGING_TABLE)
+    chunks += notable_deputy_chunks(100)
+    print("Step 3/3: Building law summary chunks...")
+    chunks += law_summary_chunks(20)
+    print(f"\nStoring {len(chunks)} chunks.\n")
+    embed_and_store(chunks, table=_STAGING_TABLE)
 
 
 def _build_full_index_atomic() -> None:
