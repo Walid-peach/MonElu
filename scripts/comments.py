@@ -37,8 +37,6 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "comment-baseline.json"
 JS_LISTER = ROOT / "frontend" / "scripts" / "list-comments.mjs"
 
-EXCLUDED_PREFIXES = ("archive/",)
-
 HASH_SUFFIXES = {".yml", ".yaml", ".sh", ".toml"}
 HASH_NAMES = {"Makefile"}
 JS_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"}
@@ -245,11 +243,7 @@ def tracked_files() -> list[str]:
     listed = subprocess.run(
         ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, text=True
     ).stdout.split("\0")
-    return sorted(
-        path
-        for path in listed
-        if path and not path.startswith(EXCLUDED_PREFIXES) and (ROOT / path).is_file()
-    )
+    return sorted(path for path in listed if path and (ROOT / path).is_file())
 
 
 def language(path: str) -> str | None:

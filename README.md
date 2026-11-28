@@ -20,7 +20,7 @@ MonÉlu is a civic transparency platform that makes the voting record of every d
 | **Phase 2** — Intelligence layer | **Live** | Semantic search over the legislative corpus (RAG, pgvector, Groq LLM) |
 | **Phase 3** — Automated refresh | **Live** | GitHub Actions daily cron — ingest + dbt run + RAG re-index |
 | **Phase 4** — dbt transformation layer | **Live** | Staging → intermediate → marts; lineage docs on GitHub Pages |
-| **Phase 5** — AWS infrastructure | **Deferred** | Terraform IaC archived to `archive/infra-aws/` — modeled an architecture never built; Railway + Supabase cover current load |
+| **Phase 5** — AWS infrastructure | **Deferred** | Terraform IaC deleted (last held by commit `ec084312`) - modeled an architecture never built; Railway + Supabase cover current load |
 | **Phase 6** — CI/CD | **Live** | PR gates (ruff, pytest, dbt test bot), deploy workflow |
 
 ---
@@ -358,16 +358,6 @@ rag/
 **Index stats (2026-07, refresh with `make rag-stats`):** ~5,900 chunks - 5,105 vote · 645 deputy · 102 notable_deputy · 20 law_summary · 12 party · 1 global_stats. ~$0.006 to embed the full corpus · $0 per query beyond the question embedding.
 
 The IVFFlat index was dropped (migration 003) - at this corpus size an exact cosine scan is faster and gives perfect recall. The notable-deputy retrieval pin was removed with it (MON-76): an MLflow pin-on/pin-off run showed the exact scan already ranks the deputy's own chunk first. See ADR-008 in [`docs/decisions.md`](docs/decisions.md).
-
----
-
-## Infrastructure (archived)
-
-The AWS Terraform stack moved to `archive/infra-aws/` — it modeled an
-Airflow+Spark architecture that was never built, with no compute for the
-actual FastAPI app. See ADR-021. `networking`, `s3`, and `rds` modules are
-kept as reference for a future AWS migration; `ec2` does not survive that
-design.
 
 ---
 

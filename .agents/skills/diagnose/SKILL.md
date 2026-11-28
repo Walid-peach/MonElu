@@ -36,7 +36,7 @@ Per axis, the core surfaces are:
 - `rag`: `rag/` (chunker, embedder, retriever, prompts, chain, sql_router), eval suite honesty
 - `cicd`: `.github/workflows/`, gates that can silently pass, pins, concurrency, notifications
 - `deploy-config`: `railway.json`, `requirements*.txt` pin coherence, env-var contract vs `.env.example`
-- `infra`: `archive/infra-aws/` status, Railway/Supabase/Vercel config drift vs docs
+- `infra`: Railway/Supabase/Vercel config drift vs docs
 - `frontend`: `frontend/src/`, build health, caching/revalidate coherence, accessibility, CI coverage
 - `tests`: what CI actually runs vs what exists, rot, mock-only tests, missing tiers
 

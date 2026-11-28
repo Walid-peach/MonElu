@@ -450,7 +450,7 @@ Do not assume dbt has run before the API starts serving a new deployment.
 **Date:** 2026-06-16
 **Status:** Final
 
-**Decision:** The Terraform IaC moved from `infra/` to `archive/infra-aws/`.
+**Decision:** The Terraform IaC moved from `infra/` to `archive/infra-aws/` (deleted since, ADR-052: commit `ec084312` holds it).
 The `terraform.yml` CI workflow was deleted. This supersedes ADR-004.
 
 **Reason:** The diagnostic audit (infra axis, 2026-06-11) found the stack was
@@ -903,7 +903,7 @@ A `DELETE`-based purge is also a real behavior change worth flagging explicitly:
 **Status:** Final
 **Related:** ADR-021 (MON-46, the AWS half of the same dead architecture)
 
-**Decision:** The local Airflow/MinIO stack moves from the live tree to `archive/airflow-local/`, next to `archive/infra-aws/`. This covers `ingestion/dags/` (both DAGs), `ingestion/utils/bronze_writer.py`, `quality/expectations/` (the Great Expectations suites, used only by these DAGs), `Dockerfile.airflow`, `docker-compose.airflow.yml`, `requirements-airflow.txt`, `scripts/setup_minio.py`, and `tests/test_bronze_writer.py`. The nine Makefile targets that drive this stack (`setup-minio`, `airflow-up`, `airflow-down`, `airflow-logs`, `minio-up`, `airflow-ui`, `minio-ui`, `dag-deputies`, `dag-votes`) and the Airflow/MinIO block in `.env.example` are removed rather than archived, since they are pure orchestration with nothing to preserve as reference.
+**Decision:** The local Airflow/MinIO stack moves from the live tree to `archive/airflow-local/`, next to `archive/infra-aws/` (both deleted since, ADR-052: commit `ec084312` holds them). This covers `ingestion/dags/` (both DAGs), `ingestion/utils/bronze_writer.py`, `quality/expectations/` (the Great Expectations suites, used only by these DAGs), `Dockerfile.airflow`, `docker-compose.airflow.yml`, `requirements-airflow.txt`, `scripts/setup_minio.py`, and `tests/test_bronze_writer.py`. The nine Makefile targets that drive this stack (`setup-minio`, `airflow-up`, `airflow-down`, `airflow-logs`, `minio-up`, `airflow-ui`, `minio-ui`, `dag-deputies`, `dag-votes`) and the Airflow/MinIO block in `.env.example` are removed rather than archived, since they are pure orchestration with nothing to preserve as reference.
 
 **Reason:**
 
@@ -2285,6 +2285,25 @@ Each entry names the symbol, so a grep for it lands here.
 
 - These reasons no longer sit beside their code; a change to one of these symbols checks this ADR first, as any change checks this file.
 - An entry that stops being true is edited here in the same change that makes it untrue.
+
+---
+
+## ADR-052 - The archived trees are deleted; git history is the archive
+
+**Status:** Accepted, 2026-11-29.
+**Amends:** ADR-021 and ADR-033, which kept `archive/infra-aws/` and `archive/airflow-local/` in the tree as reference.
+
+**Decision:** `archive/` is deleted.
+Commit `ec084312` is the last one that holds it, and `git show ec084312:archive/<path>` or `git checkout ec084312 -- archive/` restores any file.
+
+**Reason:** Nothing in the live tree imported, built or tested either archive, and ruff, `scripts/comments.py` and `.gitignore` each carried a carve-out for it.
+A reader of the repository still met 1 787 lines of a design ADR-001 declined, and a "reference" that no one reads is the deferred-but-never-triggered pattern ADR-033 itself rejects.
+Git keeps every file byte for byte, so the reference survives at no cost to the tree.
+
+**Impact:**
+- ADR-021's salvageable modules (`networking`, `s3`, `rds`) and ADR-033's trigger to revisit now point at commit `ec084312` instead of a folder.
+- The `archive/` exclusions in `ruff.toml`, `scripts/comments.py` and `.gitignore` are removed with the folder.
+- Do not recreate `archive/`: a future AWS or Airflow design restores what it needs from that commit under a new ADR.
 
 ---
 

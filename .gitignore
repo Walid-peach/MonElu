@@ -59,12 +59,6 @@ mlruns/
 logs/
 
 # Terraform (archived AWS IaC) — keep tfvars.example tracked, ignore everything else
-archive/infra-aws/.terraform/
-archive/infra-aws/.terraform.lock.hcl
-archive/infra-aws/*.tfstate
-archive/infra-aws/*.tfstate.*
-archive/infra-aws/terraform.tfvars
-archive/infra-aws/.terraform.tfstate.lock.info
 
 # Frontend (Next.js)
 frontend/.next/

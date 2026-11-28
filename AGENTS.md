@@ -36,7 +36,7 @@ Production API: https://monelu-production.up.railway.app
 | Phase 2 | Live | Semantic search — RAG over the legislative corpus (pgvector + Groq) |
 | Phase 3 | Live | Automated refresh — GitHub Actions cron ingestion + RAG re-index (daily, weekdays) |
 | Phase 4 | Live | dbt transform layer — staging → intermediate → marts; lineage docs on GitHub Pages |
-| Phase 5 | Deferred | AWS infrastructure — Terraform IaC was written and validate-passing but modeled an Airflow+Spark architecture never built, with no compute for the actual FastAPI app; archived to `archive/infra-aws/` (MON-46). Managed services (Railway + Supabase) cover current load; a real AWS migration would start fresh with a state backend and an App Runner/ECS module. |
+| Phase 5 | Deferred | AWS infrastructure — Terraform IaC was written and validate-passing but modeled an Airflow+Spark architecture never built, with no compute for the actual FastAPI app; archived (MON-46) and later deleted; commit `ec084312` is the last to hold it. Managed services (Railway + Supabase) cover current load; a real AWS migration would start fresh with a state backend and an App Runner/ECS module. |
 | Phase 6 | Live | CI/CD — PR gates (ruff, pytest, dbt test bot), deploy workflow |
 
 ---
@@ -55,7 +55,6 @@ Production API: https://monelu-production.up.railway.app
 | Vector index | Exact cosine scan via pgvector (`<=>`) | ANN index dropped at ~3.7k chunks (migration 003) — exact scan is ms-fast with perfect recall |
 | CI/CD | GitHub Actions (4 workflows) | See Workflows section |
 | Experiment tracking | MLflow (local) | router suite + retrieval suite eval (11 questions total) |
-| IaC | Terraform ~> 5.0 (AWS, archived) | `archive/infra-aws/` — not applied, kept as reference |
 
 ---
 
@@ -147,10 +146,6 @@ Assemblée Nationale Open Data (ZIPs)
 - `experiments/mlflow_eval.py`: 11 golden Q&A pairs split into router suite (live SQL ground truth) and retrieval suite (keyword scoring).
 - 3,741 chunks in production: 3,149 vote + 577 deputy + 12 party + 1 global_stats + 2 notable_deputy · avg 87 tokens · $0.0065 to embed
 
-**`archive/infra-aws/`** — Archived AWS Terraform IaC (not live)
-- Modeled an Airflow+Spark architecture never built, with no compute for the actual FastAPI app — archived rather than fixed (MON-46). See Phase 5 and decision 1 in the decisions log.
-- `networking`, `s3`, `rds` modules are the only parts worth salvaging if an AWS migration ever happens; `ec2` does not survive that design.
-
 **`data/migrations/001_init.sql`** — Full schema
 - Four tables: `deputies`, `votes`, `vote_positions`, `document_chunks`
 - All `CREATE TABLE IF NOT EXISTS` — safe to re-run
@@ -223,7 +218,7 @@ Key architectural choices made during the build and why. Consult this before pro
 
 **Decision:** Host on Railway (API) + Supabase (PostgreSQL) rather than provisioning EC2 + RDS.
 
-**Why:** Zero ops overhead. Railway auto-deploys on push, handles TLS and routing. Supabase provides managed PostgreSQL 15 with pgvector pre-installed and a generous free tier. At current scale (577 deputies, ~1 200 votes, ~715 k positions) there is no load that justifies the complexity and cost of a self-managed AWS stack. The original Terraform IaC modeled an Airflow+Spark architecture that was never built and was archived to `archive/infra-aws/`; a real AWS migration would start fresh with a state backend and an App Runner/ECS module for the FastAPI app.
+**Why:** Zero ops overhead. Railway auto-deploys on push, handles TLS and routing. Supabase provides managed PostgreSQL 15 with pgvector pre-installed and a generous free tier. At current scale (577 deputies, ~1 200 votes, ~715 k positions) there is no load that justifies the complexity and cost of a self-managed AWS stack. The original Terraform IaC modeled an Airflow+Spark architecture that was never built; it was archived, then deleted (last held by commit `ec084312`); a real AWS migration would start fresh with a state backend and an App Runner/ECS module for the FastAPI app.
 
 ### 2. No ORM — direct psycopg2
 
