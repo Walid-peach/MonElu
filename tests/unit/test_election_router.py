@@ -140,7 +140,7 @@ def test_a_malformed_date_is_ignored(monkeypatch):
 
 
 def test_absent_marts_leave_the_median_null_on_the_same_connection(client, mock_cursor):
-    """The mart read rolls back to its savepoint, not the whole transaction (#723)."""
+    """An absent mart fails that one statement, and the request keeps its connection (#723)."""
     import psycopg2.errors
 
     from api import db
@@ -150,6 +150,6 @@ def test_absent_marts_leave_the_median_null_on_the_same_connection(client, mock_
     body = client.get("/election/2027").json()
     assert body["legislature"]["median_presence_rate"] is None
     statements = [c.args[0] for c in mock_cursor.execute.call_args_list]
-    assert "ROLLBACK TO SAVEPOINT mart_read" in statements
+    assert not any("SAVEPOINT" in s for s in statements)
     assert db._pool.getconn.call_count == 1
     db._pool.getconn.return_value.rollback.assert_not_called()
