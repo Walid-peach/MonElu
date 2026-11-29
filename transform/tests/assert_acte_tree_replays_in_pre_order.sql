@@ -1,6 +1,8 @@
 with actes as (
-    select dossier_uid, acte_uid, parent_uid, depth, ordinal
-    from {{ source('raw', 'dossier_actes') }}
+    select a.dossier_uid, a.acte_uid, a.parent_uid, a.depth, a.ordinal
+    from {{ source('raw', 'dossier_actes') }} a
+    join {{ source('raw', 'dossiers') }} d on d.dossier_uid = a.dossier_uid
+    where a.last_seen_at >= d.last_seen_at
 ),
 
 bad_ordinals as (
@@ -24,7 +26,9 @@ bad_parent as (
     where child.parent_uid is distinct from (
         select earlier.acte_uid
         from {{ source('raw', 'dossier_actes') }} earlier
+        join {{ source('raw', 'dossiers') }} d on d.dossier_uid = earlier.dossier_uid
         where earlier.dossier_uid = child.dossier_uid
+          and earlier.last_seen_at >= d.last_seen_at
           and earlier.depth = child.depth - 1
           and earlier.ordinal < child.ordinal
         order by earlier.ordinal desc
