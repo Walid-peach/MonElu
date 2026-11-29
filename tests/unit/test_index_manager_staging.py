@@ -151,3 +151,26 @@ def test_incremental_path_is_not_reintroduced():
     assert '"--since"' not in MODULE_SOURCE
     assert "_delete_aggregate_chunks" not in MODULE_SOURCE
     assert "DELETE FROM document_chunks" not in MODULE_SOURCE
+
+
+def test_populate_stores_every_chunk_family_once_with_no_duplicate_notable_deputy():
+    base = [
+        {"content": "vote", "metadata": {"chunk_type": "vote"}},
+        {"content": "attal", "metadata": {"chunk_type": "notable_deputy", "deputy_id": "PA1"}},
+    ]
+    notable = [{"content": "n", "metadata": {"chunk_type": "notable_deputy", "deputy_id": "PA2"}}]
+    law = [{"content": "l", "metadata": {"chunk_type": "law_summary", "vote_id": "V1"}}]
+    with (
+        patch.object(index_manager, "chunk_all", return_value=list(base)),
+        patch(
+            "rag.pipeline.chunk_notable_deputies.notable_deputy_chunks", return_value=notable
+        ) as notable_chunks,
+        patch("rag.pipeline.chunk_law_summaries.law_summary_chunks", return_value=law),
+        patch.object(index_manager, "embed_and_store") as store,
+    ):
+        index_manager._populate_staging_table()
+
+    assert notable_chunks.call_args.kwargs["skip"] == {"PA1"}
+    store.assert_called_once()
+    assert store.call_args.args[0] == base + notable + law
+    assert store.call_args.kwargs["table"] == index_manager._STAGING_TABLE
