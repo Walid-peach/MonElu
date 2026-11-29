@@ -182,7 +182,7 @@ The summary generators leave both AN-facing columns alone (our own text is not a
 - `migrate.py` doubles as the Railway start hook (runs before uvicorn in `railway.json`)
 - **A deputy who leaves the Assemblée must get a `mandate_end`** (#621).
 `ingest_deputies.py` reads AMO10, which lists sitting deputies only, so a departed deputy just drops out of it and the upsert never touches their row again.
-After the upsert, `record_departed_deputies()` reads AMO20 (all mandates of the legislature, 2.7 MB, every run): it finds the rows still sitting that AMO10 no longer lists and closes them with the date AMO20 records, and inserts every legislature-17 deputy whose seats have all ended and who has no row yet (#745), already departed and with no `last_listed_at`.
+After the upsert, `record_departed_deputies()` reads AMO20 (all mandates of the legislature, 2.7 MB, every run): it finds the rows still sitting that AMO10 no longer lists and closes them with the date AMO20 records, and inserts every legislature-17 deputy whose seats have all ended and who has no row yet (#745), already departed and with no `last_listed_at`, and writes every legislature-17 seat to `deputy_mandates` (#747).
 Without the insert a fresh database only knows the deputies sitting today, so `ingest_positions.py` drops every position a departed deputy cast (88 044 over the legislature) and its unknown-deputy guard fails the run.
 It never raises, since it runs inside a critical step; `transform/tests/assert_one_sitting_deputy_per_seat.sql` is the guard instead, failing the daily data-quality gate when a seat has two sitting deputies or the chamber more than 577.
 Fewer than 577 is normal: a seat stays vacant until a by-election.
@@ -334,7 +334,7 @@ The endpoint validates the caller's `url` against that allowlist before building
 - Modeled an Airflow+Spark architecture never built, with no compute for the actual FastAPI app — archived rather than fixed (MON-46). See Phase 5 and decision 1 in the decisions log.
 - `networking`, `s3`, `rds` modules are the only parts worth salvaging if an AWS migration ever happens; `ec2` does not survive that design.
 
-**`data/migrations/`** - 21 sequential migration files applied by `migrate.py`'s ledger; `001_init.sql` is the core four-table baseline
+**`data/migrations/`** - 22 sequential migration files applied by `migrate.py`'s ledger; `001_init.sql` is the core four-table baseline
 - `001_init.sql`: `deputies`, `votes`, `vote_positions`, `document_chunks`
 - All `CREATE TABLE IF NOT EXISTS` — safe to re-run
 - `migrate.py` keeps a `schema_migrations` ledger: each file is applied once and skipped on later deploys
@@ -349,6 +349,7 @@ The endpoint validates the caller's `url` against that allowlist before building
 - `012_dossiers.sql` adds `dossiers`, `dossier_actes` and `votes.scrutin_kind` (MON-243, ADR-035). `dossier_actes` is keyed on `PRIMARY KEY (dossier_uid, acte_uid)`, never on `acte_uid` alone: 43 acte uids belong to two different dossiers each (merged dossiers sharing one procedural event), so a single-column key fails on first ingestion. The issue text calls this migration `011`; it is `012` because GH #353 took that prefix first
 - `020_positions_covering_index.sql` replaces `idx_positions_deputy` with `idx_positions_deputy_covering (deputy_id, vote_id) INCLUDE (position)`, so `GET /deputies/{id}/votes` reads a deputy's positions from the index alone, and lowers the table's autovacuum threshold so the pages the daily ingestion rewrites are marked all-visible again after each run. Do not drop `position` from that index: each row then costs a visit to the table, about 11 ms from disk on production
 - `021_unaccent_search.sql` enables `unaccent` (in `extensions`, where Supabase keeps extensions, or wherever it already is) and adds `public.f_unaccent(text)`, an `IMMUTABLE` wrapper naming that schema, which `GET /deputies?search=` applies to both sides so a name typed without accents still matches (#739)
+- `022_deputy_mandates.sql` adds `deputy_mandates`, one row per legislature-17 seat from AMO20 dated from `datePriseFonction` (#747), and two views: `deputy_stints` (each deputy's seats merged into disjoint intervals, or the `deputies` window for a deputy with none recorded) and `deputy_presence` (scrutins held during those stints, positions recorded on them, and the ratio). `deputies` keeps one window, the current one, so a deputy whose seat was interrupted needs the table
 - Numeric prefixes must be unique (`assert_unique_numeric_prefixes`, MON-226) — the duplicate `005` pair is grandfathered and that set must never grow
 
 ### Database
@@ -356,6 +357,7 @@ The endpoint validates the caller's `url` against that allowlist before building
 | Table | Purpose |
 |-------|---------|
 | `deputies` | 577 deputy profiles (party, department, photo_url, mandate dates) |
+| `deputy_mandates` | Every legislature-17 seat, one row per AMO20 mandate, dated from the day it was taken up (#747); `deputy_stints` and `deputy_presence` read it |
 | `votes` | Legislative votes (title, result adopté/rejeté, aggregate counts) |
 | `vote_positions` | Per-deputy position per vote (pour/contre/abstention/nonVotant) |
 | `vote_amendments` | Official text of each voted amendment, one row per scrutin (#630, ADR-043): the only source of an amendment summary |

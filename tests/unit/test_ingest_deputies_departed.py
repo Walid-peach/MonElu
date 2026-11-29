@@ -9,17 +9,21 @@ and adds one the database has never seen.
 from unittest.mock import MagicMock, patch
 
 from scripts import ingest_deputies
-from scripts.ingest_deputies import an_mandate_end, record_departed_deputies
+from scripts.ingest_deputies import an_mandate_end, parse_stints, record_departed_deputies
 from tests.amo_zip import amo_zip
 
 
-def _seat(start, end=None, legislature="17", organe="ASSEMBLEE"):
-    return {
+def _seat(start, end=None, legislature="17", organe="ASSEMBLEE", took_up=None, uid=None):
+    seat = {
         "typeOrgane": organe,
         "legislature": legislature,
         "dateDebut": start,
         "dateFin": end,
+        "uid": uid or f"PM{start}{end}",
     }
+    if took_up:
+        seat["mandature"] = {"datePriseFonction": took_up}
+    return seat
 
 
 def _acteur(uid, *mandats):
@@ -91,6 +95,55 @@ def _record(active_ids, acteurs, conn, organes=()):
     closed = batch.call_args_list[0].args[2]
     inserted = batch.call_args_list[1].args[2]
     return result, closed, inserted
+
+
+class TestStints:
+    def test_a_returning_minister_sits_again_from_the_day_they_took_the_seat_up(self):
+        acteur = _acteur(
+            "PA795050",
+            _seat("2024-07-07", "2024-10-21", took_up="2024-07-08", uid="PM843272"),
+            _seat("2024-07-07", "2026-08-04", took_up="2025-11-06", uid="PM874601"),
+        )
+        assert parse_stints(acteur) == [
+            {
+                "mandate_uid": "PM843272",
+                "deputy_id": "PA795050",
+                "started_on": "2024-07-08",
+                "ended_on": "2024-10-21",
+            },
+            {
+                "mandate_uid": "PM874601",
+                "deputy_id": "PA795050",
+                "started_on": "2025-11-06",
+                "ended_on": "2026-08-04",
+            },
+        ]
+
+    def test_without_a_take_up_date_the_stint_starts_on_the_mandate_start(self):
+        (stint,) = parse_stints(_acteur("PA1", _seat("2025-04-06", uid="PM1")))
+        assert (stint["started_on"], stint["ended_on"]) == ("2025-04-06", None)
+
+    def test_a_take_up_after_the_end_falls_back_to_the_mandate_start(self):
+        acteur = _acteur("PA1", _seat("2024-07-07", "2024-08-01", took_up="2024-09-01"))
+        assert parse_stints(acteur)[0]["started_on"] == "2024-07-07"
+
+    def test_other_legislatures_and_organes_are_not_stints(self):
+        acteur = _acteur(
+            "PA1",
+            _seat("2022-06-22", "2024-06-09", legislature="16"),
+            _seat("2026-10-01", organe="SENAT", legislature=None),
+        )
+        assert parse_stints(acteur) == []
+
+    def test_every_seat_of_the_export_is_recorded(self):
+        conn, _ = _conn([], ["PA1"])
+        acteurs = [_acteur("PA1", _seat("2024-07-07", uid="PM1"))]
+        with (
+            patch.object(ingest_deputies, "connect_with_retry", return_value=conn),
+            patch.object(ingest_deputies.psycopg2.extras, "execute_batch") as batch,
+        ):
+            record_departed_deputies(["PA1"], fetch_all_mandates=lambda: amo_zip(acteurs))
+        assert [r["mandate_uid"] for r in batch.call_args_list[2].args[2]] == ["PM1"]
 
 
 class TestCloseDepartedMandates:

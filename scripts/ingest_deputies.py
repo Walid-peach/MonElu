@@ -214,6 +214,34 @@ def an_mandate_end(acteur: dict) -> str | None:
     return max(m["dateFin"][:10] for m in seats)
 
 
+def parse_stints(acteur: dict) -> list[dict]:
+    """The acteur's legislature-17 seats, each dated from when they took it up.
+
+    A deputy who comes back from the government gets a new mandate whose
+    `dateDebut` is still election day; `mandature.datePriseFonction` is the day
+    they sat again. Presence counts only the scrutins held during a stint
+    (#747), so the stint starts there, and on `dateDebut` when it is missing.
+    """
+    stints = []
+    for seat in legislature_seats(acteur):
+        took_up = (seat.get("mandature") or {}).get("datePriseFonction") or seat.get("dateDebut")
+        if not seat.get("uid") or not took_up:
+            continue
+        ended = seat["dateFin"][:10] if seat.get("dateFin") else None
+        started = took_up[:10]
+        if ended and started > ended:
+            started = (seat.get("dateDebut") or ended)[:10]
+        stints.append(
+            {
+                "mandate_uid": seat["uid"],
+                "deputy_id": acteur_uid(acteur),
+                "started_on": started,
+                "ended_on": ended,
+            }
+        )
+    return stints
+
+
 def parse_departed_deputy(acteur: dict, party_map: dict[str, str]) -> dict | None:
     """The deputies row of an acteur whose every legislature-17 seat has ended.
 
@@ -325,6 +353,16 @@ INSERT INTO deputies (
 ON CONFLICT (deputy_id) DO NOTHING
 """
 
+UPSERT_STINT_SQL = """
+INSERT INTO deputy_mandates (mandate_uid, deputy_id, started_on, ended_on, ingested_at)
+VALUES (%(mandate_uid)s, %(deputy_id)s, %(started_on)s, %(ended_on)s, NOW())
+ON CONFLICT (mandate_uid) DO UPDATE SET
+    deputy_id   = EXCLUDED.deputy_id,
+    started_on  = EXCLUDED.started_on,
+    ended_on    = EXCLUDED.ended_on,
+    ingested_at = NOW()
+"""
+
 
 def record_departed_deputies(active_ids: list[str], fetch_all_mandates=None) -> dict:
     """Bring every deputy who has left the Assemblée up to date from AMO20.
@@ -336,7 +374,9 @@ def record_departed_deputies(active_ids: list[str], fetch_all_mandates=None) -> 
     - a deputy who left before the database first saw them has no row at all,
       so every position they cast is dropped as an unknown deputy and a fresh
       ingestion fails (#745); they are inserted from AMO20, already departed,
-      with no `last_listed_at`.
+      with no `last_listed_at`;
+    - every legislature-17 seat goes to `deputy_mandates`, one row per stint,
+      which presence is computed over (#747): `deputies` keeps one window only.
     A row AMO20 does not show as departed is left alone and reported:
     `mandate_end` stays the legal date and is never guessed. Such a deputy is
     `unconfirmed` in the `deputy_seat_status` view (#682), so the site already
@@ -372,10 +412,14 @@ def record_departed_deputies(active_ids: list[str], fetch_all_mandates=None) -> 
                     and (record := parse_departed_deputy(acteur, party_map)) is not None
                 ]
                 psycopg2.extras.execute_batch(cur, INSERT_DEPARTED_SQL, missing)
+
+                stints = [stint for acteur in acteurs for stint in parse_stints(acteur)]
+                psycopg2.extras.execute_batch(cur, UPSERT_STINT_SQL, stints, page_size=200)
         if departed:
             log.info("%d deputies left since the last run: %s", len(departed), departed)
         log.info("Closed %d mandates.", len(closed))
         log.info("Added %d departed deputies the database had never seen.", len(missing))
+        log.info("Recorded %d legislature-17 seats.", len(stints))
         unresolved = sorted(d for d, e in ends.items() if not e)
         if unresolved:
             log.error(
