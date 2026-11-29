@@ -9,6 +9,7 @@ import psycopg2
 import psycopg2.errors
 import psycopg2.extras
 import psycopg2.pool
+import psycopg2.sql
 from fastapi import HTTPException
 
 MART_UNAVAILABLE = HTTPException(
@@ -18,28 +19,22 @@ MART_UNAVAILABLE = HTTPException(
 
 logger = logging.getLogger(__name__)
 
-_MART_SAVEPOINT = "mart_read"
-
 
 def fetch_mart_rows(cur, query, params=None) -> list[dict] | None:
     """Run one read on a dbt mart; None when the mart is absent (#723).
 
-    The marts are absent on every fresh deploy until `dbt run` finishes. A read
-    on a missing relation raises `UndefinedTable`, which aborts the whole
-    transaction, so the read runs inside a savepoint: rolling back to it undoes
-    that statement alone, and the caller's queries before and after it on the
-    same cursor keep working. Callers turn None into their own degraded value;
-    a route whose primary data is the mart answers `MART_UNAVAILABLE` instead.
+    The marts are absent on every fresh deploy until `dbt run` finishes. Every
+    statement on the public pool is a transaction of its own, so a read on a
+    missing relation fails that statement alone, and the caller's queries before
+    and after it on the same cursor keep working. Callers turn None into their own
+    degraded value; a route whose primary data is the mart answers
+    `MART_UNAVAILABLE` instead.
     """
-    cur.execute(f"SAVEPOINT {_MART_SAVEPOINT}")
     try:
         cur.execute(query, params)
-        rows = cur.fetchall()
+        return cur.fetchall()
     except psycopg2.errors.UndefinedTable:
-        cur.execute(f"ROLLBACK TO SAVEPOINT {_MART_SAVEPOINT}")
         return None
-    cur.execute(f"RELEASE SAVEPOINT {_MART_SAVEPOINT}")
-    return rows
 
 
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
@@ -48,36 +43,49 @@ _STATEMENT_TIMEOUT = "5s"
 
 
 class _TimedCursor(psycopg2.extras.RealDictCursor):
-    """A RealDictCursor that opens every transaction with `SET LOCAL statement_timeout`.
+    """A RealDictCursor that sends every statement with its own `SET LOCAL statement_timeout`.
+
+    The public pool's connections are in autocommit, so each statement is a
+    transaction of its own and a request costs one round trip per statement, with
+    no `BEGIN` before the first and no `ROLLBACK` when the connection goes back to
+    the pool. The timeout travels in the same message,
+    `SET LOCAL statement_timeout = ...; <statement>`, which Postgres runs as one
+    implicit transaction, so it applies to that statement and ends with it.
 
     The timeout cannot ride on the connection: Supabase's transaction-mode pooler
     rejects startup options, and a session `SET` would outlive the request on a
-    pooled server connection. Applying it whenever a statement is about to begin a
-    new transaction covers the first query, and every query after a caller's own
-    `commit()` or `rollback()`. It covers only cursors the pool's factory builds, so
+    pooled server connection. It covers only cursors the pool's factory builds, so
     code on `get_conn()` never passes a `cursor_factory` of its own.
     """
 
     def execute(self, query, vars=None):
-        self._apply_timeout()
-        return super().execute(query, vars)
+        return super().execute(_timed(query), vars)
 
     def executemany(self, query, vars_list):
-        self._apply_timeout()
-        return super().executemany(query, vars_list)
+        return super().executemany(_timed(query), vars_list)
 
-    def _apply_timeout(self) -> None:
-        conn = self.connection
-        if conn.autocommit:
-            raise RuntimeError("the public pool runs in transactions; autocommit drops the timeout")
-        if conn.info.transaction_status == psycopg2.extensions.TRANSACTION_STATUS_IDLE:
-            with conn.cursor(cursor_factory=psycopg2.extensions.cursor) as cur:
-                cur.execute("SET LOCAL statement_timeout = %s", (_STATEMENT_TIMEOUT,))
+
+def _timed(query):
+    prefix = f"SET LOCAL statement_timeout = '{_STATEMENT_TIMEOUT}'; "
+    if isinstance(query, psycopg2.sql.Composable):
+        return psycopg2.sql.SQL(prefix) + query
+    if isinstance(query, bytes):
+        return prefix.encode() + query
+    return prefix + query
+
+
+class _AutocommitPool(psycopg2.pool.ThreadedConnectionPool):
+    """A threaded pool whose connections run each statement as its own transaction."""
+
+    def _connect(self, key=None):
+        conn = super()._connect(key)
+        conn.autocommit = True
+        return conn
 
 
 def init_pool(minconn: int = 2, maxconn: int = 10) -> None:
     global _pool
-    _pool = psycopg2.pool.ThreadedConnectionPool(
+    _pool = _AutocommitPool(
         minconn=minconn,
         maxconn=maxconn,
         dsn=os.getenv("DATABASE_URL"),
