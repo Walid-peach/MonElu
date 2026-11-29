@@ -131,11 +131,20 @@ def _populate_staging_table() -> None:
     print("Step 1/3: Building base chunks...")
     chunks = chunk_all()
     print("\nStep 2/3: Building notable deputy chunks...")
-    chunks += notable_deputy_chunks(100)
+    chunks += notable_deputy_chunks(100, skip=_notable_ids(chunks))
     print("Step 3/3: Building law summary chunks...")
     chunks += law_summary_chunks(20)
     print(f"\nStoring {len(chunks)} chunks.\n")
     embed_and_store(chunks, table=_STAGING_TABLE)
+
+
+def _notable_ids(chunks: list[dict]) -> set:
+    """The deputies `chunk_all()` already wrote a notable chunk for."""
+    return {
+        c["metadata"]["deputy_id"]
+        for c in chunks
+        if c["metadata"].get("chunk_type") == "notable_deputy"
+    }
 
 
 def _build_full_index_atomic() -> None:
