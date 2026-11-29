@@ -140,3 +140,9 @@ sources:
               - not_null
               - accepted_values:
                   values: ['pour', 'contre', 'abstention', 'nonVotant']
+
+      - name: dossiers
+        description: "Legislature-17 dossiers législatifs (MON-243, ADR-035)"
+
+      - name: dossier_actes
+        description: "The flattened acte parcours of each dossier, in pre-order by ordinal"
