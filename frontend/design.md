@@ -112,7 +112,6 @@ Reusable components live in `src/components/`.
 | `MonEluLogo` | Responsive logo with configurable size and variant |
 | `DeputyAvatar` | Avatar with four sizes (sm/lg/xl/2xl) and initials fallback; portraits go through the `/api/portraits/<id>` proxy (see below) |
 | `HeroSearch` | Search form with postal-code resolution |
-| `ChatRedirectInput` | Chat entry input |
 | `PageTransition` | Framer Motion page-transition wrapper |
 | `ShareButton` | Native share API with clipboard fallback |
 
