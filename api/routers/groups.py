@@ -38,16 +38,19 @@ SQL_MART_RATES = """
 """
 
 SQL_GROUP_VOTES = """
-    WITH tallies AS (
-        SELECT v.vote_id, v.voted_at, v.vote_title, v.result,
-               COUNT(*) FILTER (WHERE vp.position = 'pour')       AS pour,
-               COUNT(*) FILTER (WHERE vp.position = 'contre')     AS contre,
-               COUNT(*) FILTER (WHERE vp.position = 'abstention') AS abstention
-        FROM vote_positions vp
-        JOIN votes v ON v.vote_id = vp.vote_id
-        WHERE vp.deputy_id = ANY(%(deputy_ids)s)
-          AND vp.position IN ('pour', 'contre', 'abstention')
-        GROUP BY v.vote_id, v.voted_at, v.vote_title, v.result
+    WITH counts AS (
+        SELECT vote_id,
+               COUNT(*) FILTER (WHERE position = 'pour')       AS pour,
+               COUNT(*) FILTER (WHERE position = 'contre')     AS contre,
+               COUNT(*) FILTER (WHERE position = 'abstention') AS abstention
+        FROM vote_positions
+        WHERE deputy_id = ANY(%(deputy_ids)s)
+          AND position IN ('pour', 'contre', 'abstention')
+        GROUP BY vote_id
+    ), tallies AS (
+        SELECT c.vote_id, v.voted_at, c.pour, c.contre, c.abstention
+        FROM counts c
+        JOIN votes v ON v.vote_id = c.vote_id
     ), divided AS (
         SELECT vote_id FROM tallies
         WHERE pour > 0 AND contre > 0
@@ -58,9 +61,11 @@ SQL_GROUP_VOTES = """
         ORDER BY voted_at DESC NULLS LAST, vote_id DESC
         LIMIT %(recent_limit)s
     )
-    SELECT * FROM tallies
-    WHERE vote_id IN (SELECT vote_id FROM divided UNION SELECT vote_id FROM recent)
-    ORDER BY voted_at DESC NULLS LAST, vote_id DESC
+    SELECT v.vote_id, v.voted_at, v.vote_title, v.result, t.pour, t.contre, t.abstention
+    FROM tallies t
+    JOIN votes v ON v.vote_id = t.vote_id
+    WHERE t.vote_id IN (SELECT vote_id FROM divided UNION SELECT vote_id FROM recent)
+    ORDER BY t.voted_at DESC NULLS LAST, t.vote_id DESC
 """
 
 router = APIRouter()
