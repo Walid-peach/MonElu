@@ -1,8 +1,9 @@
 """
 ingest_deputies.py
 Fetches all current deputies from the Assemblée Nationale Open Data portal
-(static ZIP export) and upserts them into the deputies table, then closes the
-mandate of every deputy who has left since (#621).
+(static ZIP export) and upserts them into the deputies table, then reads the
+all-mandates export to close the mandate of every deputy who has left since
+(#621) and to add the legislature's departed deputies it has never seen (#745).
 
 Usage:
     python scripts/ingest_deputies.py
@@ -25,11 +26,14 @@ from dotenv import load_dotenv
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from api.departments_data import department_name  # noqa: E402
+from api.groups_data import CANONICAL_SHORT_LABELS  # noqa: E402
 
 try:
     from scripts._http import SKIP_RATE_THRESHOLD, connect_with_retry, download_with_retry
+    from scripts.ingest_organes import build_deputy_party_map, build_gp_map
 except ImportError:  # running as a plain file: python scripts/ingest_deputies.py
     from _http import SKIP_RATE_THRESHOLD, connect_with_retry, download_with_retry
+    from ingest_organes import build_deputy_party_map, build_gp_map
 
 load_dotenv()
 
@@ -63,20 +67,21 @@ LEGISLATURE = "17"
 # ---------------------------------------------------------------------------
 
 
-def _read_acteurs(raw: bytes) -> list[dict]:
+def _acteurs_of(zf: zipfile.ZipFile) -> list[dict]:
     """The acteur dicts of an AMO ZIP export (one JSON file per acteur)."""
+    actor_files = [n for n in zf.namelist() if n.startswith("json/acteur/") and n.endswith(".json")]
+    log.info("ZIP contains %d actor files.", len(actor_files))
     acteurs = []
-    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-        actor_files = [
-            n for n in zf.namelist() if n.startswith("json/acteur/") and n.endswith(".json")
-        ]
-        log.info("ZIP contains %d actor files.", len(actor_files))
-        for name in actor_files:
-            with zf.open(name) as f:
-                data = json.load(f)
-            # Each file is {"acteur": {...}}
-            acteurs.append(data.get("acteur") or data)
+    for name in actor_files:
+        with zf.open(name) as f:
+            data = json.load(f)
+        acteurs.append(data.get("acteur") or data)
     return acteurs
+
+
+def _read_acteurs(raw: bytes) -> list[dict]:
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        return _acteurs_of(zf)
 
 
 def fetch_all_deputies(zip_path: str | None = None) -> list[dict]:
@@ -183,6 +188,18 @@ def acteur_uid(item: dict) -> str:
     )
 
 
+def legislature_seats(acteur: dict) -> list[dict]:
+    """The acteur's mandates in the Assemblée during legislature 17."""
+    mandats = (acteur.get("mandats") or {}).get("mandat") or []
+    if isinstance(mandats, dict):
+        mandats = [mandats]
+    return [
+        m
+        for m in mandats
+        if m.get("typeOrgane") == "ASSEMBLEE" and str(m.get("legislature")) == LEGISLATURE
+    ]
+
+
 def an_mandate_end(acteur: dict) -> str | None:
     """When the acteur's legislature-17 seat in the Assemblée ended, or None.
 
@@ -191,17 +208,33 @@ def an_mandate_end(acteur: dict) -> str | None:
     and a second when they came back, both starting on election day (#621), so
     the answer is the latest end date, never the mandate that started last.
     """
-    mandats = (acteur.get("mandats") or {}).get("mandat") or []
-    if isinstance(mandats, dict):
-        mandats = [mandats]
-    seats = [
-        m
-        for m in mandats
-        if m.get("typeOrgane") == "ASSEMBLEE" and str(m.get("legislature")) == LEGISLATURE
-    ]
+    seats = legislature_seats(acteur)
     if not seats or any(not m.get("dateFin") for m in seats):
         return None
     return max(m["dateFin"][:10] for m in seats)
+
+
+def parse_departed_deputy(acteur: dict, party_map: dict[str, str]) -> dict | None:
+    """The deputies row of an acteur whose every legislature-17 seat has ended.
+
+    None for anyone still sitting, or who never sat in legislature 17. The row
+    describes the seat that ended last, as the row of a deputy who left after
+    the database first saw them does, and carries the group they sat in last.
+    A label outside the canonical twelve is left NULL, as update_party.py does.
+    """
+    end = an_mandate_end(acteur)
+    if end is None:
+        return None
+    last = max(legislature_seats(acteur), key=lambda m: m["dateFin"][:10])
+    record = parse_deputy({**acteur, "mandats": {"mandat": last}})
+    if record is None:
+        return None
+    party = party_map.get(record["deputy_id"])
+    if party in CANONICAL_SHORT_LABELS:
+        record["party"] = party
+        record["party_short"] = CANONICAL_SHORT_LABELS[party]
+    record["mandate_end"] = end
+    return record
 
 
 # ---------------------------------------------------------------------------
@@ -277,41 +310,72 @@ SET mandate_end = %(mandate_end)s, ingested_at = NOW(), changed_at = NOW()
 WHERE deputy_id = %(deputy_id)s AND mandate_end IS NULL
 """
 
+SELECT_KNOWN_SQL = "SELECT deputy_id FROM deputies"
 
-def close_departed_mandates(
-    active_ids: list[str], fetch_all_mandates=None
-) -> dict[str, str | None]:
-    """Give every deputy who has left the Assemblée their mandate end date (#621).
+INSERT_DEPARTED_SQL = """
+INSERT INTO deputies (
+    deputy_id, full_name, first_name, last_name,
+    party, party_short, circonscription, department,
+    mandate_start, mandate_end, photo_url, ingested_at, changed_at
+) VALUES (
+    %(deputy_id)s, %(full_name)s, %(first_name)s, %(last_name)s,
+    %(party)s, %(party_short)s, %(circonscription)s, %(department)s,
+    %(mandate_start)s, %(mandate_end)s, %(photo_url)s, NOW(), NOW()
+)
+ON CONFLICT (deputy_id) DO NOTHING
+"""
+
+
+def record_departed_deputies(active_ids: list[str], fetch_all_mandates=None) -> dict:
+    """Bring every deputy who has left the Assemblée up to date from AMO20.
 
     AMO10 lists sitting deputies only, so a deputy who leaves drops out of it
-    and the upsert never touches their row again: without this they stay
-    "sitting" forever, two to a seat. AMO20 is downloaded only on a run that
-    finds such a row. A deputy AMO20 does not show as departed is left alone
-    and reported: `mandate_end` stays the legal date and is never guessed.
-    Such a deputy is `unconfirmed` in the `deputy_seat_status` view (#682),
-    so the site already stops counting them as sitting, and the dbt test
+    and the upsert never touches their row again. Two things follow from it:
+    - a row the database already holds stays "sitting" forever, two to a seat,
+      so it gets the end date AMO20 records (#621);
+    - a deputy who left before the database first saw them has no row at all,
+      so every position they cast is dropped as an unknown deputy and a fresh
+      ingestion fails (#745); they are inserted from AMO20, already departed,
+      with no `last_listed_at`.
+    A row AMO20 does not show as departed is left alone and reported:
+    `mandate_end` stays the legal date and is never guessed. Such a deputy is
+    `unconfirmed` in the `deputy_seat_status` view (#682), so the site already
+    stops counting them as sitting, and the dbt test
     `assert_no_unconfirmed_deputy` fails the daily run's data-quality gate.
 
     Never raises: this runs inside a critical step, and a failure here must
-    not block votes ingestion (it is caught by the same dbt test instead).
-    Returns {deputy_id: end date or None} for the rows it looked at.
+    not block votes ingestion (it is caught by the same dbt test, and by
+    ingest_positions.py's unknown-deputy guard, instead).
+    Returns {"ends": {deputy_id: end date or None}, "inserted": [deputy_id]}.
     """
     conn = None
     try:
+        zf = (fetch_all_mandates or fetch_all_mandates_export)()
+        acteurs = _acteurs_of(zf)
+        by_id = {acteur_uid(a): a for a in acteurs}
+        party_map = build_deputy_party_map(zf, build_gp_map(zf))
         conn = connect_with_retry(DATABASE_URL)
         with conn:
             with conn.cursor() as cur:
                 cur.execute(SELECT_DEPARTED_SQL, {"active_ids": active_ids})
                 departed = [r[0] for r in cur.fetchall()]
-                if not departed:
-                    return {}
-                log.info("%d deputies left since the last run: %s", len(departed), departed)
-                acteurs = (fetch_all_mandates or fetch_all_mandates_export)()
-                by_id = {acteur_uid(a): a for a in acteurs}
                 ends = {d: an_mandate_end(by_id[d]) if d in by_id else None for d in departed}
                 closed = [{"deputy_id": d, "mandate_end": e} for d, e in ends.items() if e]
                 psycopg2.extras.execute_batch(cur, CLOSE_MANDATE_SQL, closed)
+
+                cur.execute(SELECT_KNOWN_SQL)
+                known = {r[0] for r in cur.fetchall()} | set(active_ids)
+                missing = [
+                    record
+                    for uid, acteur in by_id.items()
+                    if uid not in known
+                    and (record := parse_departed_deputy(acteur, party_map)) is not None
+                ]
+                psycopg2.extras.execute_batch(cur, INSERT_DEPARTED_SQL, missing)
+        if departed:
+            log.info("%d deputies left since the last run: %s", len(departed), departed)
         log.info("Closed %d mandates.", len(closed))
+        log.info("Added %d departed deputies the database had never seen.", len(missing))
         unresolved = sorted(d for d, e in ends.items() if not e)
         if unresolved:
             log.error(
@@ -319,19 +383,19 @@ def close_departed_mandates(
                 "now unconfirmed (not counted as sitting): %s",
                 unresolved,
             )
-        return ends
+        return {"ends": ends, "inserted": [r["deputy_id"] for r in missing]}
     except Exception as exc:
-        log.error("Could not close departed mandates (%s): %s", type(exc).__name__, exc)
-        return {}
+        log.error("Could not record departed deputies (%s): %s", type(exc).__name__, exc)
+        return {"ends": {}, "inserted": []}
     finally:
         if conn is not None:
             conn.close()
 
 
-def fetch_all_mandates_export() -> list[dict]:
+def fetch_all_mandates_export() -> zipfile.ZipFile:
     url = f"{AN_API_BASE_URL}{ALL_MANDATES_ZIP_PATH}"
     log.info("Downloading all-mandates ZIP from %s…", url)
-    return _read_acteurs(download_with_retry(url))
+    return zipfile.ZipFile(io.BytesIO(download_with_retry(url)))
 
 
 def _upsert_records(records: list[dict]) -> None:
@@ -364,7 +428,7 @@ def upsert_deputies(raw_items: list[dict]) -> int:
         # source freshness checks (MON-220).
         sys.exit(1)
     _upsert_records(records)
-    close_departed_mandates([r["deputy_id"] for r in records])
+    record_departed_deputies([r["deputy_id"] for r in records])
     return len(records)
 
 
