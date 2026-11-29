@@ -27,6 +27,39 @@ sources:
           - name: department
             description: "Full department name (e.g. Yvelines)"
 
+      - name: deputy_mandates
+        description: >
+          Every legislature-17 seat in the Assemblée, one row per stint, from
+          AMO20 (#747, migration 022). `started_on` is the day the deputy took
+          the seat up, `ended_on` null while it runs. Presence is computed over
+          these stints. No freshness check: written by the same step as
+          `deputies`, whose own check covers it.
+        columns:
+          - name: mandate_uid
+            tests:
+              - not_null
+              - unique
+          - name: deputy_id
+            tests:
+              - not_null
+          - name: started_on
+            tests:
+              - not_null
+
+      - name: deputy_stints
+        description: >
+          View from migration 022 (#747): one row per stint in `deputy_mandates`,
+          or the `deputies` window for a deputy with no seat recorded there.
+          Presence is counted over these stints, here and in the
+          `deputy_presence` view the RAG chunker and SQL router read.
+
+      - name: deputy_presence
+        description: >
+          View from migration 022 (#747): per deputy, the scrutins held during
+          their stints, the positions they recorded on them, and the ratio
+          (null when they held no seat during a scrutin). The raw-table twin of
+          `mart_deputy_scorecard.presence_rate`.
+
       - name: deputy_seat_status
         description: >
           View from migration 019 (#682), the one definition of a sitting

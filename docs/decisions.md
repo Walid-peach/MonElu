@@ -395,21 +395,35 @@ count is low.
 - **Numerator:** every recorded position — `pour`, `contre`, `abstention`,
   **and `nonVotant`**. A nonVotant deputy was in the chamber; that is the
   documented data quirk and it counts as present.
-- **Denominator:** the number of votes held **during the deputy's mandate
-  window** (`voted_at` between `mandate_start` and `mandate_end`, unbounded
-  when null). A deputy elected mid-legislature is not "absent" for votes that
-  happened before they held a seat.
-- **Capped at 1** to absorb data quirks (positions recorded outside the
-  stored mandate window).
+- **Denominator:** the number of votes held **while the deputy sat**: during
+  any of their stints (amended by #747, below). A deputy elected
+  mid-legislature is not "absent" for votes that happened before they held a
+  seat.
+- The numerator counts only positions on those same votes, so the rate can
+  never exceed 1 and is no longer capped.
 
 Pour/contre/abstention **percentages** divide by expressed positions only
 (`pour + contre + abstention`) — nonVotant is presence, not an opinion.
 
 **Where it lives:** `mart_deputy_scorecard` is the reference implementation.
 The RAG chunker (`chunker.py`, `chunk_notable_deputies.py`) and the SQL
-router (`sql_router.party_presence_rate`) replicate the same formula inline
-because they run against raw tables before the daily dbt run refreshes the
-marts.
+router run against raw tables before the daily dbt run refreshes the marts, so
+they read the `deputy_presence` view (migration 022) instead, and
+`assert_presence_matches_deputy_presence_view` fails when the two disagree.
+
+**Amendment (#747, 2026-11-29): stints, not one window.**
+The window used to be `deputies.mandate_start` to `mandate_end`, the current
+mandate only, while the numerator counted every position the deputy ever had.
+A deputy whose seat was interrupted was counted over the wrong votes: a
+substitute or a returning minister has an AN `dateDebut` of election day, so
+the votes held while someone else had the seat counted as absences, and a
+deputy whose election was annulled and re-run had their first stint's
+positions divided by the second stint's votes (the cap hid it at 1).
+`deputy_mandates` now holds every legislature-17 seat from AMO20, dated from
+`datePriseFonction`, and `deputy_stints` merges them into disjoint intervals;
+a deputy with no seat recorded keeps the `deputies` window. On production
+data this moved 59 of 656 rates and no recorded position fell outside a
+stint.
 
 **Reason:** the diagnostic found presence computed three different ways
 (mart/deputy chunks counted nonVotant as present; notable chunks and the SQL

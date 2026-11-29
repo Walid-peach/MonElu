@@ -415,16 +415,17 @@ def get_scorecard(request: Request, deputy_id: str):
     `presence_rate` is the platform's one canonical presence definition
     (ADR-019): every recorded position counts toward the numerator, `nonVotant`
     included, because a nonVotant deputy was in the chamber. The denominator is
-    the number of scrutins held during that deputy's own mandate window, so
-    someone elected mid-legislature is not penalised for votes held before they
-    took their seat.
+    the number of scrutins held while that deputy sat, across every
+    legislature-17 seat they held and each from the day they took it up, so
+    someone who arrived mid-legislature, or left for the government and came
+    back, is not penalised for votes held while someone else had the seat.
 
     **That denominator is not in this response, so `presence_rate` cannot be
     recomputed from these fields.** `total_votes` is the numerator, and
     `present_votes` deliberately uses the opposite convention - it *excludes*
     `nonVotant`. Do not divide one by the other and call it presence.
 
-    When the mandate window contains no scrutins in the dataset, the rate is `0`
+    When no scrutin in the dataset was held while they sat, the rate is `0`
     by convention rather than a measured 0%. That is common for deputies whose
     mandate ended before the 2025-07-01 data horizon, so check `mandate_end` on
     the profile before reporting a zero as absenteeism.

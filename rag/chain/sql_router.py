@@ -219,20 +219,11 @@ _MIN_WINDOW_VOTES = 100
 # Canonical per-deputy presence over the mandate window (see
 # docs/decisions.md); shared by both presence-ranking intents.
 _DEPUTY_PRESENCE_RANKING = f"""
-    SELECT d.full_name, d.party,
-           ROUND(LEAST(
-               COUNT(vp.vote_id)::numeric / NULLIF(wv.window_votes, 0), 1
-           ) * 100, 1) AS presence_pct
+    SELECT d.full_name, d.party, ROUND(dp.presence_rate * 100, 1) AS presence_pct
     FROM deputies d
-    LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
-    CROSS JOIN LATERAL (
-        SELECT COUNT(*) AS window_votes FROM votes v
-        WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-          AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-    ) wv
+    JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
     WHERE d.deputy_id IN (SELECT deputy_id FROM sitting_deputies)
-    GROUP BY d.deputy_id, wv.window_votes
-    HAVING wv.window_votes >= {_MIN_WINDOW_VOTES}
+      AND dp.eligible_votes >= {_MIN_WINDOW_VOTES}
     ORDER BY presence_pct {{direction}}, d.full_name
     LIMIT %(n)s
 """
@@ -399,18 +390,10 @@ SQL_QUERIES = {
             SELECT
                 d.deputy_id,
                 d.party,
-                LEAST(
-                    COUNT(vp.vote_id)::numeric / NULLIF((
-                        SELECT COUNT(*) FROM votes v
-                        WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-                          AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                    ), 0),
-                    1
-                ) as presence_rate
+                dp.presence_rate
             FROM deputies d
-            LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
+            JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
             WHERE d.party IS NOT NULL
-            GROUP BY d.deputy_id
         ) ds
         GROUP BY ds.party
         ORDER BY avg_presence_pct DESC

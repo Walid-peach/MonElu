@@ -60,9 +60,10 @@ export default function MethodologiePage() {
         </p>
         <p style={{ ...textStyle, marginBottom: '10px' }}>
           Le dénominateur n&apos;est pas &laquo;&nbsp;tous les scrutins depuis juillet 2024&nbsp;&raquo; mais
-          uniquement les scrutins tenus <strong>pendant le mandat</strong> du député (entre sa date de début et sa
-          date de fin de mandat, le cas échéant). Un député élu en cours de législature n&apos;est donc pas
-          pénalisé pour des votes antérieurs à son entrée en fonction.
+          uniquement les scrutins tenus <strong>pendant que le député siège</strong> : sur chacun de ses mandats
+          de la législature, à partir du jour où il a pris ses fonctions. Un député élu en cours de législature
+          n&apos;est donc pas pénalisé pour des votes antérieurs à son entrée en fonction, ni un député parti au
+          gouvernement puis revenu pour les votes de son suppléant.
         </p>
         <p style={textStyle}>
           Ce calcul unique est la <strong>seule</strong> définition de la présence utilisée sur MonÉlu - l&apos;API,

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MonÉlu API",
-    "description": "The complete voting record of every deputy in the French Assemblée nationale,\n17th legislature (elected 2024-07-07). Data comes from the Assemblée's own open\ndata exports, is refreshed every weekday morning, and is served here as JSON.\n\n**Data horizon.** Production holds scrutins from **2025-07-01** onward, not from\nthe start of the legislature. A question about an earlier vote has no answer in\nthis dataset - say so rather than inferring one. Deputy profiles cover all 577\nseats regardless of that horizon.\n\n**`position` has four values, and two of them are not the same thing.**\n`pour`, `contre`, `abstention`, and `nonVotant`. An `abstention` is a formal,\ndeliberate abstention cast in the chamber. A `nonVotant` did not cast anything\non that scrutin. Never report a `nonVotant` as an abstention, and never add the\ntwo together.\n\n**`presence_rate` counts `nonVotant` as present, and you cannot recompute it\nfrom the response.** Its numerator is every recorded position including\n`nonVotant`; its denominator is the number of scrutins held during that deputy's\nown mandate window, which is not returned by any endpoint. In particular it is\n*not* `present_votes / total_votes`: `present_votes` uses the opposite\nconvention and excludes `nonVotant`. Quote `presence_rate` as published rather\nthan deriving your own.\n\nA deputy whose mandate window falls entirely outside the data horizon has an\nempty denominator, and `presence_rate` is then `0` by convention rather than a\nreal 0% - check `mandate_end` before reporting a zero as absenteeism. The\nPrésidente de l'Assemblée sits at 100% by design; she appears on every scrutin.\n\nFor participation in the votes that matter most politically, prefer\n`solennel_participation_rate`; for spread across sitting days,\n`voting_days_rate`.\n\n**Pagination.** `offset` is capped at 2000 on `/deputies` and `/votes` (not on\n`/themes/{slug}`). To walk past that ceiling on `/votes`, page with the opaque\n`next_cursor` returned by each response (`?before=<cursor>`), which has no depth\nlimit; `/deputies` has no cursor, but 577 seats fit inside the ceiling anyway.\n\n**Rates are 0-1 floats, not percentages.** `0.87` means 87%.\n\nMethodology, definitions and known caveats: https://mon-elu.vercel.app/methodologie\nData licence: Licence Ouverte / Open Licence 2.0 (Etalab 2.0), attribution required.\n",
+    "description": "The complete voting record of every deputy in the French Assemblée nationale,\n17th legislature (elected 2024-07-07). Data comes from the Assemblée's own open\ndata exports, is refreshed every weekday morning, and is served here as JSON.\n\n**Data horizon.** Production holds scrutins from **2025-07-01** onward, not from\nthe start of the legislature. A question about an earlier vote has no answer in\nthis dataset - say so rather than inferring one. Deputy profiles cover all 577\nseats regardless of that horizon.\n\n**`position` has four values, and two of them are not the same thing.**\n`pour`, `contre`, `abstention`, and `nonVotant`. An `abstention` is a formal,\ndeliberate abstention cast in the chamber. A `nonVotant` did not cast anything\non that scrutin. Never report a `nonVotant` as an abstention, and never add the\ntwo together.\n\n**`presence_rate` counts `nonVotant` as present, and you cannot recompute it\nfrom the response.** Its numerator is every recorded position including\n`nonVotant`; its denominator is the number of scrutins held while that deputy\nsat (every legislature-17 seat they held, each from the day they took it up),\nwhich is not returned by any endpoint. In particular it is\n*not* `present_votes / total_votes`: `present_votes` uses the opposite\nconvention and excludes `nonVotant`. Quote `presence_rate` as published rather\nthan deriving your own.\n\nA deputy who sat only before the data horizon has an\nempty denominator, and `presence_rate` is then `0` by convention rather than a\nreal 0% - check `mandate_end` before reporting a zero as absenteeism. The\nPrésidente de l'Assemblée sits at 100% by design; she appears on every scrutin.\n\nFor participation in the votes that matter most politically, prefer\n`solennel_participation_rate`; for spread across sitting days,\n`voting_days_rate`.\n\n**Pagination.** `offset` is capped at 2000 on `/deputies` and `/votes` (not on\n`/themes/{slug}`). To walk past that ceiling on `/votes`, page with the opaque\n`next_cursor` returned by each response (`?before=<cursor>`), which has no depth\nlimit; `/deputies` has no cursor, but 577 seats fit inside the ceiling anyway.\n\n**Rates are 0-1 floats, not percentages.** `0.87` means 87%.\n\nMethodology, definitions and known caveats: https://mon-elu.vercel.app/methodologie\nData licence: Licence Ouverte / Open Licence 2.0 (Etalab 2.0), attribution required.\n",
     "version": "0.1.0"
   },
   "paths": {
@@ -352,7 +352,7 @@
           "Deputies"
         ],
         "summary": "One deputy's participation and voting figures",
-        "description": "Computed activity figures for a single deputy. All rates are 0-1 floats.\n\n`presence_rate` is the platform's one canonical presence definition\n(ADR-019): every recorded position counts toward the numerator, `nonVotant`\nincluded, because a nonVotant deputy was in the chamber. The denominator is\nthe number of scrutins held during that deputy's own mandate window, so\nsomeone elected mid-legislature is not penalised for votes held before they\ntook their seat.\n\n**That denominator is not in this response, so `presence_rate` cannot be\nrecomputed from these fields.** `total_votes` is the numerator, and\n`present_votes` deliberately uses the opposite convention - it *excludes*\n`nonVotant`. Do not divide one by the other and call it presence.\n\nWhen the mandate window contains no scrutins in the dataset, the rate is `0`\nby convention rather than a measured 0%. That is common for deputies whose\nmandate ended before the 2025-07-01 data horizon, so check `mandate_end` on\nthe profile before reporting a zero as absenteeism.\n\nEven read correctly it is votes cast, not hemicycle attendance: much of the\nAssemblée's work happens in committee, and only a fraction of scrutins are\npolitically significant. `solennel_participation_rate` (scrutins solennels\nonly) and `voting_days_rate` (distinct sitting days with at least one vote\ncast) are the fairer measures for most questions, and `/deputies/stats` is\nthe baseline to read any of them against.\n\n`votes_for_pct` and `abstention_pct` divide by expressed positions only\n(`pour + contre + abstention`) - nonVotant is presence, not an opinion.\n\n404 when the id is unknown.",
+        "description": "Computed activity figures for a single deputy. All rates are 0-1 floats.\n\n`presence_rate` is the platform's one canonical presence definition\n(ADR-019): every recorded position counts toward the numerator, `nonVotant`\nincluded, because a nonVotant deputy was in the chamber. The denominator is\nthe number of scrutins held while that deputy sat, across every\nlegislature-17 seat they held and each from the day they took it up, so\nsomeone who arrived mid-legislature, or left for the government and came\nback, is not penalised for votes held while someone else had the seat.\n\n**That denominator is not in this response, so `presence_rate` cannot be\nrecomputed from these fields.** `total_votes` is the numerator, and\n`present_votes` deliberately uses the opposite convention - it *excludes*\n`nonVotant`. Do not divide one by the other and call it presence.\n\nWhen no scrutin in the dataset was held while they sat, the rate is `0`\nby convention rather than a measured 0%. That is common for deputies whose\nmandate ended before the 2025-07-01 data horizon, so check `mandate_end` on\nthe profile before reporting a zero as absenteeism.\n\nEven read correctly it is votes cast, not hemicycle attendance: much of the\nAssemblée's work happens in committee, and only a fraction of scrutins are\npolitically significant. `solennel_participation_rate` (scrutins solennels\nonly) and `voting_days_rate` (distinct sitting days with at least one vote\ncast) are the fairer measures for most questions, and `/deputies/stats` is\nthe baseline to read any of them against.\n\n`votes_for_pct` and `abstention_pct` divide by expressed positions only\n(`pour + contre + abstention`) - nonVotant is presence, not an opinion.\n\n404 when the id is unknown.",
         "operationId": "getScorecard",
         "parameters": [
           {
@@ -4052,7 +4052,7 @@
           "presence_rate": {
             "type": "number",
             "title": "Presence Rate",
-            "description": "Canonical presence (ADR-019), 0–1: recorded positions (nonVotant included) over the scrutins held during this deputy's mandate window. That denominator is not returned, so this is NOT present_votes / total_votes — present_votes uses the opposite convention. 0 when the mandate window contains no scrutins in the dataset."
+            "description": "Canonical presence (ADR-019), 0–1: recorded positions (nonVotant included) over the scrutins held while this deputy sat, across every legislature-17 seat they held, each from the day they took it up. That denominator is not returned, so this is NOT present_votes / total_votes — present_votes uses the opposite convention. 0 when no scrutin in the dataset was held while they sat."
           },
           "votes_for": {
             "type": "integer",
@@ -4079,7 +4079,7 @@
           "eligible_solennels": {
             "type": "integer",
             "title": "Eligible Solennels",
-            "description": "Scrutins solennels held during the deputy's mandate window"
+            "description": "Scrutins solennels held while the deputy sat (see presence_rate)"
           },
           "solennels_cast": {
             "type": "integer",
@@ -4094,7 +4094,7 @@
           "eligible_voting_days": {
             "type": "integer",
             "title": "Eligible Voting Days",
-            "description": "Distinct calendar days with at least one scrutin during the mandate window"
+            "description": "Distinct calendar days with at least one scrutin held while the deputy sat"
           },
           "voting_days_present": {
             "type": "integer",
@@ -4191,7 +4191,7 @@
           "presence_rate": {
             "type": "number",
             "title": "Presence Rate",
-            "description": "Canonical presence (ADR-019), 0–1: recorded positions (nonVotant included) over the scrutins held during this deputy's mandate window. That denominator is not returned, so this is NOT present_votes / total_votes — present_votes uses the opposite convention. 0 when the mandate window contains no scrutins in the dataset."
+            "description": "Canonical presence (ADR-019), 0–1: recorded positions (nonVotant included) over the scrutins held while this deputy sat, across every legislature-17 seat they held, each from the day they took it up. That denominator is not returned, so this is NOT present_votes / total_votes — present_votes uses the opposite convention. 0 when no scrutin in the dataset was held while they sat."
           },
           "votes_for": {
             "type": "integer",
@@ -4218,7 +4218,7 @@
           "eligible_solennels": {
             "type": "integer",
             "title": "Eligible Solennels",
-            "description": "Scrutins solennels held during the deputy's mandate window"
+            "description": "Scrutins solennels held while the deputy sat (see presence_rate)"
           },
           "solennels_cast": {
             "type": "integer",
@@ -4233,7 +4233,7 @@
           "eligible_voting_days": {
             "type": "integer",
             "title": "Eligible Voting Days",
-            "description": "Distinct calendar days with at least one scrutin during the mandate window"
+            "description": "Distinct calendar days with at least one scrutin held while the deputy sat"
           },
           "voting_days_present": {
             "type": "integer",

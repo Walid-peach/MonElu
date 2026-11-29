@@ -19,53 +19,28 @@ last_ingested as (
     select max(ingested_at) as ingested_at from {{ ref('stg_deputies') }}
 ),
 
--- Presence denominator: only votes held during the deputy's mandate window.
--- A null mandate_started_at is treated as unbounded so the deputy isn't
--- zeroed out by missing data.
-eligible_votes as (
-    select
-        d.deputy_id,
-        count(v.vote_id) as eligible
-    from deputies d
-    left join votes v
-        on (d.mandate_started_at is null or v.voted_at >= d.mandate_started_at)
-        and (d.mandate_ended_at is null or v.voted_at <= d.mandate_ended_at)
-    group by d.deputy_id
+stints as (
+    select * from {{ ref('stg_deputy_stints') }}
 ),
 
--- Scrutins solennels only (vote_type = 'sps') — scheduled whole-text votes
--- where chamber-wide attendance is expected, unlike the amendment-by-
--- amendment scrutins publics ordinaires that dominate eligible_votes.
--- Motions de censure ('moc') are excluded: only the motion's supporters
--- vote on those by design, so counting them punishes majority deputies
--- for a strategic choice, not an absence (see MON-124's empirical writeup
--- in notes/dispatch/presence_kpi_comparison_2026-07-09.md, finding #3).
-eligible_solennels as (
+mandate_votes as (
     select
-        d.deputy_id,
-        count(v.vote_id) as eligible
-    from deputies d
-    left join votes v
-        on v.vote_type = 'sps'
-        and (d.mandate_started_at is null or v.voted_at >= d.mandate_started_at)
-        and (d.mandate_ended_at is null or v.voted_at <= d.mandate_ended_at)
-    group by d.deputy_id
+        s.deputy_id,
+        v.vote_id,
+        v.vote_type,
+        date_trunc('day', v.voted_at) as voting_day
+    from stints s
+    join votes v on v.voted_at between s.started_at and s.ended_at
 ),
 
--- Voting-day denominator: distinct calendar days on which at least one
--- scrutin was held during the mandate window. Collapses same-day amendment
--- marathons (a single sitting can hold dozens of scrutins) into one
--- observation, so this proxies physical attendance far better than
--- per-scrutin counting.
-eligible_voting_days as (
+eligible as (
     select
-        d.deputy_id,
-        count(distinct date_trunc('day', v.voted_at)) as eligible
-    from deputies d
-    left join votes v
-        on (d.mandate_started_at is null or v.voted_at >= d.mandate_started_at)
-        and (d.mandate_ended_at is null or v.voted_at <= d.mandate_ended_at)
-    group by d.deputy_id
+        deputy_id,
+        count(*)                                   as votes,
+        count(*) filter (where vote_type = 'sps')  as solennels,
+        count(distinct voting_day)                 as voting_days
+    from mandate_votes
+    group by deputy_id
 ),
 
 deputy_stats as (
@@ -78,21 +53,13 @@ deputy_stats as (
         count(*) filter (where p.position = 'nonvotant')     as votes_nonvotant,
         count(*) filter (
             where p.position in ('pour', 'contre', 'abstention')
-        )                                                     as votes_expressed
+        )                                                     as votes_expressed,
+        count(*) filter (where mv.vote_type = 'sps')          as solennels_cast,
+        count(distinct mv.voting_day)                         as voting_days_present
     from positions p
-    group by p.deputy_id
-),
-
--- Solennel participation and voting-day presence both require the vote's
--- vote_type / voted_at, so this joins positions to votes rather than
--- reusing deputy_stats (which aggregates over positions alone).
-deputy_solennel_stats as (
-    select
-        p.deputy_id,
-        count(*) filter (where v.vote_type = 'sps')            as solennels_cast,
-        count(distinct date_trunc('day', v.voted_at))          as voting_days_present
-    from positions p
-    join votes v on v.vote_id = p.vote_id
+    join mandate_votes mv
+        on mv.deputy_id = p.deputy_id
+        and mv.vote_id = p.vote_id
     group by p.deputy_id
 ),
 
@@ -116,14 +83,9 @@ final as (
         coalesce(s.votes_abstention, 0)                      as total_abstention,
         coalesce(s.votes_nonvotant, 0)                       as total_nonvotant,
 
-        -- rates (0 to 1)
-        -- presence: nonVotant counts as present (canonical definition — see
-        -- docs/decisions.md); denominator is votes during the mandate window.
-        -- least() guards data quirks where a position exists outside the
-        -- recorded window, keeping the accepted_range test honest.
         case
-            when e.eligible > 0
-            then least(round(coalesce(s.votes_cast, 0)::numeric / e.eligible, 4), 1)
+            when e.votes > 0
+            then round(coalesce(s.votes_cast, 0)::numeric / e.votes, 4)
             else 0
         end                                                  as presence_rate,
 
@@ -141,21 +103,19 @@ final as (
             else 0
         end                                                  as abstention_pct,
 
-        -- solennels: eligible=0 (no scrutin solennel yet in the deputy's
-        -- window) reads as 0, matching the presence_rate convention above.
-        coalesce(so.solennels_cast, 0)                       as total_solennels_cast,
-        coalesce(es.eligible, 0)                             as eligible_solennels,
+        coalesce(s.solennels_cast, 0)                        as total_solennels_cast,
+        coalesce(e.solennels, 0)                             as eligible_solennels,
         case
-            when es.eligible > 0
-            then least(round(coalesce(so.solennels_cast, 0)::numeric / es.eligible, 4), 1)
+            when e.solennels > 0
+            then round(coalesce(s.solennels_cast, 0)::numeric / e.solennels, 4)
             else 0
         end                                                  as solennel_participation_rate,
 
-        coalesce(so.voting_days_present, 0)                  as total_voting_days_present,
-        coalesce(ed.eligible, 0)                             as eligible_voting_days,
+        coalesce(s.voting_days_present, 0)                   as total_voting_days_present,
+        coalesce(e.voting_days, 0)                           as eligible_voting_days,
         case
-            when ed.eligible > 0
-            then least(round(coalesce(so.voting_days_present, 0)::numeric / ed.eligible, 4), 1)
+            when e.voting_days > 0
+            then round(coalesce(s.voting_days_present, 0)::numeric / e.voting_days, 4)
             else 0
         end                                                  as voting_days_rate,
 
@@ -166,10 +126,7 @@ final as (
 
     from deputies d
     left join deputy_stats s on d.deputy_id = s.deputy_id
-    left join eligible_votes e on d.deputy_id = e.deputy_id
-    left join eligible_solennels es on d.deputy_id = es.deputy_id
-    left join eligible_voting_days ed on d.deputy_id = ed.deputy_id
-    left join deputy_solennel_stats so on d.deputy_id = so.deputy_id
+    left join eligible e on d.deputy_id = e.deputy_id
     cross join last_ingested l
 )
 
