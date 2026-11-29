@@ -182,7 +182,8 @@ The summary generators leave both AN-facing columns alone (our own text is not a
 - `migrate.py` doubles as the Railway start hook (runs before uvicorn in `railway.json`)
 - **A deputy who leaves the Assemblée must get a `mandate_end`** (#621).
 `ingest_deputies.py` reads AMO10, which lists sitting deputies only, so a departed deputy just drops out of it and the upsert never touches their row again.
-After the upsert, `close_departed_mandates()` finds the rows still sitting that AMO10 no longer lists and closes them with the date AMO20 (all mandates of the legislature) records - downloaded only on a run that finds one.
+After the upsert, `record_departed_deputies()` reads AMO20 (all mandates of the legislature, 2.7 MB, every run): it finds the rows still sitting that AMO10 no longer lists and closes them with the date AMO20 records, and inserts every legislature-17 deputy whose seats have all ended and who has no row yet (#745), already departed and with no `last_listed_at`.
+Without the insert a fresh database only knows the deputies sitting today, so `ingest_positions.py` drops every position a departed deputy cast (88 044 over the legislature) and its unknown-deputy guard fails the run.
 It never raises, since it runs inside a critical step; `transform/tests/assert_one_sitting_deputy_per_seat.sql` is the guard instead, failing the daily data-quality gate when a seat has two sitting deputies or the chamber more than 577.
 Fewer than 577 is normal: a seat stays vacant until a by-election.
 - **"Sitting" has one definition: the `sitting_deputies` view** (#682, migration 019).

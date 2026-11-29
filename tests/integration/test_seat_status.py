@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from scripts import ingest_deputies
+from tests.amo_zip import amo_zip
 from tests.integration.conftest import (
     DEPUTY_A,
     DEPUTY_B,
@@ -56,7 +57,11 @@ def _amo20_acteur(deputy_id: str, end: str | None) -> dict:
     seat = {"typeOrgane": "ASSEMBLEE", "legislature": "17", "dateDebut": "2024-07-07"}
     if end:
         seat["dateFin"] = end
-    return {"uid": {"#text": deputy_id}, "mandats": {"mandat": [seat]}}
+    return {
+        "uid": {"#text": deputy_id},
+        "etatCivil": {"ident": {"prenom": "Paul", "nom": "Parti-Tôt"}},
+        "mandats": {"mandat": [seat]},
+    }
 
 
 def _render_dbt_test() -> str:
@@ -87,21 +92,24 @@ def two_runs(db_conn, monkeypatch):
     monkeypatch.setattr(ingest_deputies, "DATABASE_URL", os.environ["DATABASE_URL"])
     ingest_deputies._upsert_records([*ROSTER, GHOST, DEPARTED])
     ingest_deputies._upsert_records(ROSTER)
-    ends = ingest_deputies.close_departed_mandates(
+    result = ingest_deputies.record_departed_deputies(
         [d["deputy_id"] for d in ROSTER],
-        fetch_all_mandates=lambda: [
-            _amo20_acteur("PA_GHOST", None),
-            _amo20_acteur("PA_GONE", "2026-09-30"),
-        ],
+        fetch_all_mandates=lambda: amo_zip(
+            [
+                _amo20_acteur("PA_GHOST", None),
+                _amo20_acteur("PA_GONE", "2026-09-30"),
+                _amo20_acteur("PA_EARLY", "2024-10-21"),
+            ]
+        ),
     )
-    yield ends
+    yield result
     with db_conn.cursor() as cur:
-        cur.execute("DELETE FROM deputies WHERE deputy_id IN ('PA_GHOST', 'PA_GONE')")
+        cur.execute("DELETE FROM deputies WHERE deputy_id IN ('PA_GHOST', 'PA_GONE', 'PA_EARLY')")
         cur.execute(STAMP_ROSTER_SQL)
 
 
 def test_three_states_after_a_deputy_drops_out_of_amo10(db_conn, two_runs):
-    assert two_runs == {"PA_GHOST": None, "PA_GONE": "2026-09-30"}
+    assert two_runs["ends"] == {"PA_GHOST": None, "PA_GONE": "2026-09-30"}
     with db_conn.cursor() as cur:
         status = _status(cur)
         cur.execute("SELECT mandate_end FROM deputies WHERE deputy_id = 'PA_GHOST'")
@@ -110,6 +118,30 @@ def test_three_states_after_a_deputy_drops_out_of_amo10(db_conn, two_runs):
     assert status["PA_GHOST"] == "unconfirmed"
     assert status["PA_GONE"] == "departed"
     assert {status[d["deputy_id"]] for d in ROSTER} == {"sitting"}
+
+
+def test_a_deputy_who_left_before_the_first_run_is_added_departed(db_conn, two_runs):
+    """#745: AMO10 never listed them, so without AMO20 they had no row at all."""
+    assert two_runs["inserted"] == ["PA_EARLY"]
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "SELECT full_name, mandate_start, mandate_end, last_listed_at "
+            "FROM deputies WHERE deputy_id = 'PA_EARLY'"
+        )
+        row = cur.fetchone()
+        assert _status(cur)["PA_EARLY"] == "departed"
+    assert row["full_name"] == "Paul Parti-Tôt"
+    assert (str(row["mandate_start"]), str(row["mandate_end"])) == ("2024-07-07", "2024-10-21")
+    assert row["last_listed_at"] is None
+
+
+def test_a_second_run_adds_nobody_twice(db_conn, two_runs, monkeypatch):
+    monkeypatch.setattr(ingest_deputies, "DATABASE_URL", os.environ["DATABASE_URL"])
+    again = ingest_deputies.record_departed_deputies(
+        [d["deputy_id"] for d in ROSTER],
+        fetch_all_mandates=lambda: amo_zip([_amo20_acteur("PA_EARLY", "2024-10-21")]),
+    )
+    assert again["inserted"] == []
 
 
 @pytest.fixture
