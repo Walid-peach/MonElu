@@ -2174,8 +2174,12 @@ Each entry names the symbol, so a grep for it lands here.
 - Connecting is retried for PgBouncer's proxy drops (MON-255); an idle connection the pooler dropped overnight is only discovered at `SET LOCAL`, so `_ACCOUNT_BEGIN_ATTEMPTS = 2` retries once on a fresh connection, and a second failure is an outage.
 - `_ACCOUNT_CONNECT_TIMEOUT_SECONDS = 5`: libpq waits forever by default, and pool creation holds a lock that would otherwise queue every account request and starve the shared threadpool.
 - `_ACCOUNT_STATEMENT_TIMEOUT` is set per transaction because the transaction-mode pooler rejects startup `options=`.
-- The public pool's `_STATEMENT_TIMEOUT` (5 s) follows the same rule (#720): `_TimedCursor` runs `SET LOCAL statement_timeout` before any statement that begins a transaction, so the timeout also covers the queries a caller runs after its own `commit()` or `rollback()`.
-  The pool used to ask for a startup `options=` and, when the pooler refused it, fell back to a pool with no timeout at all; there is no such fallback now, and an autocommit connection, which `SET LOCAL` cannot reach, raises instead of running untimed.
+- The public pool's `_STATEMENT_TIMEOUT` (5 s) follows the same rule (#720): `_TimedCursor` sends every statement as `SET LOCAL statement_timeout = ...; <statement>` in one message, so the timeout covers every statement a caller runs, whatever it committed or rolled back before.
+  The pool used to ask for a startup `options=` and, when the pooler refused it, fell back to a pool with no timeout at all; there is no such fallback now.
+- The public pool's connections are in autocommit (`_AutocommitPool`), so each statement is its own implicit transaction: a request costs one database round trip per statement, where it used to cost a `BEGIN`, a `SET LOCAL` and a `ROLLBACK` on top.
+  Production's server time is mostly those round trips (about 10 ms each between Railway and Supabase), so this halved it or better on every public route; the before-and-after numbers are in the pull request.
+  Two statements of one request no longer share a snapshot, which is harmless while the data changes once a day; every write on this pool is a single statement, and a write that needs two must take the account pool's explicit-transaction route instead of this one.
+  A named (server-side) cursor needs a transaction and is refused on this pool.
 - The account pool does not call `register_uuid()`: ids travel as strings in both pools.
 - `autocommit` stays off on account connections, or `SET LOCAL` is a no-op and statements run with no identity.
 - `profile_id` is parsed as a UUID before it becomes the GUC, even though the policies fail closed.
@@ -2245,7 +2249,7 @@ Each entry names the symbol, so a grep for it lands here.
 - Group and department rosters read `sitting_deputies` (#682): they answer who sits now.
 - A group's rank shares places on equal seat counts.
 - The split-vote and divided-vote lists read raw tables, so they work without the marts; the organe-id fold in `themes.py` is #721.
-- A mart read that a page can do without goes through `api.db.fetch_mart_rows` (#723): it runs inside a savepoint, so an absent mart rolls back that statement alone and the request keeps its one connection. A route whose primary data is the mart (`/votes`, the deputy scorecards) answers `MART_UNAVAILABLE` instead.
+- A mart read that a page can do without goes through `api.db.fetch_mart_rows` (#723): each statement on the public pool is its own transaction, so an absent mart fails that statement alone and the request keeps its one connection. A route whose primary data is the mart (`/votes`, the deputy scorecards) answers `MART_UNAVAILABLE` instead.
 - `GET /groups/{slug}` ranks and limits its two vote lists in SQL (#722): divided votes by the smaller of pour and contre, then newest, then `vote_id`; recent votes newest first, then `vote_id`.
 - A theme's most divided vote is the smallest absolute pour/contre margin among votes with an expressed position.
 
