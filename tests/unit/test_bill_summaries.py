@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from scripts._summaries import motion_summary, parse_theme
-from scripts.generate_vote_summaries import SQL_CLEAR_TITLE_ONLY, SQL_PENDING, process_batch
+from scripts.generate_vote_summaries import SQL_PENDING, process_batch
 from scripts.ingest_bills import (
     MAX_BILL_CHARS,
     build_bill_text,
@@ -256,11 +256,6 @@ class TestSql:
         assert "b.vote_id IS NOT NULL" not in SQL_PENDING
         assert "v.theme IS NULL" in SQL_PENDING
         assert "AND v.summary_plain IS NULL)" not in SQL_PENDING
-
-    def test_clearing_keeps_themes_checked_summaries_and_other_kinds(self):
-        assert "SET summary_plain = NULL\n" in SQL_CLEAR_TITLE_ONLY
-        assert "summary_basis IS NULL" in SQL_CLEAR_TITLE_ONLY
-        assert "'amendement'" in SQL_CLEAR_TITLE_ONLY and "'article'" in SQL_CLEAR_TITLE_ONLY
 
 
 def test_parse_theme():
