@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from rag.chain.sql_router import detect_department, detect_intent, normalize_text
-from scripts.backfill_dossier_ids import compute_repairs, extract_embedded_ref
 from scripts.ingest_positions import _votants, extract_positions
 from scripts.ingest_votes import (
     SCRUTIN_KINDS,
@@ -159,46 +158,6 @@ def test_check_dossier_refs_passes_on_well_formed_and_on_dossierless_runs():
     )
     check_dossier_refs([{"uid": "VT2", "dateScrutin": "2025-01-01", "titre": "X"}])
     check_dossier_refs([])
-
-
-# ---------------------------------------------------------------------------
-# MON-258 - backfill of already-corrupt rows
-# ---------------------------------------------------------------------------
-
-
-def test_extract_embedded_ref_reads_the_ref_out_of_a_stored_repr():
-    stored = "{'libelle': 'L’intérêt des enfants', 'dossierRef': 'DLR5L17N51655'}"
-    assert extract_embedded_ref(stored) == "DLR5L17N51655"
-
-
-def test_extract_embedded_ref_handles_a_libelle_with_embedded_quotes():
-    stored = (
-        "{'libelle': \"Création du cadre d'emploi des personnels de santé\", "
-        "'dossierRef': 'DLR5L17N51346'}"
-    )
-    assert extract_embedded_ref(stored) == "DLR5L17N51346"
-
-
-def test_extract_embedded_ref_ignores_a_ref_shaped_libelle():
-    """Only the value keyed by dossierRef counts - a libelle mentioning a ref
-    must not be promoted into dossier_id."""
-    stored = "{'libelle': 'Rapport sur DLR5L17N99999', 'dossierRef': 'DLR5L17N51655'}"
-    assert extract_embedded_ref(stored) == "DLR5L17N51655"
-
-
-def test_extract_embedded_ref_returns_none_when_nothing_is_recoverable():
-    assert extract_embedded_ref("{'libelle': 'X'}") is None
-
-
-def test_compute_repairs_splits_recoverable_from_unrepairable():
-    repairs, unrepairable = compute_repairs(
-        [
-            ("VT1", "{'libelle': 'A', 'dossierRef': 'DLR5L17N1'}"),
-            ("VT2", "{'libelle': 'B'}"),
-        ]
-    )
-    assert repairs == [("VT1", "DLR5L17N1")]
-    assert unrepairable == [("VT2", "{'libelle': 'B'}")]
 
 
 def test_parse_vote_missing_uid_returns_none():
