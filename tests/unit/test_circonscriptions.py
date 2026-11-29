@@ -1,14 +1,20 @@
 """Unit tests for POST /circonscriptions/locate and GET /circonscriptions/abroad (#662)."""
 
 import logging
+import math
 from unittest.mock import patch
 
 import pytest
 from shapely import STRtree
-from shapely.geometry import box
+from shapely.geometry import Polygon, box
 
 import api.routers.circonscriptions as circ
-from api.circonscriptions_data import ABROAD_SEAT_REGIONS, BOUNDARY_TOLERANCE_M
+from api.circonscriptions_data import (
+    ABROAD_SEAT_REGIONS,
+    BOUNDARY_TOLERANCE_M,
+    METRES_PER_DEGREE,
+    ground_distances_m,
+)
 from api.main import _drop_private_request_data
 
 DEPUTY = {
@@ -24,7 +30,7 @@ DEPUTY = {
 # Two neighbouring seats in the Nord split at longitude 3.0: west is 59-1, east 59-2.
 WEST = ("59", 1)
 EAST = ("59", 2)
-METRES_PER_DEGREE_AT_50N = 111_320 * 0.6428  # cos(50°)
+METRES_PER_DEGREE_AT_50N = METRES_PER_DEGREE * math.cos(math.radians(50))
 
 
 @pytest.fixture
@@ -70,6 +76,53 @@ def test_real_file_places_known_points():
     assert circ.locate_point(48.8566, 2.3522) == [("75", 7)]  # Paris, Hôtel de Ville
     assert circ.locate_point(46.0, -5.0) == []  # Atlantic
     assert circ.locate_point(80.0, 10.0) == []
+
+
+def _seat_across_an_edge(lat0, lon0, angle_deg, metres):
+    """A large square seat whose nearest edge runs at `angle_deg` on the ground,
+    `metres` from (lat0, lon0), with the point outside it."""
+    c = math.cos(math.radians(lat0))
+    t = math.radians(angle_deg)
+    dx, dy = math.cos(t), math.sin(t)
+    nx, ny = -dy, dx
+    foot = (nx * metres, ny * metres)
+    a = (foot[0] - dx * 2000, foot[1] - dy * 2000)
+    b = (foot[0] + dx * 2000, foot[1] + dy * 2000)
+
+    def degrees(q):
+        return (lon0 + q[0] / (METRES_PER_DEGREE * c), lat0 + q[1] / METRES_PER_DEGREE)
+
+    def beyond(q):
+        return (q[0] + nx * 2000, q[1] + ny * 2000)
+
+    return Polygon([degrees(a), degrees(b), degrees(beyond(b)), degrees(beyond(a))])
+
+
+@pytest.mark.parametrize("lat0", [-21.1, 16.2, 43.3, 48.85, 51.0])
+@pytest.mark.parametrize("angle", range(0, 180, 3))
+def test_distance_is_measured_on_the_ground_across_an_edge_at_any_angle(lat0, angle):
+    seat = _seat_across_an_edge(lat0, 2.35, angle, 49.0)
+    (metres,) = ground_distances_m([2.35], [lat0], [seat], BOUNDARY_TOLERANCE_M)
+    assert metres == pytest.approx(49.0, abs=0.05)
+
+
+def test_a_seat_49_metres_away_across_an_oblique_edge_is_kept():
+    """#746: the nearest point in raw degrees put this seat 53.3 m away."""
+    seat = _seat_across_an_edge(48.85, 2.35, 57, 49.0)
+    home = box(2.30, 48.80, 2.40, 48.90).difference(seat)
+    geoms = [home, seat]
+    index = circ._Index(keys=[WEST, EAST], geoms=geoms, tree=STRtree(geoms))
+    with patch.object(circ, "_index", return_value=index):
+        assert circ.locate_point(48.85, 2.35) == [WEST, EAST]
+
+
+def test_a_seat_51_metres_away_is_not():
+    seat = _seat_across_an_edge(48.85, 2.35, 57, 51.0)
+    home = box(2.30, 48.80, 2.40, 48.90).difference(seat)
+    geoms = [home, seat]
+    index = circ._Index(keys=[WEST, EAST], geoms=geoms, tree=STRtree(geoms))
+    with patch.object(circ, "_index", return_value=index):
+        assert circ.locate_point(48.85, 2.35) == [WEST]
 
 
 def test_seat_labels():

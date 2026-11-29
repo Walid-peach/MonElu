@@ -12,8 +12,12 @@ letter codes (ZA for Guadeloupe ...) and writes circonscriptions as "0104" or "Z
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterator
 from pathlib import Path
+
+import numpy as np
+import shapely
 
 INTERIOR_OVERSEAS_CODES = {
     "ZA": "971",
@@ -53,6 +57,45 @@ BOUNDARY_SOURCE = {
 TOTAL_SEATS = 577
 
 BOUNDARY_TOLERANCE_M = 50
+
+EARTH_RADIUS_M = 6_371_000
+METRES_PER_DEGREE = math.pi * EARTH_RADIUS_M / 180
+
+
+def ground_distances_m(lon, lat, geoms, within_m: float) -> np.ndarray:
+    """Distance on the ground, in metres, from each point to its geometry.
+
+    Measured in a local frame around each point, where a degree of longitude is
+    `cos(lat)` times shorter than a degree of latitude, so the nearest point is
+    the nearest on the ground (#746). The nearest point in raw degrees is not:
+    across an oblique edge it is farther, and a seat 49 m away read as 53 m.
+    Each geometry is first cut to the square of side 2 * `within_m` around its
+    point, which holds every point closer than `within_m`; a geometry with
+    nothing left in it is farther and reads as infinity, as does any distance
+    beyond `within_m`. `lon`, `lat` and `geoms` are parallel sequences.
+    """
+    lon = np.asarray(lon, dtype=np.float64)
+    lat = np.asarray(lat, dtype=np.float64)
+    geoms = np.asarray(geoms, dtype=object)
+    if len(geoms) == 0:
+        return np.empty(0)
+    scale = np.cos(np.radians(lat))
+    half_lat = within_m / METRES_PER_DEGREE
+    half_lon = half_lat / scale
+    near = shapely.intersection(
+        geoms, shapely.box(lon - half_lon, lat - half_lat, lon + half_lon, lat + half_lat)
+    )
+    coords, owner = shapely.get_coordinates(near, return_index=True)
+    local = np.column_stack(
+        (
+            (coords[:, 0] - lon[owner]) * scale[owner] * METRES_PER_DEGREE,
+            (coords[:, 1] - lat[owner]) * METRES_PER_DEGREE,
+        )
+    )
+    near = shapely.set_coordinates(near, local)
+    metres = shapely.distance(near, shapely.points(np.zeros(len(near)), np.zeros(len(near))))
+    return np.where(np.isnan(metres) | (metres > within_m), np.inf, metres)
+
 
 SEATS_WITHOUT_SHAPE: dict[str, tuple[int, ...]] = {
     "977": (1,),
