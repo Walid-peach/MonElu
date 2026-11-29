@@ -2033,10 +2033,15 @@ With `BOUNDARY_TOLERANCE_M` at 50 m, 0.011 % of addresses get one wrong seat and
 Communes split between seats (Paris, Marseille, Lyon) cannot be checked this way, because the address data does not say which polling station an address votes in.
 - Measured in #670 for those communes too, from Insee's extract of the electoral register (September 2022), which gives the polling station of every registered address: each address takes the seat of its station.
 Every station in Paris, Marseille and Lyon matches the polling-station list; in the other split communes 2.0 % of addresses vote at a station the list does not have (renumbered or created since 2022, since every one of those communes is in the list) and are reported, not counted.
-Over addresses Insee geocoded with a score of at least 0.9, at 50 m: communes wholly inside one seat 0.001 % one wrong seat and 0.7 % asked to choose, Paris, Marseille and Lyon 0.010 % and 8.3 %, other split communes 0.065 % and 4.1 %.
+Over addresses Insee geocoded with a score of at least 0.9, at 50 m: communes wholly inside one seat 0.001 % one wrong seat and 0.7 % asked to choose, Paris, Marseille and Lyon 0.010 % and 8.6 %, other split communes 0.064 % and 4.2 % (re-measured in #746, below).
 The register finds fewer errors than #661 in communes wholly inside one seat (0.001 % against 0.011 %) because it holds residential addresses only and the score filter drops its worst points, so split communes are compared with that 0.001 %, not with #661.
 Below that score the register's own points are often in the wrong street (5.5 % land more than 250 m inside another seat under 0.6, 0.025 % at 0.9 and above), an error in the test data that a visitor's chosen suggestion does not have.
-100 m would only bring the other split communes to 0.054 % while doubling the share asked to choose, so the tolerance stays at 50 m; #671 looks for the cause of what remains there.
+100 m would only bring the other split communes to 0.053 % while doubling the share asked to choose, so the tolerance stays at 50 m; #671 looks for the cause of what remains there.
+- Re-measured in #746 with distances taken on the ground.
+Both the matcher and the measurement script took the nearest point in raw longitude and latitude, where a degree of longitude is `cos(lat)` times shorter, so across an oblique edge a seat 49 m away read as 53 m and was dropped.
+They now share `ground_distances_m` in `api/circonscriptions_data.py`, which measures in a local frame around each point.
+Over the same inputs (BAN of 2026-11, 3 801 491 addresses in the 12 départements), at 50 m: 98.75 % one right seat, 0.011 % one wrong seat, 1.14 % asked to choose (1.10 % before); over the register, Paris, Marseille and Lyon 8.6 % asked to choose (8.3 %), other split communes 4.2 % and 0.064 % (4.1 % and 0.065 %).
+No group's wrong-seat share moved by more than 0.001 point at 50 m, so the tolerance stays.
 - The repository carries a boundary file of a few megabytes.
 - `shapely` becomes an API dependency, exact-pinned like the other geometry-sensitive packages.
 - Election features that are per seat (the last result, the candidates, their programmes) build on the circonscription this returns rather than on a department.
@@ -2279,7 +2284,7 @@ Each entry names the symbol, so a grep for it lands here.
 - `_VERSION` has no pre-release suffix because the app compares components numerically; `CAVEATS` keep their Markdown because SwiftUI renders it.
 - The election date is never in code: `ELECTION_FIRST_ROUND_LABEL` shows until the operator sets the decree's date; registration closes on the sixth Friday strictly before the first round.
 - `BOUNDARY_SOURCE` was chosen by `scripts/measure_circonscription_accuracy.py` (#661): 99.81 % of 3.8 million addresses land in their seat, against 99.71 % for the "p10" variant and 99.20 % for INSEE's file.
-- `BOUNDARY_TOLERANCE_M = 50`: with no tolerance 0.080 % of addresses get a wrong seat; at 50 m 0.011 % do and 1.1 % are asked to choose; at 100 m 0.010 % and 2.1 %; at 500 m 0.012 % and 11.6 %. Past 50 m the remaining errors are not boundary errors.
+- `BOUNDARY_TOLERANCE_M = 50`: with no tolerance 0.080 % of addresses get a wrong seat; at 50 m 0.011 % do and 1.1 % are asked to choose; at 100 m 0.010 % and 2.2 %; at 500 m 0.010 % and 12.0 % (distances on the ground, #746). Past 50 m the remaining errors are not boundary errors.
 - `SEATS_WITHOUT_SHAPE` covers the 11 seats abroad and the collectivités the source lacks (ADR-047 §7); `ABROAD_SEAT_REGIONS` has no country table, whose only authority is tableau n° 1 ter.
 - "977" is one AN constituency for Saint-Barthélemy and Saint-Martin.
 - Groq's `UNKNOWN` (timeout, 5xx, rate limit) is deliberately not `FAILING`, because a health check that flaps teaches people to ignore it; it is re-probed after 60 s, a verdict after 600 s, and the cache is keyed on the key so a rotation re-probes.

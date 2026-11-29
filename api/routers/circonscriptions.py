@@ -22,7 +22,6 @@ from functools import lru_cache
 from fastapi import APIRouter, HTTPException
 from shapely import STRtree
 from shapely.geometry import Point, shape
-from shapely.ops import nearest_points
 from starlette.requests import Request
 
 from api.circonscriptions_data import (
@@ -30,6 +29,8 @@ from api.circonscriptions_data import (
     ABROAD_SEAT_REGIONS,
     BOUNDARY_FILE,
     BOUNDARY_TOLERANCE_M,
+    METRES_PER_DEGREE,
+    ground_distances_m,
     iter_features,
 )
 from api.db import get_conn
@@ -39,8 +40,6 @@ from api.schemas import AbroadSeat, DeputySummary, LocateRequest, LocateResponse
 
 router = APIRouter()
 
-EARTH_RADIUS_M = 6_371_000
-METRES_PER_DEGREE = 111_320
 MAX_SEAT_LATITUDE = 60.0
 
 
@@ -62,15 +61,6 @@ def _index() -> _Index:
     return _Index(keys=keys, geoms=geoms, tree=STRtree(geoms))
 
 
-def _distance_m(a: Point, b: Point) -> float:
-    lon1, lat1, lon2, lat2 = map(math.radians, (a.x, a.y, b.x, b.y))
-    h = (
-        math.sin((lat2 - lat1) / 2) ** 2
-        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
-    )
-    return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
-
-
 def locate_point(lat: float, lon: float) -> list[tuple[str, int]]:
     """Every seat the point may be in, the containing one first, then by distance.
 
@@ -86,13 +76,16 @@ def locate_point(lat: float, lon: float) -> list[tuple[str, int]]:
     nearby = [int(i) for i in index.tree.query(point, predicate="dwithin", distance=degrees)]
 
     distances: dict[int, float] = {i: 0.0 for i in containing}
-    for i in nearby:
-        if i in distances:
-            continue
-        nearest = nearest_points(point, index.geoms[i])[1]
-        distance = _distance_m(point, nearest)
-        if distance <= BOUNDARY_TOLERANCE_M:
-            distances[i] = distance
+    outside = [i for i in nearby if i not in distances]
+    metres = ground_distances_m(
+        [lon] * len(outside),
+        [lat] * len(outside),
+        [index.geoms[i] for i in outside],
+        BOUNDARY_TOLERANCE_M,
+    )
+    distances.update(
+        {i: float(m) for i, m in zip(outside, metres, strict=True) if m <= BOUNDARY_TOLERANCE_M}
+    )
     ordered = sorted(distances, key=lambda i: (distances[i], index.keys[i]))
     return [index.keys[i] for i in ordered]
 
@@ -156,8 +149,9 @@ def locate_circonscription(request: Request, body: LocateRequest):
     than picking one. Measured over 3.8 million addresses in communes wholly
     inside one seat, 98.8 % get one sure seat, 1.1 % get several, and 0.011 %
     get one wrong seat. In communes split between seats, measured against the
-    electoral register, 8.3 % get several and 0.010 % one wrong seat in Paris,
-    Marseille and Lyon, and 4.1 % and 0.065 % in the others.
+    electoral register, 8.6 % get several and 0.010 % one wrong seat in Paris,
+    Marseille and Lyon, and 4.2 % and 0.064 % in the others. Distances are
+    measured on the ground, not in degrees.
 
     `vacant` is true, with no `deputy`, while a seat waits for a by-election.
 

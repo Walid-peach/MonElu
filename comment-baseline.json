@@ -549,7 +549,7 @@
   "tests/unit/test_chunker.py": 1,
   "tests/unit/test_circonscription_accuracy.py": 10,
   "tests/unit/test_circonscription_boundaries.py": 2,
-  "tests/unit/test_circonscriptions.py": 10,
+  "tests/unit/test_circonscriptions.py": 9,
   "tests/unit/test_election_router.py": 1,
   "tests/unit/test_feed_router.py": 35,
   "tests/unit/test_groq_health.py": 4,
