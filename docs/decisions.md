@@ -1305,6 +1305,38 @@ it trades a real safety property for an unmeasured cost saving. A full re-index 
 
 **Trigger to revisit:** embedding spend becomes material (a corpus large enough that $0.006/day is no longer noise), at which point build incrementally *into the staging table* and keep the swap. A second trigger: if `rag_staging_chunks` is ever observed non-null outside a build window, SIGTERM handling did not cover the real kill path and the orphan needs an active cleanup - a startup sweep in `migrate.py` - rather than a report.
 
+
+### Amendment (2026-11-30, #757): the staged build reuses unchanged vectors
+
+The trigger to revisit fired on runtime, not on spend.
+On 2026-11-27 the RAG step of `ingest_prod.yml` took 547 s, about 517 s of it embedding and uploading some 8,000 chunks from a GitHub runner on the far side of the Atlantic from Supabase, inside a job that takes 12 to 28 minutes under `timeout-minutes: 30` and was cancelled at that limit on 2026-11-02.
+On a normal day a few hundred chunks change.
+
+**Decision:** the build stays one mode, full and staged, and keeps the swap.
+What changes is how the staging table is filled:
+
+- Every chunk is still built from the database on every run.
+- `copy_unchanged` (`rag/pipeline/embedder.py`) copies, inside the database, the vector of every chunk whose text the live `document_chunks` already holds, matched on the SHA-256 of the UTF-8 text.
+  The new chunk's metadata is kept; only the text and its vector are reused.
+- Only the remaining chunks are sent to OpenAI and inserted.
+- Reuse only ever writes into the staging table. The live table is read, never written, before the swap; the rule in the decisions index that no path writes to the live `document_chunks` stands.
+
+**The model tag.** A vector is only reusable if the same model produced it, and a table of vectors does not say which model that was.
+`_create_staging_table` records `EMBEDDING_MODEL` with `COMMENT ON TABLE`, through `tag_embedding_model`, and the comment moves with the table when the swap renames it into place.
+`copy_unchanged` reads nothing from a live table whose comment is missing or names another model, so:
+
+- changing `EMBEDDING_MODEL` re-embeds the whole corpus on the next build;
+- the first build after #757 re-embeds in full, because the index it replaces was never tagged;
+- an index restored from a dump without comments, or recreated by hand, is re-embedded rather than trusted.
+
+**Rule:** nothing but `tag_embedding_model` writes a comment on `document_chunks` or `document_chunks_staging`.
+A comment written for documentation would either stop all reuse or, if it happened to name the current model on a table of vectors from another one, silently break retrieval.
+
+**Impact:**
+- `tests/integration/test_rag_embedding_reuse.py` covers the matching, the kept metadata, and the refusal to reuse from an untagged table or one tagged with another model.
+- `tests/integration/test_rag_model_tag_survives_build.py` runs the real `_create_staging_table` and `_swap_in_staging_table` and checks that `document_chunks` carries the tag afterwards and that a second build reuses every chunk.
+- Measured at 100 ms RTT with a stubbed OpenAI client: 456 s and 228 embedding calls before, 33 s and none on an unchanged corpus.
+
 ---
 
 ## ADR-038 - gpt-oss keeps the Llama prompts unchanged; the eval's keyword scoring is the weak part (#386)
@@ -2333,7 +2365,7 @@ Each entry names the symbol, so a grep for it lands here.
 18. Group-majority position is one formula everywhere: plurality with an alphabetical tiebreak, defined in `int_party_vote_majority` and replicated exactly by `groups.py`'s `_majority_position` (ADR-034, MON-24, MON-228) - never invent a different tiebreak; quiz's skip-ties behavior in `compute_group_alignment` is a documented, deliberate exception, not a bug to "fix" into matching
 19. Bill timeline pages are built on the dossier acte parcours from `Dossiers_Legislatifs`, not on votes grouped by `dossier_id` (ADR-035, MON-105/MON-242) - the AN only began tagging scrutins with a dossier in March 2026, so a scrutin-only timeline misses the first four fifths of most bills; never fuzzy-match scrutin titles to bills, never publish a page for a dossier with no scrutins, and never list amendment scrutins inline by default
 20. The share-snapshot pages `/chat/s/*`, `/verifier/v/*` and `/quiz/s/*` are `noindex`, not merely absent from the sitemap (ADR-036, MON-264) - never add them to `sitemap.ts`, never drop the `robots: { index: false }` from their `generateMetadata` (including its early-return path), and never add `ClaimReview`/`QAPage` or other rich-result markup to them; MON-263 is closed as won't-do under this ADR, and the trigger to reopen is a real moderation operator, not share volume
-21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end (ADR-037, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
+21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end, copying unchanged vectors from a live index tagged with the current model (ADR-037 and its #757 amendment, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
 22. gpt-oss keeps the prompts written for Llama, and `keyword_score` is a smoke test rather than a quality score (ADR-038, #386/#351) - the 2026-09-13 sweep found no regression (routing 0.824 to 1.000, retrieval similarity 0.642), so do not retune prompts or fixtures on the strength of an eval average; read the per-question breakdown first, and populate the dbt marts before running the eval or the router suite will misroute `party_alignment` and look like a model fault
 23. Cache invalidation is scoped, and over-purges on doubt (ADR-039, #353) - `/api/revalidate` with no body is the full purge and must stay the fallback for anything unrecognised; never make a workflow send `{}` or `{"families":[]}` when it failed to build a scope, and never attach the `health` tag to a family other than `votes` (the root layout reads `/health`, so it purges the whole site)
 24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess
