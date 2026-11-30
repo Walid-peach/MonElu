@@ -49,7 +49,7 @@ SCRUTINS_ZIP_PATH = "/static/openData/repository/17/loi/scrutins/Scrutins.json.z
 # Shape of an AN dossier législatif reference, e.g. "DLR5L17N52985". Mirrored by
 # frontend/src/lib/an.ts::DOSSIER_REF, which refuses to build the "Voir le dossier
 # officiel" link for anything else (MON-258).
-DOSSIER_REF_RE = re.compile(r"^DLR[A-Za-z0-9]+$")
+DOSSIER_REF_RE = re.compile(r"DLR[A-Za-z0-9]+")
 
 # ── scrutin_kind (ADR-035 §4, migration 012) ────────────────────────────────
 # What the chamber actually voted on, classified from objet.libelle at ingestion
@@ -143,7 +143,7 @@ def extract_dossier_ref(item: dict) -> str | None:
 
 
 def is_dossier_ref(value: str | None) -> bool:
-    return bool(value) and DOSSIER_REF_RE.match(value) is not None
+    return bool(value) and DOSSIER_REF_RE.fullmatch(value) is not None
 
 
 def _normalise_libelle(value: str | None) -> str:
