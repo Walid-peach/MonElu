@@ -239,8 +239,8 @@ def parse_stint(acteur: dict, seat: dict) -> dict | None:
     ended = _iso_date(seat["dateFin"]) if seat.get("dateFin") else None
     if started is None or (seat.get("dateFin") and ended is None):
         return None
-    if ended and started > ended and seat.get("dateDebut"):
-        started = _iso_date(seat["dateDebut"])
+    if ended and started > ended:
+        started = _iso_date(seat["dateDebut"]) if seat.get("dateDebut") else ended
     if started is None or (ended and started > ended):
         return None
     return {

@@ -152,6 +152,11 @@ class TestStints:
             record_departed_deputies(["PA1"], fetch_all_mandates=lambda: amo_zip(acteurs))
         assert [r["mandate_uid"] for r in batch.call_args_list[2].args[2]] == ["PM1"]
 
+    def test_a_take_up_after_the_end_with_no_mandate_start_is_a_one_day_stint(self):
+        seat = _seat(None, "2024-08-01", took_up="2024-09-01")
+        (stint,) = parse_stints(_acteur("PA1", seat))
+        assert (stint["started_on"], stint["ended_on"]) == ("2024-08-01", "2024-08-01")
+
     def test_a_seat_that_ends_before_it_starts_is_not_a_stint(self):
         acteur = _acteur("PA1", _seat("2024-09-01", "2024-08-01", took_up="2024-09-02"))
         assert parse_stints(acteur) == []
