@@ -1,0 +1,11 @@
+*
+!requirements.txt
+!api/
+!rag/
+!scripts/migrate.py
+!data/migrations/
+!data/geo/
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
+rag/experiments/

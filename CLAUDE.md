@@ -52,7 +52,7 @@ Production API: https://monelu-production.up.railway.app
 
 | Layer | Technology | Notes |
 |-------|-----------|-------|
-| API hosting | Railway | Auto-deploys on push to `master` except commits confined to `ios/` (`watchPatterns`, ADR-041); `migrate.py` runs as start hook |
+| API hosting | Railway | Builds `Dockerfile` (ADR-052); auto-deploys on push to `master` except commits confined to `ios/` (`watchPatterns`, ADR-041); `migrate.py` runs as start hook |
 | Database | Supabase (PostgreSQL 15 + pgvector) | Managed; free tier limits prod data to votes from 2025-07-01 onward |
 | Local database | Docker — Postgres 15 + pgAdmin 8 | Full legislature from 2024-07-07 |
 | API framework | FastAPI + uvicorn | Direct psycopg2, no ORM |
@@ -132,7 +132,7 @@ Assemblée Nationale Open Data (ZIPs)
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
-| `ci.yml` | Every PR to `master`, except PRs confined to `ios/` other than the OpenAPI snapshot (ordered `paths`, #449) | ruff lint + pytest (unit) + dbt compile + dbt test + frontend lint/typecheck/jest/build + Playwright smoke tier (MON-241: no-horizontal-overflow and nav-visibility checks on `/`, `/deputes`, `/deputes/[id]`, `/votes`, `/votes/[id]`, `/chat`, `/quiz` at 390px/1280px, light/dark, against a `next build`, plus canonical-link and 404-status checks on `desktop-light` only - MON-269, MON-275, and a single-`h1`/server-rendered-summary check on `/` at both viewports - MON-270); posts dbt results as PR comment |
+| `ci.yml` | Every PR to `master`, except PRs confined to `ios/` other than the OpenAPI snapshot (ordered `paths`, #449) | ruff lint + pytest (unit) + dbt compile + dbt test + frontend lint/typecheck/jest/build + Playwright smoke tier (MON-241: no-horizontal-overflow and nav-visibility checks on `/`, `/deputes`, `/deputes/[id]`, `/votes`, `/votes/[id]`, `/chat`, `/quiz` at 390px/1280px, light/dark, against a `next build`, plus canonical-link and 404-status checks on `desktop-light` only - MON-269, MON-275, and a single-`h1`/server-rendered-summary check on `/` at both viewports - MON-270); posts dbt results as PR comment. `api-image` builds `Dockerfile` with the GitHub Actions layer cache (`type=gha`), starts it against a Postgres service and checks `/health` and the boundary file (ADR-052) |
 | `ios.yml` | PRs and pushes to `master` touching `ios/**`, `api/**` or `data/reference/**` (#449, #469) | Parallel jobs on pinned Xcode 27.0 with an iPhone 18 Pro / iOS 27.0 Simulator (the snapshots render only there). `test`, a two-shard matrix: `app` (the design-token and path tests, then the app and MonEluFeatures) and `packages` (the other packages), each `make ios-test PKG=...`; uploads snapshot diffs and `.xcresult` per shard on failure. `smoke`, in parallel: the Maestro flows (`make ios-smoke`), light mode only on PRs (the snapshots cover dark there) and both appearances after a merge, skipped when a change does not touch `ios/` or `data/reference/` (smoke hits the production API, so it cannot test an API-only PR); uploads `smoke-screenshots` on every run and Maestro's output on failure. `changes` decides that. Every Xcode job restores the build cache and only `test (app)` saves it (without it every package compiled its dependencies from scratch and one test job took up to 37 minutes). `tests/unit/test_ios_ci_paths.py` pins all of it |
 | `deploy.yml` | Merge to `master`, except iOS-only merges (`paths-ignore: ios/**`, ADR-041) | dbt deps → run → test against prod Supabase |
 | `ingest_prod.yml` | Daily 06:00 UTC, weekdays | Ingest new votes + deputies + rebuild RAG index, then `dbt run` → operational tail. Every step after `dbt run` is `continue-on-error` + `!cancelled()`, and a final **data-quality gate** re-fails the job on `dbt snapshot`/`dbt test`/`dbt source freshness`/quiz-validation outcomes (MON-250) plus a failed cache revalidation (GH #352 — with every ISR interval a one-day fallback, a missed purge is a day of stale pages, and the `curl` retries first). The revalidation `curl` POSTs the run's **cache scope** (GH #353, ADR-039): the data families and the individual scrutins/deputies this run actually changed, so a no-op run purges nothing — a failing assertion must never skip cache revalidation or the monitoring probes. The DB-size probe is deliberately outside the gate. |
@@ -411,10 +411,11 @@ Production uses Supabase (managed Postgres + pgvector). Local uses Docker (`dock
 
 ## Deployment
 
-Hosted on Railway. Every push to `master` triggers an auto-deploy, unless every changed file is under `ios/`: `railway.json` declares `watchPatterns` of `**` then `!/ios/**` (ADR-041 §3), and `tests/unit/test_ios_deploy_isolation.py` pins both that and `deploy.yml`'s matching `paths-ignore`. The start command runs:
+Hosted on Railway. Every push to `master` triggers an auto-deploy, unless every changed file is under `ios/`: `railway.json` declares `watchPatterns` of `**` then `!/ios/**` (ADR-041 §3), and `tests/unit/test_ios_deploy_isolation.py` pins both that and `deploy.yml`'s matching `paths-ignore`. The image is built from `Dockerfile` (ADR-052): layers run from the base image to `requirements.txt` to the source, and `.dockerignore` is an allowlist, so a file the API reads at runtime must be added to both. Railway runs a Dockerfile service's start command without a shell, so `railway.json` wraps it in `/bin/sh -c`, and the image's `CMD` is the same command (`tests/unit/test_dockerfile.py`). It runs:
 ```
-python scripts/migrate.py && uvicorn api.main:app --host 0.0.0.0 --port $PORT
+python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
 ```
+To build and run it locally: `docker build -t monelu-api .` then `docker run -p 8000:8000 --env-file .env monelu-api`, with `DATABASE_URL` naming `host.docker.internal` instead of `localhost` to reach the Docker Postgres.
 
 Health check: `GET /health` — returns DB status, record counts, `last_ingestion` timestamp, and dbt mart row counts (degrades gracefully if marts are absent), and `rag_staging_chunks` (MON-256).
 

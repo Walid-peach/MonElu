@@ -82,6 +82,62 @@ jobs:
         # frontend build already has on prod being reachable.
         run: python scripts/check_quiz_votes.py --api https://monelu-production.up.railway.app
 
+  api-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg15
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci  # pragma: allowlist secret
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: monelu-api:ci
+          cache-from: type=gha,scope=api-image
+          cache-to: type=gha,scope=api-image,mode=max
+
+      - name: Start the image against Postgres
+        env:
+          PORT: "8000"
+          CORS_ORIGINS: "*"
+          OPENAI_API_KEY: "sk-ci-placeholder"  # pragma: allowlist secret
+          GROQ_API_KEY: "gsk-ci-placeholder"  # pragma: allowlist secret
+          DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"  # pragma: allowlist secret
+        run: |
+          docker run -d --name api --network host \
+            -e PORT -e CORS_ORIGINS -e OPENAI_API_KEY -e GROQ_API_KEY -e DATABASE_URL \
+            monelu-api:ci
+          for _ in $(seq 1 60); do
+            curl -s -o /dev/null http://localhost:8000/health && break
+            sleep 1
+          done
+          curl -s http://localhost:8000/health | tee health.json
+          test "$(jq -r .db health.json)" = "ok"
+          curl -sf -X POST -H 'content-type: application/json' \
+            -d '{"lat":48.8566,"lon":2.3522}' http://localhost:8000/circonscriptions/locate
+
+      - name: Container logs
+        if: always()
+        run: docker logs api || true
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
