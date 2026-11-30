@@ -491,7 +491,7 @@ export default async function DeputyPage({ params }: { params: Promise<{ id: str
                       <span style={{ fontSize: 14, color: 'var(--dp-text-secondary)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 8 }}>
                         Taux de présence aux votes
                         <InfoTooltip
-                          text="Un·e député·e est compté·e présent·e dès qu'une position est enregistrée, y compris non-votant (présent en séance sans prise de position). Le dénominateur ne compte que les scrutins tenus pendant son mandat."
+                          text="Un·e député·e est compté·e présent·e dès qu'une position est enregistrée, y compris non-votant (présent en séance sans prise de position). Le dénominateur ne compte que les scrutins tenus pendant qu'elle ou il siège, à partir de sa prise de fonctions."
                           href="/methodologie#presence"
                         />
                       </span>

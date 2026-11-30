@@ -199,3 +199,45 @@ def test_listing_moves_neither_freshness_nor_change_signal(db_conn, monkeypatch)
     assert second["ingested_at"] > first["ingested_at"]
     assert second["last_listed_at"] > first["last_listed_at"]
     assert second["changed_at"] == first["changed_at"]
+
+
+def test_a_seat_the_database_rejects_keeps_the_end_dates_and_added_deputies(db_conn, monkeypatch):
+    """A bad seat row must not roll back the #621 end dates or the #745 inserts."""
+    monkeypatch.setattr(ingest_deputies, "DATABASE_URL", os.environ["DATABASE_URL"])
+    monkeypatch.setattr(
+        ingest_deputies,
+        "parse_stints",
+        lambda acteur: [
+            {
+                "mandate_uid": f"PM_BAD_{ingest_deputies.acteur_uid(acteur)}",
+                "deputy_id": ingest_deputies.acteur_uid(acteur),
+                "started_on": "2026-10-01",
+                "ended_on": "2026-09-30",
+            }
+        ],
+    )
+    try:
+        ingest_deputies._upsert_records([*ROSTER, DEPARTED])
+        ingest_deputies._upsert_records(ROSTER)
+        ingest_deputies.record_departed_deputies(
+            [d["deputy_id"] for d in ROSTER],
+            fetch_all_mandates=lambda: amo_zip(
+                [_amo20_acteur("PA_GONE", "2026-09-30"), _amo20_acteur("PA_EARLY", "2024-10-21")]
+            ),
+        )
+        with db_conn.cursor() as cur:
+            cur.execute(
+                "SELECT deputy_id, mandate_end FROM deputies "
+                "WHERE deputy_id IN ('PA_GONE', 'PA_EARLY') ORDER BY deputy_id"
+            )
+            ends = {r["deputy_id"]: str(r["mandate_end"]) for r in cur.fetchall()}
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM deputy_mandates WHERE mandate_uid LIKE 'PM_BAD%'"
+            )
+            bad = cur.fetchone()["n"]
+    finally:
+        with db_conn.cursor() as cur:
+            cur.execute("DELETE FROM deputies WHERE deputy_id IN ('PA_GONE', 'PA_EARLY')")
+            cur.execute(STAMP_ROSTER_SQL)
+    assert ends == {"PA_EARLY": "2024-10-21", "PA_GONE": "2026-09-30"}
+    assert bad == 0

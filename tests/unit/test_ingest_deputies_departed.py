@@ -8,8 +8,15 @@ and adds one the database has never seen.
 
 from unittest.mock import MagicMock, patch
 
+import psycopg2
+
 from scripts import ingest_deputies
-from scripts.ingest_deputies import an_mandate_end, parse_stints, record_departed_deputies
+from scripts.ingest_deputies import (
+    an_mandate_end,
+    parse_stints,
+    record_departed_deputies,
+    write_stints,
+)
 from tests.amo_zip import amo_zip
 
 
@@ -144,6 +151,50 @@ class TestStints:
         ):
             record_departed_deputies(["PA1"], fetch_all_mandates=lambda: amo_zip(acteurs))
         assert [r["mandate_uid"] for r in batch.call_args_list[2].args[2]] == ["PM1"]
+
+    def test_a_seat_that_ends_before_it_starts_is_not_a_stint(self):
+        acteur = _acteur("PA1", _seat("2024-09-01", "2024-08-01", took_up="2024-09-02"))
+        assert parse_stints(acteur) == []
+
+    def test_a_seat_with_an_unreadable_date_is_not_a_stint(self):
+        assert parse_stints(_acteur("PA1", _seat("2024-07-07", "2024-13-45"))) == []
+        assert parse_stints(_acteur("PA1", _seat("bientôt"))) == []
+
+    def test_seats_are_written_in_a_transaction_of_their_own(self):
+        conn, _ = _conn([], ["PA1"])
+        acteurs = [_acteur("PA1", _seat("2024-07-07", uid="PM1"))]
+        with (
+            patch.object(ingest_deputies, "connect_with_retry", return_value=conn),
+            patch.object(ingest_deputies.psycopg2.extras, "execute_batch"),
+        ):
+            record_departed_deputies(["PA1"], fetch_all_mandates=lambda: amo_zip(acteurs))
+        assert conn.__enter__.call_count == 2
+
+    def test_a_rejected_seat_is_logged_and_writes_nothing(self, caplog):
+        conn = MagicMock()
+        stint = {"mandate_uid": "PM1", "deputy_id": "PA1", "started_on": "2024-07-07"}
+        with patch.object(
+            ingest_deputies.psycopg2.extras,
+            "execute_batch",
+            side_effect=psycopg2.errors.CheckViolation("ended_on >= started_on"),
+        ):
+            assert write_stints(conn, [stint], 1) == 0
+        assert "CheckViolation" in caplog.text
+
+    def test_too_many_undated_seats_write_nothing(self, caplog):
+        conn = MagicMock()
+        stints = [{"mandate_uid": f"PM{i}"} for i in range(94)]
+        with patch.object(ingest_deputies.psycopg2.extras, "execute_batch") as batch:
+            assert write_stints(conn, stints, 100) == 0
+        batch.assert_not_called()
+        assert "6/100" in caplog.text
+
+    def test_a_few_undated_seats_do_not_stop_the_others(self):
+        conn = MagicMock()
+        stints = [{"mandate_uid": f"PM{i}"} for i in range(96)]
+        with patch.object(ingest_deputies.psycopg2.extras, "execute_batch") as batch:
+            assert write_stints(conn, stints, 100) == 96
+        assert batch.call_args.args[2] == stints
 
 
 class TestCloseDepartedMandates:

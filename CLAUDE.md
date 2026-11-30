@@ -334,7 +334,7 @@ The endpoint validates the caller's `url` against that allowlist before building
 - Modeled an Airflow+Spark architecture never built, with no compute for the actual FastAPI app — archived rather than fixed (MON-46). See Phase 5 and decision 1 in the decisions log.
 - `networking`, `s3`, `rds` modules are the only parts worth salvaging if an AWS migration ever happens; `ec2` does not survive that design.
 
-**`data/migrations/`** - 22 sequential migration files applied by `migrate.py`'s ledger; `001_init.sql` is the core four-table baseline
+**`data/migrations/`** - 24 sequential migration files applied by `migrate.py`'s ledger; `001_init.sql` is the core four-table baseline
 - `001_init.sql`: `deputies`, `votes`, `vote_positions`, `document_chunks`
 - All `CREATE TABLE IF NOT EXISTS` — safe to re-run
 - `migrate.py` keeps a `schema_migrations` ledger: each file is applied once and skipped on later deploys
@@ -350,6 +350,7 @@ The endpoint validates the caller's `url` against that allowlist before building
 - `020_positions_covering_index.sql` replaces `idx_positions_deputy` with `idx_positions_deputy_covering (deputy_id, vote_id) INCLUDE (position)`, so `GET /deputies/{id}/votes` reads a deputy's positions from the index alone, and lowers the table's autovacuum threshold so the pages the daily ingestion rewrites are marked all-visible again after each run. Do not drop `position` from that index: each row then costs a visit to the table, about 11 ms from disk on production
 - `021_unaccent_search.sql` enables `unaccent` (in `extensions`, where Supabase keeps extensions, or wherever it already is) and adds `public.f_unaccent(text)`, an `IMMUTABLE` wrapper naming that schema, which `GET /deputies?search=` applies to both sides so a name typed without accents still matches (#739)
 - `022_deputy_mandates.sql` adds `deputy_mandates`, one row per legislature-17 seat from AMO20 dated from `datePriseFonction` (#747), and two views: `deputy_stints` (each deputy's seats merged into disjoint intervals, or the `deputies` window for a deputy with none recorded) and `deputy_presence` (scrutins held during those stints, positions recorded on them, and the ratio). `deputies` keeps one window, the current one, so a deputy whose seat was interrupted needs the table
+- `024_presence_dates.sql` redefines both views to compare the scrutin's Paris date with the stint's dates, inclusive, instead of a TIMESTAMPTZ with a midnight timestamp, which depended on the session time zone (ADR-019 amendment). `ingest_deputies.write_stints` writes the seats in a transaction of their own behind the shared skip-rate guard, so a rejected seat cannot roll back the end dates or the departed deputies; `assert_sitting_deputy_has_an_open_seat` and `assert_positions_within_stints` fail the gate on a stale table. The SQL router reads presence from `mart_deputy_scorecard` (`eligible_votes`), not the view, which is too slow for its 5 s timeout
 - Numeric prefixes must be unique (`assert_unique_numeric_prefixes`, MON-226) — the duplicate `005` pair is grandfathered and that set must never grow
 
 ### Database
