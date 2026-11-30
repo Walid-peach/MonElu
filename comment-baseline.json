@@ -575,7 +575,7 @@
   "tests/unit/test_summary_state.py": 4,
   "tests/unit/test_verify_chain.py": 11,
   "transform/models/intermediate/int_party_vote_majority.sql": 2,
-  "transform/models/marts/mart_deputy_scorecard.sql": 36,
+  "transform/models/marts/mart_deputy_scorecard.sql": 11,
   "transform/models/marts/mart_vote_summary.sql": 2,
   "transform/models/staging/sources.yml": 7,
   "transform/models/staging/stg_deputies.sql": 2,

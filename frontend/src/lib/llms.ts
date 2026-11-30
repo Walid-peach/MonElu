@@ -162,7 +162,7 @@ export function buildLlmsTxt(): string {
 export function calculationDefinitions(): string {
   return `### Taux de présence
 
-Numérateur : les scrutins où une position du député est enregistrée, quelle qu'elle soit - \`pour\`, \`contre\`, \`abstention\` **ou** \`nonVotant\`. Dénominateur : les scrutins tenus entre la date de début et, le cas échéant, la date de fin de son mandat. C'est l'unique définition utilisée par le site, l'API et l'assistant.
+Numérateur : les scrutins où une position du député est enregistrée, quelle qu'elle soit - \`pour\`, \`contre\`, \`abstention\` **ou** \`nonVotant\`. Dénominateur : les scrutins tenus pendant que le député siège, sur chacun de ses mandats de la législature et à partir du jour où il a pris ses fonctions. C'est l'unique définition utilisée par le site, l'API et l'assistant.
 
 Source : \`transform/models/marts/mart_deputy_scorecard.sql\`.
 

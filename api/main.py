@@ -137,13 +137,14 @@ two together.
 
 **`presence_rate` counts `nonVotant` as present, and you cannot recompute it
 from the response.** Its numerator is every recorded position including
-`nonVotant`; its denominator is the number of scrutins held during that deputy's
-own mandate window, which is not returned by any endpoint. In particular it is
+`nonVotant`; its denominator is the number of scrutins held while that deputy
+sat (every legislature-17 seat they held, each from the day they took it up),
+which is not returned by any endpoint. In particular it is
 *not* `present_votes / total_votes`: `present_votes` uses the opposite
 convention and excludes `nonVotant`. Quote `presence_rate` as published rather
 than deriving your own.
 
-A deputy whose mandate window falls entirely outside the data horizon has an
+A deputy who sat only before the data horizon has an
 empty denominator, and `presence_rate` is then `0` by convention rather than a
 real 0% - check `mandate_end` before reporting a zero as absenteeism. The
 Présidente de l'Assemblée sits at 100% by design; she appears on every scrutin.

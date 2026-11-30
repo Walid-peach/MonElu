@@ -52,15 +52,9 @@ def get_top_deputies(n: int = 100) -> list[dict]:
                     -- canonical presence: all recorded positions (incl.
                     -- nonVotant) over votes during the mandate window —
                     -- see docs/decisions.md
-                    ROUND(LEAST(
-                        COUNT(vp.vote_id)::numeric / NULLIF((
-                            SELECT COUNT(*) FROM votes v
-                            WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-                              AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                        ), 0),
-                        1
-                    ) * 100, 1) as presence_pct
+                    ROUND(MAX(dp.presence_rate) * 100, 1) as presence_pct
                 FROM deputies d
+                LEFT JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
                 JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
                 WHERE d.party IS NOT NULL
                 GROUP BY d.deputy_id
@@ -190,16 +184,9 @@ def notable_deputy_chunks(n: int = 100, skip: set | None = None) -> list[dict]:
                                    WHERE vp.position='abstention'
                                ) as abstention,
                                -- canonical presence — see docs/decisions.md
-                               ROUND(LEAST(
-                                   COUNT(vp.vote_id)::numeric / NULLIF((
-                                       SELECT COUNT(*) FROM votes v
-                                       WHERE (d.mandate_start IS NULL
-                                              OR v.voted_at >= d.mandate_start)
-                                         AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                                   ), 0),
-                                   1
-                               ) * 100, 1) as presence_pct
+                               ROUND(MAX(dp.presence_rate) * 100, 1) as presence_pct
                         FROM deputies d
+                        LEFT JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
                         LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
                         WHERE d.deputy_id = %s
                         GROUP BY d.deputy_id

@@ -128,10 +128,11 @@ class DeputyScorecard(_Base):
     )
     presence_rate: float = Field(
         description="Canonical presence (ADR-019), 0–1: recorded positions "
-        "(nonVotant included) over the scrutins held during this deputy's mandate "
-        "window. That denominator is not returned, so this is NOT present_votes / "
-        "total_votes — present_votes uses the opposite convention. 0 when the "
-        "mandate window contains no scrutins in the dataset."
+        "(nonVotant included) over the scrutins held while this deputy sat, across "
+        "every legislature-17 seat they held, each from the day they took it up. "
+        "That denominator is not returned, so this is NOT present_votes / "
+        "total_votes — present_votes uses the opposite convention. 0 when no "
+        "scrutin in the dataset was held while they sat."
     )
     votes_for: int
     votes_against: int
@@ -139,14 +140,14 @@ class DeputyScorecard(_Base):
     votes_for_pct: float = Field(description="votes_for / present_votes, 0–1")
     abstention_pct: float = Field(description="abstentions / present_votes, 0–1")
     eligible_solennels: int = Field(
-        description="Scrutins solennels held during the deputy's mandate window"
+        description="Scrutins solennels held while the deputy sat (see presence_rate)"
     )
     solennels_cast: int = Field(description="Of those, how many the deputy voted on")
     solennel_participation_rate: float = Field(
         description="solennels_cast / eligible_solennels, 0–1 (see MON-124)"
     )
     eligible_voting_days: int = Field(
-        description="Distinct calendar days with at least one scrutin during the mandate window"
+        description="Distinct calendar days with at least one scrutin held while the deputy sat"
     )
     voting_days_present: int = Field(
         description="Of those, how many days the deputy cast at least one vote"

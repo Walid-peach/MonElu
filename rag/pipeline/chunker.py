@@ -178,16 +178,9 @@ def chunk_deputies(deputy_ids: set[str] | None = None) -> list[dict]:
                        -- canonical presence: all recorded positions (incl.
                        -- nonVotant) over votes during the mandate window —
                        -- see docs/decisions.md
-                       ROUND(LEAST(
-                           COUNT(vp.vote_id)::numeric
-                           / NULLIF((
-                               SELECT COUNT(*) FROM votes v
-                               WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-                                 AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                           ), 0),
-                           1
-                       ), 3) AS presence_rate
+                       ROUND(MAX(dp.presence_rate), 3) AS presence_rate
                 FROM deputies d
+                LEFT JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
                 LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
                 """
     try:
@@ -248,23 +241,14 @@ def chunk_party_summaries() -> list[dict]:
                 -- canonical presence per deputy (incl. nonVotant, mandate-
                 -- windowed — see docs/decisions.md), averaged per deputy so
                 -- high-vote deputies don't dominate the party mean
-                WITH deputy_presence AS (
+                WITH sitting_presence AS (
                     -- Active mandates only: group sizes and presence
                     -- averages describe the current Assemblée
-                    SELECT d.deputy_id, d.party,
-                           LEAST(
-                               COUNT(vp.vote_id)::numeric / NULLIF((
-                                   SELECT COUNT(*) FROM votes v
-                                   WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-                                     AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                               ), 0),
-                               1
-                           ) AS presence_rate
+                    SELECT d.deputy_id, d.party, p.presence_rate
                     FROM deputies d
-                    LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
+                    JOIN deputy_presence p ON p.deputy_id = d.deputy_id
                     WHERE d.party IS NOT NULL
                       AND d.deputy_id IN (SELECT deputy_id FROM sitting_deputies)
-                    GROUP BY d.deputy_id
                 ),
                 party_positions AS (
                     SELECT
@@ -286,7 +270,7 @@ def chunk_party_summaries() -> list[dict]:
                     pp.total_contre,
                     pp.total_abstention,
                     ROUND(AVG(dp.presence_rate), 3) AS avg_presence
-                FROM deputy_presence dp
+                FROM sitting_presence dp
                 JOIN party_positions pp ON pp.party = dp.party
                 GROUP BY dp.party, pp.total_pour, pp.total_contre, pp.total_abstention
                 ORDER BY deputy_count DESC
@@ -361,16 +345,9 @@ def chunk_global_stats() -> list[dict]:
                 SELECT d.full_name, d.party, d.department,
                        COUNT(vp.vote_id) AS total_votes,
                        -- canonical presence — see docs/decisions.md
-                       ROUND(LEAST(
-                           COUNT(vp.vote_id)::numeric
-                           / NULLIF((
-                               SELECT COUNT(*) FROM votes v
-                               WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-                                 AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                           ), 0),
-                           1
-                       ), 3) AS presence_rate
+                       ROUND(MAX(dp.presence_rate), 3) AS presence_rate
                 FROM deputies d
+                LEFT JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
                 LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
                 WHERE d.full_name ILIKE '%Braun-Pivet%'
                 GROUP BY d.deputy_id
