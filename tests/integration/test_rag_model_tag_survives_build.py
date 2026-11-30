@@ -40,6 +40,9 @@ def conn(db_conn):
     yield connection
     connection.rollback()
     index_manager._drop_staging_table()
+    with connection.cursor() as cur:
+        cur.execute("TRUNCATE document_chunks RESTART IDENTITY")
+    connection.commit()
     connection.close()
 
 
