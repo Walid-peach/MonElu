@@ -1202,7 +1202,7 @@ It blocks MON-243: `has_scrutins` computed against the corrupt column lands at r
 It must re-extract `dossierRef` from the stored repr where possible, re-ingest with a wide `--since` where not, and add a guard so a non-conforming `dossier_id` cannot ship silently again.
 
 **Resolved 2026-09-02 (MON-258).**
-`scripts/backfill_dossier_ids.py` extracted the reference from all 1 570 corrupt rows with a narrow regex anchored on the `'dossierRef':` key - none needed re-ingestion.
+`scripts/backfill_dossier_ids.py` (deleted in #742 once it had run) extracted the reference from all 1 570 corrupt rows with a narrow regex anchored on the `'dossierRef':` key - none needed re-ingestion.
 Production now holds 2 607 well-formed refs over 74 distinct dossiers, and a second run of the script changes zero rows.
 `check_dossier_refs()` in `ingest_votes.py` is the guard: `parse_vote` drops a reference that fails `^DLR[A-Za-z0-9]+$` rather than storing it, and the run exits 1 when more than `SKIP_RATE_THRESHOLD` of the dossier-carrying scrutins are malformed.
 Scrutins with no dossier at all are excluded from that ratio - an all-null run is normal history for anything before 2026-03, not a regression.
@@ -1858,7 +1858,7 @@ Two different texts may not share a sentence.
 A refused summary stays empty with `summary_basis = 'rejected'` and is not retried, so it costs no quota the next day.
 Since ADR-048 the refusal is stored as `summary_state = 'rejected'` with its reason, and `summary_basis` holds only the kind of a published summary.
 6. **The dispositif outranks the exposé.** The exposé is advocacy, and it can describe a different change: amendment 1359's speaks of the employer share while its dispositif excludes the employee share.
-7. **Old summaries are cleared at once and rewritten gradually.** `backfill_amendment_text.yml` clears them, and the daily runs rewrite up to 210 a day, newest first.
+7. **Old summaries are cleared at once and rewritten gradually.** `backfill_amendment_text.yml` (deleted in #742 once it had run) clears them, and the daily runs rewrite up to 210 a day, newest first.
 Groq's free tier allows 8 000 tokens a minute and one amendment call uses about 900, and a reader losing a summary is better than a reader getting a false one.
 
 ### Consequences
@@ -1893,7 +1893,7 @@ A title that matches no document, or an article missing from every examined text
 6. **The ADR-043 rules apply unchanged:** no source means no LLM call, `summary_basis` records what happened, and a refused summary stays empty and is not retried.
 `rejection_reason()` now also refuses a summary whose subject is the bill.
 A summary the model declines to write counts as refused too, so it costs no quota the next day.
-7. **Old summaries are cleared and the marts rebuilt in one run**, by `backfill_article_text.yml`.
+7. **Old summaries are cleared and the marts rebuilt in one run**, by `backfill_article_text.yml` (deleted in #742 once it had run).
 Articles go before the amendment backlog in the daily sweep, because there are few of them.
 
 ### Consequences
@@ -1946,7 +1946,7 @@ A type or result with no certain sentence stores none and counts as refused.
 A resolution changes no law, so its summary must start with "Demander" or it is refused.
 6. **A title may still give a theme.** A vote with no source gets a theme-only call, because theme pages and the feed depend on it. A theme is a classification, not a claim about content.
 7. **The RAG index takes a summary only with `summary_basis` `official_text` or `procedure`,** for every vote kind.
-8. **The ADR-043 rules apply unchanged:** a refused summary stays empty and is not retried. Old summaries are cleared and replaced in one run by `backfill_bill_text.yml`.
+8. **The ADR-043 rules apply unchanged:** a refused summary stays empty and is not retried. Old summaries are cleared and replaced in one run by `backfill_bill_text.yml` (deleted in #742 once it had run).
 
 ### Consequences
 
@@ -1954,7 +1954,7 @@ A resolution changes no law, so its summary must start with "Demander" or it is 
 - In a trial of 14 real bills, 12 summaries passed the guards and 2 were declined.
 - The rest keep their official title, including budget bills and texts in an older template.
 - Summaries describe the text as examined, so a change made during the sitting is not reflected.
-- A bill prompt is large, so Groq's rate limit holds a run to about 3 votes a minute. `backfill_bill_text.yml` allows 150 minutes for this, and still rebuilds the marts if it runs out.
+- A bill prompt is large, so Groq's rate limit holds a run to about 3 votes a minute. `backfill_bill_text.yml` (deleted in #742 once it had run) allows 150 minutes for this, and still rebuilds the marts if it runs out.
 
 ## ADR-048 - A vote summary's lifecycle is an explicit column (#681)
 

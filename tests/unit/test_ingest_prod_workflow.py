@@ -29,7 +29,14 @@ WORKFLOW = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows"
 # Every interval is now a one-day fallback and /api/revalidate is the only
 # mechanism that publishes ingested data to the site, so a missed purge is a
 # day of stale pages.
-GATED_STEP_IDS = ("dbt_snapshot", "dbt_test", "dbt_freshness", "quiz_votes", "revalidate")
+GATED_STEP_IDS = (
+    "dbt_snapshot",
+    "dbt_test",
+    "dbt_freshness",
+    "quiz_votes",
+    "revalidate",
+    "rag_index",
+)
 
 
 @pytest.fixture(scope="module")
@@ -167,3 +174,16 @@ def test_revalidate_never_substitutes_an_empty_targeted_scope(steps: list[dict])
     run = steps[_index_of(steps, "Revalidate frontend cache")]["run"]
     assert '--data "{}"' not in run
     assert '"families":[]' not in run
+
+
+def test_a_failed_rag_rebuild_cannot_skip_dbt_run(steps):
+    """A RAG rebuild failure keeps the previous index live (MON-233); it must not
+    also skip `dbt run` and leave the marts a day behind the raw tables."""
+    rag = _index_of(steps, "Rebuild RAG index")
+    dbt_run = _index_of(steps, "Run dbt transformations")
+    assert rag < dbt_run, "the RAG rebuild moved after `dbt run`; revisit this guard"
+    assert steps[rag].get("id") == "rag_index"
+    assert steps[rag].get("continue-on-error") is True, (
+        "the RAG rebuild runs before `dbt run`; without continue-on-error one bad "
+        "chunk skips the mart rebuild for the day"
+    )
