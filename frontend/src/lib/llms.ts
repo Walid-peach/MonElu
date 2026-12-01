@@ -38,7 +38,7 @@ export const SUMMARY_PROCEDURE_CAVEAT = 'Phrase type écrite sans IA, selon le t
 
 export const CAVEATS = [
   '`nonVotant` n\'est pas `abstention`. Un non-votant était présent dans l\'hémicycle sans exprimer de vote ; une abstention est une position exprimée. Les pourcentages pour/contre/abstention se calculent sur les seules positions exprimées.',
-  'Le taux de présence compte le `nonVotant` comme présent, et son dénominateur est limité aux scrutins tenus pendant le mandat du député - un député élu en cours de législature n\'est pas pénalisé pour les votes antérieurs.',
+  'Le taux de présence compte le `nonVotant` comme présent, et son dénominateur est limité aux scrutins tenus pendant que le député siège, à partir du jour où il a pris ses fonctions - un député élu en cours de législature n\'est pas pénalisé pour les votes antérieurs, ni un député revenu du gouvernement pour ceux de son suppléant.',
   'Yaël Braun-Pivet affiche 100 % de présence parce qu\'elle préside l\'Assemblée et figure sur chaque scrutin par construction des données source. Ce n\'est pas une performance, et ce n\'est pas une anomalie.',
   'La base de production couvre les scrutins depuis le **1er juillet 2025**. La XVIIe législature a commencé le 7 juillet 2024 ; l\'historique antérieur existe en développement mais n\'est pas servi ici.',
   'L\'alignement de groupe compare tout l\'historique d\'un député à son groupe **actuel**, même s\'il en a changé en cours de mandat.',

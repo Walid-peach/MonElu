@@ -32,8 +32,12 @@ sources:
           Every legislature-17 seat in the Assemblée, one row per stint, from
           AMO20 (#747, migration 022). `started_on` is the day the deputy took
           the seat up, `ended_on` null while it runs. Presence is computed over
-          these stints. No freshness check: written by the same step as
-          `deputies`, whose own check covers it.
+          these stints. `ingested_at` moves only when AMO20 downloads and its
+          seats pass the skip-rate guard, so `deputies` freshness says nothing
+          about this table: `assert_sitting_deputy_has_an_open_seat` fails the
+          gate when a sitting deputy has no running seat here, and
+          `assert_positions_within_stints` when a position falls outside every
+          stint and would drop out of the scorecard.
         columns:
           - name: mandate_uid
             tests:
@@ -51,7 +55,7 @@ sources:
           View from migration 022 (#747): one row per stint in `deputy_mandates`,
           or the `deputies` window for a deputy with no seat recorded there.
           Presence is counted over these stints, here and in the
-          `deputy_presence` view the RAG chunker and SQL router read.
+          `deputy_presence` view the RAG chunker reads.
 
       - name: deputy_presence
         description: >

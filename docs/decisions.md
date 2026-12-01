@@ -406,10 +406,25 @@ Pour/contre/abstention **percentages** divide by expressed positions only
 (`pour + contre + abstention`) — nonVotant is presence, not an opinion.
 
 **Where it lives:** `mart_deputy_scorecard` is the reference implementation.
-The RAG chunker (`chunker.py`, `chunk_notable_deputies.py`) and the SQL
-router run against raw tables before the daily dbt run refreshes the marts, so
-they read the `deputy_presence` view (migration 022) instead, and
+The RAG chunker (`chunker.py`, `chunk_notable_deputies.py`) runs against raw
+tables before the daily dbt run refreshes the marts, so it reads the
+`deputy_presence` view (migration 022) instead, and
 `assert_presence_matches_deputy_presence_view` fails when the two disagree.
+The SQL router answers a question inside a 5 s `statement_timeout`, and the
+view scans every position (about 2 s locally, more on Supabase), so the router
+reads the mart, which also carries `eligible_votes` for its 100-scrutin floor.
+
+**Amendment (post-merge review of #747, 2026-11-30): dates, not timestamps.**
+A stint is a run of days, so the view and the mart compare the scrutin's Paris
+date (`(voted_at AT TIME ZONE 'Europe/Paris')::date`, `stg_votes.voted_on`)
+with the stint's dates, inclusive at both ends (migration 024).
+Comparing the TIMESTAMPTZ `voted_at` with a stint's midnight timestamp made the
+result depend on the session time zone (41 deputies changed under
+`America/New_York` on the production-horizon copy) and dropped a scrutin held
+after midnight on a seat's last day.
+`assert_sitting_deputy_has_an_open_seat` and `assert_positions_within_stints`
+report a stale `deputy_mandates` and a position that would fall out of the
+scorecard.
 
 **Amendment (#747, 2026-11-29): stints, not one window.**
 The window used to be `deputies.mandate_start` to `mandate_end`, the current

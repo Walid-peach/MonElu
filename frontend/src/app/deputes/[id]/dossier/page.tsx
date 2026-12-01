@@ -181,7 +181,7 @@ export default async function DeputyDossierPage({ params }: { params: Promise<{ 
         {/* Methodology footnote */}
         <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: 14, fontSize: 10, color: 'var(--dp-text-muted)', lineHeight: 1.5 }}>
           Méthodologie : le taux de présence compte toute position enregistrée (y compris non-votant) sur les
-          scrutins tenus pendant le mandat. Le taux de loyauté compare, vote par vote, la position du député à
+          scrutins tenus pendant que le député siège. Le taux de loyauté compare, vote par vote, la position du député à
           la position majoritaire de son groupe parlementaire actuel. Source : données officielles ouvertes de
           l&apos;Assemblée nationale, XVII<sup>e</sup> législature. Détails complets : {SITE_URL}/methodologie -
           profil vivant : {profileUrl}

@@ -475,7 +475,7 @@
   "rag/chain/prompts.py": 2,
   "rag/chain/rag_chain.py": 12,
   "rag/chain/retriever.py": 16,
-  "rag/chain/sql_router.py": 46,
+  "rag/chain/sql_router.py": 41,
   "rag/chain/verify.py": 13,
   "rag/constants.py": 15,
   "rag/db_utils.py": 1,

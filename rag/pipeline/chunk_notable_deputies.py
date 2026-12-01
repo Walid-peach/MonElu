@@ -49,9 +49,6 @@ def get_top_deputies(n: int = 100) -> list[dict]:
                     COUNT(vp.vote_id) FILTER (
                         WHERE vp.position = 'abstention'
                     ) as abstention,
-                    -- canonical presence: all recorded positions (incl.
-                    -- nonVotant) over votes during the mandate window —
-                    -- see docs/decisions.md
                     ROUND(MAX(dp.presence_rate) * 100, 1) as presence_pct
                 FROM deputies d
                 LEFT JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
