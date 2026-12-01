@@ -6,6 +6,8 @@ rather than the single case that exposed it.
 
 from __future__ import annotations
 
+import math
+import re
 from types import SimpleNamespace
 
 import psycopg2
@@ -152,6 +154,12 @@ def test_traces_sample_rate_never_breaks_startup(monkeypatch, raw):
     monkeypatch.setenv("SENTRY_TRACES_SAMPLE_RATE", raw)
     rate = _traces_sample_rate()
     assert isinstance(rate, float)
+    try:
+        parsed = float(raw)
+    except ValueError:
+        assert rate == 0.1
+    else:
+        assert rate == parsed or (math.isnan(rate) and math.isnan(parsed))
 
 
 private_keys = st.sampled_from(["data", "query_string", "cookies"])
@@ -272,15 +280,22 @@ def test_api_key_lookups_do_not_hammer_a_failing_database(monkeypatch, steps):
 
 
 @PROPERTY
-@given(st.integers(1, 999), st.integers(1, 999_999_999), st.text(max_size=30))
-def test_official_scrutin_link_is_the_page_the_an_serves(legislature, number, junk):
+@given(
+    st.integers(1, 999),
+    st.integers(1, 999_999_999),
+    st.text(max_size=10),
+    st.text(max_size=10),
+)
+def test_official_scrutin_link_is_the_page_the_an_serves(legislature, number, before, after):
     """GH #617: the AN serves a scrutin at /dyn/<legislature>/scrutins/<number>.
 
     For any scrutin uid the link is that page, never the full uid in the path
-    (a 404), and anything that is not a scrutin uid gets no link at all.
+    (a 404), and a uid with anything around it gets no link at all.
     """
-    assert an_scrutin_url(f"VTANR5L{legislature}V{number}") == (
+    uid = f"VTANR5L{legislature}V{number}"
+    assert an_scrutin_url(uid) == (
         f"https://www.assemblee-nationale.fr/dyn/{legislature}/scrutins/{number}"
     )
-    if an_scrutin_url(junk) is not None:
-        assert junk.startswith("VTANR5L")
+    wrapped = before + uid + after
+    if wrapped != uid and not re.fullmatch(r"VTANR5L[0-9]{1,3}V[0-9]{1,9}", wrapped):
+        assert an_scrutin_url(wrapped) is None

@@ -154,7 +154,8 @@ def classify_intent(question: str) -> str | None:
 _CLAIM_PREFILTER = re.compile(
     r"\b(?:a|ont|avait|avaient|aurait|auraient)(?:-t-(?:il|elle|ils|elles))?\s+"
     r"(?:pas\s+|jamais\s+|toujours\s+)?vot[eé]\b"
-    r"|\b(?:s'|se\s+)(?:est|sont|etait|était|étaient)\s+abstenu"
+    r"|\b(?:s'|se\s+)(?:(?:est|sont|etait|était|etaient|étaient)\s+"
+    r"(?:pas\s+|jamais\s+|toujours\s+)?abstenu|abstien)"
 )
 
 # Claim detection is a *binary* label, so it asks for one word of plain text
