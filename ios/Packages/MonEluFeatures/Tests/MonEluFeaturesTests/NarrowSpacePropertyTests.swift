@@ -18,24 +18,40 @@ private struct SeededGenerator: RandomNumberGenerator {
 
 struct NarrowSpacePropertyTests {
     private static let thin: Set<Character> = ["\u{202F}", "\u{2009}"]
-    private static let alphabet: [Character] = ["1", "2", "7", "0", "/", "h", "b", "i", "s", ":", " ", "\u{202F}", "\u{2009}"]
+    private static let nbsp: Character = "\u{00A0}"
+    private static let alphabet: [Character] = [
+        "1", "2", "7", "0", "/", "h", "b", "i", "s", ":", " ", "\u{00A0}", "\u{202F}", "\u{2009}",
+    ]
+
+    private static func expected(_ input: String) -> String {
+        let chars = Array(input)
+        var output = ""
+        var index = 0
+        while index < chars.count {
+            guard thin.contains(chars[index]) else {
+                output.append(chars[index])
+                index += 1
+                continue
+            }
+            var end = index
+            while end < chars.count, thin.contains(chars[end]) { end += 1 }
+            let before = index > 0 ? chars[index - 1] : nil
+            let after = end < chars.count ? chars[end] : nil
+            let joinsDate = (before?.isNumber == true && after == "/") || (before == "/" && after?.isNumber == true)
+            if !joinsDate { output += String(repeating: nbsp, count: end - index) }
+            index = end
+        }
+        return output
+    }
 
     @Test(arguments: 0..<200)
-    func noNarrowSpaceSurvivesAndNothingElseChanges(seed: Int) {
+    func narrowSpacesVanishInDatesAndBecomeNoBreakSpacesElsewhere(seed: Int) {
         var rng = SeededGenerator(seed: seed)
         let length = Int.random(in: 0...24, using: &rng)
         let input = String((0..<length).map { _ in Self.alphabet.randomElement(using: &rng)! })
 
         let output = MarkdownBlock.normalizingSpaces(input)
 
-        #expect(!output.contains(where: { Self.thin.contains($0) }), "seed \(seed): \(input.debugDescription)")
-        #expect(
-            output.filter { $0 != "\u{00A0}" } == input.filter { !Self.thin.contains($0) },
-            "seed \(seed): \(input.debugDescription)"
-        )
-        #expect(
-            output.range(of: #"\d\u{00A0}+/|/\u{00A0}+\d"#, options: .regularExpression) == nil,
-            "seed \(seed): \(input.debugDescription)"
-        )
+        #expect(output == Self.expected(input), "seed \(seed): \(input.debugDescription)")
     }
 }
