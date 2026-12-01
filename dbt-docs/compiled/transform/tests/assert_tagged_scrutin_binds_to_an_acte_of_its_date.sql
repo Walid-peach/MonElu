@@ -1,8 +1,16 @@
-with tagged as (
+
+
+with latest_dossier_run as (
+    select max(last_seen_at) as seen_at from "postgres"."public"."dossiers"
+),
+
+tagged as (
     select v.vote_id, v.dossier_id, v.voted_at::date as vote_date
     from "postgres"."public"."votes" v
     join "postgres"."public"."dossiers" d on d.dossier_uid = v.dossier_id
-    where d.has_scrutins and v.voted_at is not null
+    where d.has_scrutins
+      and v.voted_at is not null
+      and coalesce(v.changed_at, '-infinity') <= (select seen_at from latest_dossier_run)
 ),
 
 bound as (
@@ -26,4 +34,5 @@ bound as (
 
 select vote_id, vote_date, bound_date
 from bound
-where bound_date is distinct from vote_date
+where bound_date is not null
+  and bound_date <> vote_date
