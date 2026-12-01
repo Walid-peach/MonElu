@@ -175,9 +175,6 @@ def chunk_deputies(deputy_ids: set[str] | None = None) -> list[dict]:
                        COUNT(vp.vote_id) FILTER (
                            WHERE vp.position = 'abstention'
                        ) AS abstention_count,
-                       -- canonical presence: all recorded positions (incl.
-                       -- nonVotant) over votes during the mandate window —
-                       -- see docs/decisions.md
                        ROUND(MAX(dp.presence_rate), 3) AS presence_rate
                 FROM deputies d
                 LEFT JOIN deputy_presence dp ON dp.deputy_id = d.deputy_id
@@ -238,9 +235,6 @@ def chunk_party_summaries() -> list[dict]:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                -- canonical presence per deputy (incl. nonVotant, mandate-
-                -- windowed — see docs/decisions.md), averaged per deputy so
-                -- high-vote deputies don't dominate the party mean
                 WITH sitting_presence AS (
                     -- Active mandates only: group sizes and presence
                     -- averages describe the current Assemblée

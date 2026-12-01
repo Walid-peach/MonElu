@@ -88,7 +88,7 @@ make ingest-prod    # Production ingestion (last 3 months)
 make api            # Start dev server with hot-reload at http://localhost:8000
 
 # RAG pipeline (Phase 2)
-make rag-index      # Full rebuild: re-embed all chunks via the staging swap (~$0.006)
+make rag-index      # Full rebuild via the staging swap; re-embeds only changed text (ADR-037)
 make rag-stats      # Print chunk counts by type
 make rag-clear      # Truncate document_chunks only
 make rag-test       # Run 3 test questions through the full RAG chain
@@ -232,8 +232,8 @@ Unlike vote summaries there is no `summarize_backfill.yml` equivalent behind the
 **`rag/`** — Phase 2 semantic search
 - Generated summaries are never evidence (#631): `chunker.py` keeps a summary only with `summary_basis` `official_text` or `procedure` (ADR-046) and labels every summary as a reading aid (`READING_AID_LABEL`), and `RAG_TEMPLATE` forbids citing it. `verify.py` sends the model official titles and recorded positions only, so a summary cannot reach a verdict.
 - `pipeline/chunker.py`: Five chunk strategies: `vote` (one per scrutin), `deputy` (one per député), `party` (one per parliamentary group), `global_stats` (aggregate overview), `notable_deputy` (vote-by-vote for high-profile deputies). Uses tiktoken (cl100k_base) for token counting.
-- `pipeline/embedder.py`: Batched OpenAI embedding (100 chunks/batch), stores into `document_chunks`.
-- `pipeline/index_manager.py`: `build` / `stats` / `clear` CLI. **`build` has exactly one mode** (ADR-037, MON-256): a full rebuild (~$0.006/run) that re-embeds into a `document_chunks_staging` table and swaps it in atomically (`ALTER TABLE ... RENAME`) once every step succeeds (MON-233) - `document_chunks` is never truncated up front, so a mid-run failure leaves the previous index live.
+- `pipeline/embedder.py`: Batched OpenAI embedding (100 chunks/batch) into the staging table. `copy_unchanged` first copies the vector of every chunk whose text (matched by SHA-256) the live index already holds, so only changed text is sent to OpenAI (ADR-037 amendment, #757). Reuse happens only from a live table whose `COMMENT ON TABLE` names the current `EMBEDDING_MODEL`; only `tag_embedding_model` may write that comment.
+- `pipeline/index_manager.py`: `build` / `stats` / `clear` CLI. **`build` has exactly one mode** (ADR-037, MON-256): a full rebuild that writes every chunk into a `document_chunks_staging` table, re-embedding only text the live index lacks, and swaps it in atomically (`ALTER TABLE ... RENAME`) once every step succeeds (MON-233) - `document_chunks` is never truncated up front, so a mid-run failure leaves the previous index live.
 The incremental `build --since` path was removed: nothing called it (the cron and `make rag-index` both run a bare `build`, unconditionally since MON-218), and it issued `DELETE FROM document_chunks` before embedding into the live table - the exact non-atomic failure MON-233 removed from the full path.
 Cleanup runs on **every** exit path that did not complete the swap, not just on an exception: `_raise_on_termination` turns the SIGTERM a job timeout or a cancelled workflow sends into an ordinary exception so the `finally` drops the staging table.
 SIGKILL stays uncatchable, so `staging_chunk_count()` and `/health`'s `rag_staging_chunks` report a surviving orphan rather than leaving it to be inferred from `db_size_mb`.
@@ -334,7 +334,7 @@ The endpoint validates the caller's `url` against that allowlist before building
 - Modeled an Airflow+Spark architecture never built, with no compute for the actual FastAPI app — archived rather than fixed (MON-46). See Phase 5 and decision 1 in the decisions log.
 - `networking`, `s3`, `rds` modules are the only parts worth salvaging if an AWS migration ever happens; `ec2` does not survive that design.
 
-**`data/migrations/`** - 22 sequential migration files applied by `migrate.py`'s ledger; `001_init.sql` is the core four-table baseline
+**`data/migrations/`** - 24 sequential migration files applied by `migrate.py`'s ledger; `001_init.sql` is the core four-table baseline
 - `001_init.sql`: `deputies`, `votes`, `vote_positions`, `document_chunks`
 - All `CREATE TABLE IF NOT EXISTS` — safe to re-run
 - `migrate.py` keeps a `schema_migrations` ledger: each file is applied once and skipped on later deploys
@@ -350,6 +350,8 @@ The endpoint validates the caller's `url` against that allowlist before building
 - `020_positions_covering_index.sql` replaces `idx_positions_deputy` with `idx_positions_deputy_covering (deputy_id, vote_id) INCLUDE (position)`, so `GET /deputies/{id}/votes` reads a deputy's positions from the index alone, and lowers the table's autovacuum threshold so the pages the daily ingestion rewrites are marked all-visible again after each run. Do not drop `position` from that index: each row then costs a visit to the table, about 11 ms from disk on production
 - `021_unaccent_search.sql` enables `unaccent` (in `extensions`, where Supabase keeps extensions, or wherever it already is) and adds `public.f_unaccent(text)`, an `IMMUTABLE` wrapper naming that schema, which `GET /deputies?search=` applies to both sides so a name typed without accents still matches (#739)
 - `022_deputy_mandates.sql` adds `deputy_mandates`, one row per legislature-17 seat from AMO20 dated from `datePriseFonction` (#747), and two views: `deputy_stints` (each deputy's seats merged into disjoint intervals, or the `deputies` window for a deputy with none recorded) and `deputy_presence` (scrutins held during those stints, positions recorded on them, and the ratio). `deputies` keeps one window, the current one, so a deputy whose seat was interrupted needs the table
+- `023_votes_suffrages_requis.sql` adds `votes.suffrages_requis`, the AN's `syntheseVote.nbrSuffragesRequis`: the votes a scrutin needed to pass, which is more than a simple majority for a censure motion or an organic law in lecture définitive (Constitution art. 46). On all 10 181 L17 scrutins a vote is adopted exactly when `votes_for >= suffrages_requis`, which `assert_vote_counts_add_up.sql` checks; it is part of the `changed_at` comparison
+- `024_presence_dates.sql` redefines both views to compare the scrutin's Paris date with the stint's dates, inclusive, instead of a TIMESTAMPTZ with a midnight timestamp, which depended on the session time zone (ADR-019 amendment). `ingest_deputies.write_stints` writes the seats in a transaction of their own behind the shared skip-rate guard, so a rejected seat cannot roll back the end dates or the departed deputies; `assert_sitting_deputy_has_an_open_seat` and `assert_positions_within_stints` fail the gate on a stale table. The SQL router reads presence from `mart_deputy_scorecard` (`eligible_votes`), not the view, which is too slow for its 5 s timeout
 - Numeric prefixes must be unique (`assert_unique_numeric_prefixes`, MON-226) — the duplicate `005` pair is grandfathered and that set must never grow
 
 ### Database

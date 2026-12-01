@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 
 import pytest
 import requests
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
 from scripts import _http, ingest_votes
@@ -20,7 +21,7 @@ from scripts._cache_scope import FAMILIES, MAX_ENTITY_IDS, CacheScope
 from scripts.ingest_agenda import _odj_points
 from scripts.ingest_dossiers import flatten_actes
 from scripts.ingest_organes import build_deputy_party_map
-from scripts.ingest_votes import DOSSIER_REF_RE, parse_vote
+from scripts.ingest_votes import parse_vote
 
 PROPERTY = settings(
     max_examples=150,
@@ -28,11 +29,19 @@ PROPERTY = settings(
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 
-valid_refs = st.from_regex(r"DLR5L17N[0-9]{4,6}", fullmatch=True)
+valid_refs = st.one_of(
+    st.from_regex(r"DLR5L17N[0-9]{4,6}", fullmatch=True),
+    st.text("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", min_size=1).map(
+        lambda tail: "DLR" + tail
+    ),
+)
 junk_refs = st.one_of(
-    st.text(max_size=20),
+    st.text(max_size=20).filter(lambda s: not re.fullmatch(r"DLR[A-Za-z0-9]+", s)),
     st.from_regex(r"PO[0-9]{6}", fullmatch=True),
-    st.from_regex(r"DLR5L17N[0-9]{3} ", fullmatch=True),
+    valid_refs.map(lambda ref: ref + " "),
+    valid_refs.map(lambda ref: ref + "\n"),
+    valid_refs.map(lambda ref: " " + ref),
+    valid_refs.map(lambda ref: ref + "é"),
 )
 
 
@@ -52,7 +61,8 @@ def wrapped_ref(draw, ref):
 
 @st.composite
 def scrutin_with_ref(draw):
-    ref = draw(st.one_of(valid_refs, junk_refs))
+    valid = draw(st.booleans())
+    ref = draw(valid_refs if valid else junk_refs)
     location = draw(st.sampled_from(["top", "objet"]))
     item = {
         "uid": draw(st.from_regex(r"VTANR5L17V[0-9]{1,5}", fullmatch=True)),
@@ -64,7 +74,7 @@ def scrutin_with_ref(draw):
         item["dossierRef"] = draw(st.sampled_from([ref, {"#text": ref}, {"ref": ref}]))
     else:
         item["objet"]["dossierLegislatif"] = draw(wrapped_ref(ref))
-    return item, ref
+    return item, ref, valid
 
 
 @PROPERTY
@@ -76,9 +86,9 @@ def test_stored_dossier_id_is_the_published_ref_or_null(case):
     `dossier_id` either matches the dossierRef pattern and equals the published
     ref, or is null.
     """
-    item, ref = case
+    item, ref, valid = case
     stored = parse_vote(item)["dossier_id"]
-    if DOSSIER_REF_RE.match(ref):
+    if valid:
         assert stored == ref
     else:
         assert stored is None
@@ -184,16 +194,25 @@ class _Response:
             raise requests.HTTPError(response=self)
 
 
+CONNECTION_ERROR = 0
+
+
 @PROPERTY
 @given(
     statuses=st.lists(
-        st.one_of(st.just(429), st.integers(500, 599), st.integers(400, 499), st.just(200)),
+        st.one_of(
+            st.just(429),
+            st.integers(500, 599),
+            st.integers(400, 499),
+            st.just(200),
+            st.just(CONNECTION_ERROR),
+        ),
         min_size=1,
         max_size=_http.MAX_RETRIES,
     )
 )
 def test_download_retries_only_transient_statuses(monkeypatch, statuses):
-    """MON-222: a permanent 4xx stops at once; only 429 and 5xx are retried.
+    """MON-222: a permanent 4xx stops at once; only 429, 5xx and network errors are retried.
 
     For any sequence of responses, the download makes one request per transient
     failure until it succeeds, fails permanently or runs out of attempts.
@@ -204,13 +223,15 @@ def test_download_retries_only_transient_statuses(monkeypatch, statuses):
     def fake_get(url, timeout):
         status = next(queue)
         calls.append(status)
+        if status == CONNECTION_ERROR:
+            raise requests.ConnectionError("connection reset")
         return _Response(status)
 
     monkeypatch.setattr(_http.requests, "get", fake_get)
     monkeypatch.setattr(_http.time, "sleep", lambda s: None)
 
     def transient(s: int) -> bool:
-        return s == 429 or s >= 500
+        return s in (429, CONNECTION_ERROR) or s >= 500
 
     expected: list[int] = []
     for status in statuses + [200] * _http.MAX_RETRIES:
@@ -260,10 +281,17 @@ def test_cache_scope_never_under_purges(votes, deputies, families):
 
 
 @PROPERTY
-@given(total=st.integers(1, 400), data=st.data())
-def test_vote_ingestion_aborts_above_the_skip_rate(monkeypatch, total, data):
-    """MON-220: more than 5% unparseable scrutins stops the run before any upsert."""
-    bad = data.draw(st.integers(0, total))
+@example(total=20, bad=1)
+@example(total=20, bad=2)
+@example(total=100, bad=5)
+@example(total=100, bad=6)
+@given(total=st.integers(1, 400), bad=st.integers(0, 400))
+def test_vote_ingestion_aborts_above_the_skip_rate(monkeypatch, total, bad):
+    """MON-220: more than 5% unparseable scrutins stops the run before any upsert.
+
+    Exactly 5% still runs; the examples pin both sides of that boundary.
+    """
+    bad = min(bad, total)
     items = [{"uid": f"VTANR5L17V{i}"} for i in range(total - bad)] + [{}] * bad
     written: list[int] = []
     monkeypatch.setattr(ingest_votes, "_upsert_records", lambda r: written.append(len(r)))

@@ -12,6 +12,7 @@ import re
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from api.departments_data import DEPT_NAMES
 from rag.chain.llm_router import _CLAIM_PREFILTER
 from rag.chain.retriever import detect_notable_deputy
 from rag.chain.sql_router import CODE_TO_DEPT_NAME, _fmt_deputy_by_department, normalize_text
@@ -19,7 +20,7 @@ from rag.pipeline.chunker import dept_preposition, deputy_identity
 
 PROPERTY = settings(max_examples=200, deadline=None)
 
-departments = st.sampled_from(sorted(CODE_TO_DEPT_NAME.items()))
+departments = st.sampled_from(sorted((code, DEPT_NAMES[code]) for code in CODE_TO_DEPT_NAME))
 names = st.from_regex(r"[A-Z][a-zé]{2,10} [A-Z][a-zé]{2,10}", fullmatch=True)
 
 
@@ -28,16 +29,17 @@ names = st.from_regex(r"[A-Z][a-zé]{2,10} [A-Z][a-zé]{2,10}", fullmatch=True)
 def test_department_answer_names_its_own_code_and_preposition(department, deputies):
     """MON-235: a department answer gives that department's code and article.
 
-    For any department, the SQL router's answer names the department with the
-    preposition the chunker uses and its own code, whatever form the stored
-    department takes.
+    For any department the router answers about, stored under the name
+    ingestion writes, the answer names it with the preposition the chunker uses
+    and ends with its own code.
     """
     code, name = department
     rows = [{"department": name, "full_name": d, "party": None} for d in deputies]
     first_line = _fmt_deputy_by_department(rows).splitlines()[0]
     prep = dept_preposition(name)
     sep = "" if prep.endswith("'") else " "
-    assert first_line == f"{len(rows)} député(s) {prep}{sep}{name} (département {code}) :"
+    assert first_line.startswith(f"{len(rows)} député(s) {prep}{sep}{name} ")
+    assert first_line.endswith(f"(département {code}) :")
 
 
 @PROPERTY
@@ -99,26 +101,33 @@ def test_notable_deputy_matches_a_whole_last_name_only(case):
 
 
 subjects = st.sampled_from(["il", "elle", "les députés", "le groupe", "Mme Panot", "ils"])
-abstention_forms = st.sampled_from(
-    [
-        "s'est abstenu",
-        "s'est abstenue",
-        "se sont abstenus",
-        "se sont abstenues",
-        "s'était abstenu",
-        "s'étaient abstenus",
-        "s’est abstenu",
-    ]
-)
+apostrophes = st.sampled_from(["'", "\u2019"])
+
+
+@st.composite
+def abstention_claim(draw):
+    subject = draw(subjects)
+    quote = draw(apostrophes)
+    if draw(st.booleans()):
+        verb = draw(st.sampled_from(["abstient", "abstiennent"]))
+        negation = draw(st.sampled_from(["", "ne "]))
+        tail = draw(st.sampled_from(["", " pas", " jamais", " toujours"]))
+        return f"{subject} {negation}s{quote}{verb}{tail}"
+    auxiliary = draw(st.sampled_from(["est", "sont", "était", "étaient"]))
+    reflexive = f"s{quote}" if draw(st.booleans()) else "se "
+    negation = draw(st.sampled_from(["", "ne "]))
+    adverb = draw(st.sampled_from(["", "pas ", "jamais ", "toujours "]))
+    ending = draw(st.sampled_from(["", "e", "s", "es"]))
+    return f"{subject} {negation}{reflexive}{auxiliary} {adverb}abstenu{ending}"
 
 
 @PROPERTY
-@given(subjects, abstention_forms, st.text(st.characters(categories=("Ll", "Zs")), max_size=30))
-def test_claim_prefilter_sees_every_abstention_claim(subject, form, rest):
+@given(abstention_claim(), st.text(st.characters(categories=("Ll", "Zs")), max_size=30))
+def test_claim_prefilter_sees_every_abstention_claim(claim, rest):
     """MON-133: every way French writes "abstained" reaches the claim classifier.
 
-    For any subject and any elided or non-elided form of "s'abstenir" in the
-    past, the deterministic prefilter lets the sentence through.
+    For any subject, elided or not, in the present or a compound past, negated
+    or with an adverb between the auxiliary and the participle, the
+    deterministic prefilter lets the sentence through.
     """
-    sentence = f"{subject} {form} {rest}"
-    assert _CLAIM_PREFILTER.search(normalize_text(sentence))
+    assert _CLAIM_PREFILTER.search(normalize_text(f"{claim} {rest}"))

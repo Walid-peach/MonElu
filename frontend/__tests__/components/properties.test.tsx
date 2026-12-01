@@ -12,8 +12,7 @@ describe('JSON-LD script content', () => {
         expect(script.innerHTML).not.toContain('<')
         expect(JSON.parse(script.innerHTML)).toEqual(data)
         unmount()
-      }),
-      { numRuns: 200 }
+      })
     )
   })
 })

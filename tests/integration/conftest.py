@@ -223,6 +223,7 @@ def _make_vote(i: int, result: str = "adopté") -> dict:
         "votes_against": 100 if result == "adopté" else 300,
         "abstentions": 50,
         "total_voters": 450,
+        "suffrages_requis": 201,
         "dossier_id": None,
         # Every column the real ingest_votes upsert binds, including the one
         # migration 012 added (ADR-035 §4) - test_upsert.py runs that exact SQL.

@@ -55,6 +55,10 @@ models:
         tests: [not_null, unique]
       - name: voted_at
         tests: [not_null]
+      - name: voted_on
+        description: >
+          The Paris date of the scrutin, independent of the session time zone.
+          Presence compares it with the stint dates.
       - name: result
         tests:
           - not_null

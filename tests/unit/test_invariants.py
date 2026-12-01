@@ -4,8 +4,7 @@ Each test names the invariant it holds. Where the input space is finite (the
 quiz has ten questions, a group's tally is three counts) the check is
 exhaustive over it or over a box that covers every branch, which is a proof
 for that domain. Elsewhere it is a seeded random search over shapes the
-ingestion can produce. The catalogue these come from lives in
-`notes/dispatch/implicit_invariants_2026-11-29.md`.
+ingestion can produce.
 """
 
 import random
@@ -315,6 +314,16 @@ def test_flattened_ordinals_replay_the_acte_tree_in_pre_order(seed):
     assert derive_status(rows)[0] in STATUS_VALUES
 
 
-def test_the_dbt_binding_assertion_uses_the_router_pattern():
-    sql = Path("transform/tests/assert_tagged_scrutin_binds_to_an_acte_of_its_date.sql").read_text()
+DBT_TESTS = Path(__file__).resolve().parents[2] / "transform" / "tests"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "assert_tagged_scrutin_binds_to_an_acte.sql",
+        "assert_tagged_scrutin_binds_to_an_acte_of_its_date.sql",
+    ],
+)
+def test_the_dbt_binding_assertions_use_the_router_pattern(name):
+    sql = (DBT_TESTS / name).read_text()
     assert f"'{_BINDABLE_ACTE_PATTERN}'" in sql

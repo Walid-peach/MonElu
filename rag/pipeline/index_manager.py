@@ -80,15 +80,17 @@ def _raise_on_termination():
 def build_index() -> None:
     """Rebuild the document_chunks index from scratch.
 
-    Chunks are embedded into a staging table and swapped in atomically at the
-    end (`ALTER TABLE ... RENAME`), so a mid-run failure (OpenAI outage,
-    Groq-dependent notable chunker error, the job's timeout) leaves the live
-    document_chunks untouched - /search keeps serving the previous index until
-    a build fully succeeds.
+    Every chunk is written into a staging table and swapped in atomically at
+    the end (`ALTER TABLE ... RENAME`), so a mid-run failure (OpenAI outage, a
+    chunk builder error, the job's timeout) leaves the live document_chunks
+    untouched - /search keeps serving the previous index until a build fully
+    succeeds.
 
-    There is no incremental mode: the daily cron has rebuilt in full since
-    MON-218/MON-233, and the `--since` path that once existed wrote directly to
-    the live table, contradicting that atomic-swap contract (ADR-037, MON-256).
+    Text the live index already holds, embedded by the current model, has its
+    vector copied into the staging table instead of being re-embedded; only
+    changed text is sent to OpenAI. Nothing is ever written to the live table
+    before the swap: the `--since` path that once did was removed (ADR-037,
+    MON-256, and its #757 amendment).
     """
     _build_full_index_atomic()
 

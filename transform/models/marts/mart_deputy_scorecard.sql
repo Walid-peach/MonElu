@@ -30,7 +30,7 @@ mandate_votes as (
         v.vote_type,
         date_trunc('day', v.voted_at) as voting_day
     from stints s
-    join votes v on v.voted_at between s.started_at and s.ended_at
+    join votes v on v.voted_on between s.started_at::date and s.ended_at::date
 ),
 
 eligible as (
@@ -82,6 +82,7 @@ final as (
         coalesce(s.votes_contre, 0)                          as total_contre,
         coalesce(s.votes_abstention, 0)                      as total_abstention,
         coalesce(s.votes_nonvotant, 0)                       as total_nonvotant,
+        coalesce(e.votes, 0)                                 as eligible_votes,
 
         case
             when e.votes > 0

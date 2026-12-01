@@ -18,6 +18,7 @@ import logging
 import os
 import sys
 import zipfile
+from datetime import date
 
 import psycopg2
 import psycopg2.extras
@@ -214,32 +215,45 @@ def an_mandate_end(acteur: dict) -> str | None:
     return max(m["dateFin"][:10] for m in seats)
 
 
-def parse_stints(acteur: dict) -> list[dict]:
-    """The acteur's legislature-17 seats, each dated from when they took it up.
+def _iso_date(value) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def parse_stint(acteur: dict, seat: dict) -> dict | None:
+    """One legislature-17 seat, dated from when the deputy took it up.
 
     A deputy who comes back from the government gets a new mandate whose
     `dateDebut` is still election day; `mandature.datePriseFonction` is the day
     they sat again. Presence counts only the scrutins held during a stint
-    (#747), so the stint starts there, and on `dateDebut` when it is missing.
+    (#747), so the stint starts there, and on `dateDebut` when it is missing or
+    falls after the end. None for a seat with no uid, an unreadable date, or an
+    end before its start, which `deputy_mandates` would reject.
     """
-    stints = []
-    for seat in legislature_seats(acteur):
-        took_up = (seat.get("mandature") or {}).get("datePriseFonction") or seat.get("dateDebut")
-        if not seat.get("uid") or not took_up:
-            continue
-        ended = seat["dateFin"][:10] if seat.get("dateFin") else None
-        started = took_up[:10]
-        if ended and started > ended:
-            started = (seat.get("dateDebut") or ended)[:10]
-        stints.append(
-            {
-                "mandate_uid": seat["uid"],
-                "deputy_id": acteur_uid(acteur),
-                "started_on": started,
-                "ended_on": ended,
-            }
-        )
-    return stints
+    took_up = (seat.get("mandature") or {}).get("datePriseFonction") or seat.get("dateDebut")
+    if not seat.get("uid") or not took_up:
+        return None
+    started = _iso_date(took_up)
+    ended = _iso_date(seat["dateFin"]) if seat.get("dateFin") else None
+    if started is None or (seat.get("dateFin") and ended is None):
+        return None
+    if ended and started > ended:
+        started = _iso_date(seat["dateDebut"]) if seat.get("dateDebut") else ended
+    if started is None or (ended and started > ended):
+        return None
+    return {
+        "mandate_uid": seat["uid"],
+        "deputy_id": acteur_uid(acteur),
+        "started_on": started.isoformat(),
+        "ended_on": ended.isoformat() if ended else None,
+    }
+
+
+def parse_stints(acteur: dict) -> list[dict]:
+    """The acteur's legislature-17 seats that `parse_stint` can date."""
+    return [s for seat in legislature_seats(acteur) if (s := parse_stint(acteur, seat))]
 
 
 def parse_departed_deputy(acteur: dict, party_map: dict[str, str]) -> dict | None:
@@ -412,14 +426,14 @@ def record_departed_deputies(active_ids: list[str], fetch_all_mandates=None) -> 
                     and (record := parse_departed_deputy(acteur, party_map)) is not None
                 ]
                 psycopg2.extras.execute_batch(cur, INSERT_DEPARTED_SQL, missing)
-
-                stints = [stint for acteur in acteurs for stint in parse_stints(acteur)]
-                psycopg2.extras.execute_batch(cur, UPSERT_STINT_SQL, stints, page_size=200)
+        seats = sum(len(legislature_seats(acteur)) for acteur in acteurs)
+        stints = [stint for acteur in acteurs for stint in parse_stints(acteur)]
+        recorded = write_stints(conn, stints, seats)
         if departed:
             log.info("%d deputies left since the last run: %s", len(departed), departed)
         log.info("Closed %d mandates.", len(closed))
         log.info("Added %d departed deputies the database had never seen.", len(missing))
-        log.info("Recorded %d legislature-17 seats.", len(stints))
+        log.info("Recorded %d of %d legislature-17 seats.", recorded, seats)
         unresolved = sorted(d for d, e in ends.items() if not e)
         if unresolved:
             log.error(
@@ -434,6 +448,38 @@ def record_departed_deputies(active_ids: list[str], fetch_all_mandates=None) -> 
     finally:
         if conn is not None:
             conn.close()
+
+
+def write_stints(conn, stints: list[dict], seats: int) -> int:
+    """Upsert the seats presence is computed over, in a transaction of their own.
+
+    Separate from the end dates and the departed deputies, so a seat the
+    database rejects never rolls back the #621 and #745 fixes. When more than
+    `SKIP_RATE_THRESHOLD` of the export's seats cannot be dated, nothing is
+    written: the export's shape has changed, and the stale table is reported
+    by `assert_sitting_deputy_has_an_open_seat` instead. Returns the number of
+    seats written; never raises.
+    """
+    skipped = seats - len(stints)
+    if seats and skipped / seats > SKIP_RATE_THRESHOLD:
+        log.error(
+            "High seat parse failure rate: %d/%d legislature-17 seats skipped (%.0f%%); "
+            "no seat written. Check the AMO20 format for unexpected changes.",
+            skipped,
+            seats,
+            skipped / seats * 100,
+        )
+        return 0
+    if skipped:
+        log.warning("Skipped %d legislature-17 seats with no usable dates.", skipped)
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                psycopg2.extras.execute_batch(cur, UPSERT_STINT_SQL, stints, page_size=200)
+    except psycopg2.Error as exc:
+        log.error("Could not record legislature-17 seats (%s): %s", type(exc).__name__, exc)
+        return 0
+    return len(stints)
 
 
 def fetch_all_mandates_export() -> zipfile.ZipFile:

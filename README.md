@@ -257,7 +257,7 @@ make api            uvicorn api.main:app --reload
 make psql           psql into the running Postgres container
 make check-db       table sizes, row counts, pgvector status
 
-make rag-index      full rebuild: re-embed all chunks via the staging swap (~$0.006)
+make rag-index      full rebuild via the staging swap; re-embeds only changed text (ADR-037)
 make rag-notable    build the notable-deputy chunks (ADR-017)
 make rag-laws       build the law-summary chunks
 make rag-stats      chunk counts by type

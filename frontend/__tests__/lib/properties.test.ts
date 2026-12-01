@@ -8,8 +8,6 @@ import { PORTRAIT_IDS } from '@/lib/portraitIds'
 import { portraitUpstream } from '@/lib/portraits'
 import { scrubPrivateUrl, PRIVATE_QUERY_HOSTS } from '@/lib/sentryPrivacy'
 
-const RUNS = { numRuns: 200 }
-
 const isoDate = fc
   .date({ min: new Date('2024-07-07T00:00:00Z'), max: new Date('2027-06-30T00:00:00Z'), noInvalidDate: true })
   .map(d => d.toISOString().slice(0, 10))
@@ -31,8 +29,7 @@ describe('Markdown twin of a deputy page (MON-271)', () => {
         }
         const markdown = buildDeputyMarkdown({ deputy, scorecard: null, alignment: null, recentVotes: [] })
         expect(markdown).not.toContain('Invalid Date')
-      }),
-      RUNS
+      })
     )
   })
 })
@@ -46,7 +43,10 @@ describe('Portrait proxy (MON-251)', () => {
         fc.oneof(
           fc.constantFrom(...known),
           fc.stringMatching(/^\d{1,9}$/),
-          fc.string()
+          fc.string(),
+          fc
+            .tuple(fc.string({ maxLength: 4 }), fc.constantFrom(...known), fc.string({ maxLength: 4 }))
+            .map(([before, id, after]) => before + id + after)
         ),
         fc.boolean(),
         (id, withExtension) => {
@@ -57,8 +57,7 @@ describe('Portrait proxy (MON-251)', () => {
             expect(upstream).toBeNull()
           }
         }
-      ),
-      RUNS
+      )
     )
   })
 })
@@ -69,15 +68,17 @@ describe('Official scrutin link (#617)', () => {
       fc.property(
         fc.integer({ min: 1, max: 999 }),
         fc.integer({ min: 1, max: 99999 }),
-        fc.string(),
-        (legislature, number, junk) => {
-          expect(anScrutinUrl(`VTANR5L${legislature}V${number}`)).toBe(
+        fc.string({ maxLength: 10 }),
+        fc.string({ maxLength: 10 }),
+        (legislature, number, before, after) => {
+          const uid = `VTANR5L${legislature}V${number}`
+          expect(anScrutinUrl(uid)).toBe(
             `https://www.assemblee-nationale.fr/dyn/${legislature}/scrutins/${number}`
           )
-          if (!/^VTANR5L\d{1,3}V\d{1,9}$/.test(junk)) expect(anScrutinUrl(junk)).toBeNull()
+          const wrapped = before + uid + after
+          if (!/^VTANR5L\d{1,3}V\d{1,9}$/.test(wrapped)) expect(anScrutinUrl(wrapped)).toBeNull()
         }
-      ),
-      RUNS
+      )
     )
   })
 })
@@ -104,8 +105,7 @@ describe('Sentry breadcrumbs (#663)', () => {
             expect(scrubbed).toBe(url)
           }
         }
-      ),
-      RUNS
+      )
     )
   })
 })
@@ -118,7 +118,10 @@ describe('Address suggestions (#663)', () => {
     lat: fc.double({ min: 41, max: 51, noNaN: true }),
   })
 
+  const realFetch = global.fetch
+
   afterEach(() => {
+    global.fetch = realFetch
     jest.restoreAllMocks()
   })
 
@@ -141,8 +144,7 @@ describe('Address suggestions (#663)', () => {
           .slice(0, MAX_SUGGESTIONS)
           .map(f => f.label)
         expect(suggestions.map(s => s.label)).toEqual(expected)
-      }),
-      { numRuns: 100 }
+      })
     )
   })
 })

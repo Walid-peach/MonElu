@@ -56,8 +56,10 @@ CAVEATS: list[tuple[str, str]] = [
     (
         "presence_rate",
         "Le taux de présence compte le `nonVotant` comme présent, et son dénominateur "
-        "est limité aux scrutins tenus pendant le mandat du député - un député élu en "
-        "cours de législature n'est pas pénalisé pour les votes antérieurs.",
+        "est limité aux scrutins tenus pendant que le député siège, à partir du jour où "
+        "il a pris ses fonctions - un député élu en cours de législature n'est pas "
+        "pénalisé pour les votes antérieurs, ni un député revenu du gouvernement pour "
+        "ceux de son suppléant.",
     ),
     (
         "president_presence",

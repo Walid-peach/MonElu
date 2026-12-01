@@ -65,6 +65,7 @@ def test_parse_vote_happy_path(scrutin):
     assert result["votes_against"] == 240
     assert result["abstentions"] == 10
     assert result["total_voters"] == 539
+    assert result["suffrages_requis"] == 265
 
 
 def test_parse_vote_titre_dict():
@@ -84,6 +85,7 @@ def test_parse_vote_titre_dict():
     assert result is not None
     assert "environnement" in result["vote_title"].lower()
     assert result["result"] == "rejeté"
+    assert result["suffrages_requis"] is None
 
 
 def test_parse_vote_dossier_legislatif_dict_extracts_ref():
