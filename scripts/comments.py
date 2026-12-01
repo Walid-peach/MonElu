@@ -40,7 +40,7 @@ JS_LISTER = ROOT / "frontend" / "scripts" / "list-comments.mjs"
 EXCLUDED_PREFIXES = ("archive/",)
 
 HASH_SUFFIXES = {".yml", ".yaml", ".sh", ".toml"}
-HASH_NAMES = {"Makefile"}
+HASH_NAMES = {"Makefile", "Dockerfile", ".dockerignore"}
 JS_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"}
 C_SUFFIXES = {".swift", ".css"}
 

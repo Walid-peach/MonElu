@@ -45,7 +45,7 @@ Production API: https://monelu-production.up.railway.app
 
 | Layer | Technology | Notes |
 |-------|-----------|-------|
-| API hosting | Railway | Auto-deploys on push to `master`; `migrate.py` runs as start hook |
+| API hosting | Railway | Builds `Dockerfile` (ADR-052); auto-deploys on push to `master`; `migrate.py` runs as start hook |
 | Database | Supabase (PostgreSQL 15 + pgvector) | Managed; free tier limits prod data to votes from 2025-07-01 onward |
 | Local database | Docker — Postgres 15 + pgAdmin 8 | Full legislature from 2024-07-07 |
 | API framework | FastAPI + uvicorn | Direct psycopg2, no ORM |
@@ -194,10 +194,11 @@ Production uses Supabase (managed Postgres + pgvector). Local uses Docker (`dock
 
 ## Deployment
 
-Hosted on Railway. Every push to `master` triggers an auto-deploy. The start command runs:
+Hosted on Railway. Every push to `master` triggers an auto-deploy. The image is built from `Dockerfile` (ADR-052): layers run from the base image to `requirements.txt` to the source, and `.dockerignore` is an allowlist, so a file the API reads at runtime must be added to both. Railway runs a Dockerfile service's start command without a shell, so `railway.json` wraps it in `/bin/sh -c`, and the image's `CMD` is the same command (`tests/unit/test_dockerfile.py`). It runs:
 ```
-python scripts/migrate.py && uvicorn api.main:app --host 0.0.0.0 --port $PORT
+python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
 ```
+To build and run it locally: `docker build -t monelu-api .` then `docker run -p 8000:8000 --env-file .env monelu-api`, with `DATABASE_URL` naming `host.docker.internal` instead of `localhost` to reach the Docker Postgres.
 
 Health check: `GET /health` — returns DB status, record counts, `last_ingestion` timestamp, and dbt mart row counts (degrades gracefully if marts are absent), and `rag_staging_chunks` (MON-256).
 

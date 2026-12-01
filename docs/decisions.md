@@ -2358,6 +2358,48 @@ Each entry names the symbol, so a grep for it lands here.
 
 ---
 
+## ADR-052 - Railway builds the API from a Dockerfile ordered for layer caching
+
+**Status:** Accepted, 2026-11-30.
+
+### Context
+
+Railway built the API with Nixpacks and no `.dockerignore`, so the Python version came from Nixpacks' default rather than from the repository, and every build uploaded `ios/` and `frontend/` (83 MB) as context.
+CI tests on Python 3.11; nothing tied production to that version.
+A deploy took 50 to 60 seconds from start to healthy (GitHub deployment statuses, November 2026), so the build was not slow, but it was not reproducible: it could not be run locally, and its base image changed when Nixpacks changed.
+Railway runs a Dockerfile service's start command in exec form, without a shell, and accepts a BuildKit cache mount only with an `id` that starts with the service id.
+
+### Decision
+
+1. **`Dockerfile` at the root is the API image, and `railway.json` selects it** (`builder: DOCKERFILE`).
+   The base is `python:3.11.x-slim-bookworm`, pinned by digest, the version CI tests.
+2. **Layers go from least to most often changed:** base, `requirements.txt` and its `pip install`, the system user, then `data/geo/`, `data/migrations/`, `scripts/migrate.py`, `rag/`, `api/`.
+   A change to `api/` rebuilds one `COPY` layer and reuses the installed packages.
+3. **`.dockerignore` is an allowlist** that admits only `requirements.txt` and the paths the image copies, so a change anywhere else (`frontend/`, `ios/`, `tests/`, docs) leaves every layer cached and the context is 11 MB.
+   A runtime file outside those paths has to be added to both files; the `api-image` job in `ci.yml` builds the image, starts it against Postgres and fails if `/health` does not report the database or the boundary file is missing.
+4. **No pip cache mount.**
+   Railway needs the service id in its `id`, which would tie the file to one Railway service, and measured locally it saved 0.5 s on a requirements change (12.6 s against 13.1 s); `PIP_NO_CACHE_DIR` keeps the pip cache out of the layer instead.
+5. **One start command, in two places, pinned equal.**
+   `railway.json`'s `startCommand` wraps `python scripts/migrate.py && exec uvicorn ...` in `/bin/sh -c`, so `$PORT` and `&&` are expanded under exec form, and the image's `CMD` is the same array, so `docker run` starts what Railway starts.
+   `exec` makes uvicorn PID 1, so it receives the stop signal and shuts down cleanly.
+   `tests/unit/test_dockerfile.py` pins the builder, the shell wrapper, `CMD` equality, the digest pin, the layer order and the allowlist.
+6. **The image runs as a non-root user** (`monelu`, uid 10001); nothing in the API writes to its own directory.
+7. **Single stage.**
+   Every dependency installs from a wheel, so the image needs no compiler and a build stage would only remove pip (15 MB).
+
+### Consequences
+
+- Measured locally with BuildKit: a one-line change in `api/` rebuilds in 1.5 s instead of 16.2 s for a naive `COPY . .` image, a change outside the image's paths in 1.2 s, and the image is 497 MB (107 MB compressed) instead of 739 MB (220 MB).
+  Railway's own timings were not measurable from the repository; the gain claimed is reproducibility, not deploy time.
+- Changing the Python patch version is a digest bump in `Dockerfile`, reviewed like any change.
+- `scripts/comments.py` covers `Dockerfile` and `.dockerignore` (ADR-050).
+
+### Would reopen this
+
+Railway stops honouring `railway.json` (config as code is announced to end on 2027-01-01), or the API needs a dependency without a wheel.
+
+---
+
 ## Rules for future development sessions
 
 1. Read this file before writing any code
@@ -2395,3 +2437,4 @@ Each entry names the symbol, so a grep for it lands here.
 33. A vote summary's lifecycle is `votes.summary_state` (ADR-048, #681) - never infer it again from `summary_plain`/`summary_basis` or the source tables, never write a transition from a script that does not own it, never let a run re-queue a rejected summary (only `--retry-rejected` does), and never give `summary_basis` a value that is not the kind of a published summary
 34. The 2027 tab is a record, never a recommendation (ADR-049, #718) - it shows what the Assemblée voted from `GET /election/2027`, invents no election date (`APP_ELECTION_2027_FIRST_ROUND` sets it), takes group majorities from the one formula of ADR-034, and never names a candidate or a programme
 35. Code carries no comments (ADR-050, #727) - a decision goes to this file, an excuse becomes an issue, a tautology is deleted; directives and docstrings are not comments; never raise an allowance in `comment-baseline.json`, and lower it in the change that deletes comments (`python scripts/comments.py update`)
+36. The API image is `Dockerfile` (ADR-052) - a file the API reads at runtime must be copied there and allowed in `.dockerignore`, the start command stays in `/bin/sh -c` and equal to `CMD`, and never add a cache mount or a source `COPY` before the dependency install
