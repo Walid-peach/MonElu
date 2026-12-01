@@ -105,6 +105,12 @@ sources:
               - not_null
               - accepted_values:
                   values: ['adopté', 'rejeté']
+          - name: suffrages_requis
+            description: >
+              Votes needed to pass (syntheseVote.nbrSuffragesRequis): a simple
+              majority of votes cast, or 289 for a censure motion or an organic
+              law in lecture définitive. Null on rows the --since window has not
+              rewritten since migration 023.
 
       - name: vote_positions
         description: "Individual deputy positions on each vote"

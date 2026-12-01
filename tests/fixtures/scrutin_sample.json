@@ -13,6 +13,8 @@
     },
     "syntheseVote": {
       "nombreVotants": "539",
+      "suffragesExprimes": "529",
+      "nbrSuffragesRequis": "265",
       "decompte": {
         "pour": "289",
         "contre": "240",
