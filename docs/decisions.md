@@ -1217,7 +1217,7 @@ It blocks MON-243: `has_scrutins` computed against the corrupt column lands at r
 It must re-extract `dossierRef` from the stored repr where possible, re-ingest with a wide `--since` where not, and add a guard so a non-conforming `dossier_id` cannot ship silently again.
 
 **Resolved 2026-09-02 (MON-258).**
-`scripts/backfill_dossier_ids.py` extracted the reference from all 1 570 corrupt rows with a narrow regex anchored on the `'dossierRef':` key - none needed re-ingestion.
+`scripts/backfill_dossier_ids.py` (deleted in #742 once it had run) extracted the reference from all 1 570 corrupt rows with a narrow regex anchored on the `'dossierRef':` key - none needed re-ingestion.
 Production now holds 2 607 well-formed refs over 74 distinct dossiers, and a second run of the script changes zero rows.
 `check_dossier_refs()` in `ingest_votes.py` is the guard: `parse_vote` drops a reference that fails `^DLR[A-Za-z0-9]+$` rather than storing it, and the run exits 1 when more than `SKIP_RATE_THRESHOLD` of the dossier-carrying scrutins are malformed.
 Scrutins with no dossier at all are excluded from that ratio - an all-null run is normal history for anything before 2026-03, not a regression.
@@ -1319,6 +1319,38 @@ it trades a real safety property for an unmeasured cost saving. A full re-index 
 - The daily workflow is unchanged. Its DB-size probe runs *after* the RAG build, which recreates the staging table from scratch, so an orphan from the previous day is already gone by the time the probe reads `/health` - the orphan is visible to a human or an external monitor in the window between the two runs, not to that step.
 
 **Trigger to revisit:** embedding spend becomes material (a corpus large enough that $0.006/day is no longer noise), at which point build incrementally *into the staging table* and keep the swap. A second trigger: if `rag_staging_chunks` is ever observed non-null outside a build window, SIGTERM handling did not cover the real kill path and the orphan needs an active cleanup - a startup sweep in `migrate.py` - rather than a report.
+
+
+### Amendment (2026-11-30, #757): the staged build reuses unchanged vectors
+
+The trigger to revisit fired on runtime, not on spend.
+On 2026-11-27 the RAG step of `ingest_prod.yml` took 547 s, about 517 s of it embedding and uploading some 8,000 chunks from a GitHub runner on the far side of the Atlantic from Supabase, inside a job that takes 12 to 28 minutes under `timeout-minutes: 30` and was cancelled at that limit on 2026-11-02.
+On a normal day a few hundred chunks change.
+
+**Decision:** the build stays one mode, full and staged, and keeps the swap.
+What changes is how the staging table is filled:
+
+- Every chunk is still built from the database on every run.
+- `copy_unchanged` (`rag/pipeline/embedder.py`) copies, inside the database, the vector of every chunk whose text the live `document_chunks` already holds, matched on the SHA-256 of the UTF-8 text.
+  The new chunk's metadata is kept; only the text and its vector are reused.
+- Only the remaining chunks are sent to OpenAI and inserted.
+- Reuse only ever writes into the staging table. The live table is read, never written, before the swap; the rule in the decisions index that no path writes to the live `document_chunks` stands.
+
+**The model tag.** A vector is only reusable if the same model produced it, and a table of vectors does not say which model that was.
+`_create_staging_table` records `EMBEDDING_MODEL` with `COMMENT ON TABLE`, through `tag_embedding_model`, and the comment moves with the table when the swap renames it into place.
+`copy_unchanged` reads nothing from a live table whose comment is missing or names another model, so:
+
+- changing `EMBEDDING_MODEL` re-embeds the whole corpus on the next build;
+- the first build after #757 re-embeds in full, because the index it replaces was never tagged;
+- an index restored from a dump without comments, or recreated by hand, is re-embedded rather than trusted.
+
+**Rule:** nothing but `tag_embedding_model` writes a comment on `document_chunks` or `document_chunks_staging`.
+A comment written for documentation would either stop all reuse or, if it happened to name the current model on a table of vectors from another one, silently break retrieval.
+
+**Impact:**
+- `tests/integration/test_rag_embedding_reuse.py` covers the matching, the kept metadata, and the refusal to reuse from an untagged table or one tagged with another model.
+- `tests/integration/test_rag_model_tag_survives_build.py` runs the real `_create_staging_table` and `_swap_in_staging_table` and checks that `document_chunks` carries the tag afterwards and that a second build reuses every chunk.
+- Measured at 100 ms RTT with a stubbed OpenAI client: 456 s and 228 embedding calls before, 33 s and none on an unchanged corpus.
 
 ---
 
@@ -1873,7 +1905,7 @@ Two different texts may not share a sentence.
 A refused summary stays empty with `summary_basis = 'rejected'` and is not retried, so it costs no quota the next day.
 Since ADR-048 the refusal is stored as `summary_state = 'rejected'` with its reason, and `summary_basis` holds only the kind of a published summary.
 6. **The dispositif outranks the exposé.** The exposé is advocacy, and it can describe a different change: amendment 1359's speaks of the employer share while its dispositif excludes the employee share.
-7. **Old summaries are cleared at once and rewritten gradually.** `backfill_amendment_text.yml` clears them, and the daily runs rewrite up to 210 a day, newest first.
+7. **Old summaries are cleared at once and rewritten gradually.** `backfill_amendment_text.yml` (deleted in #742 once it had run) clears them, and the daily runs rewrite up to 210 a day, newest first.
 Groq's free tier allows 8 000 tokens a minute and one amendment call uses about 900, and a reader losing a summary is better than a reader getting a false one.
 
 ### Consequences
@@ -1908,7 +1940,7 @@ A title that matches no document, or an article missing from every examined text
 6. **The ADR-043 rules apply unchanged:** no source means no LLM call, `summary_basis` records what happened, and a refused summary stays empty and is not retried.
 `rejection_reason()` now also refuses a summary whose subject is the bill.
 A summary the model declines to write counts as refused too, so it costs no quota the next day.
-7. **Old summaries are cleared and the marts rebuilt in one run**, by `backfill_article_text.yml`.
+7. **Old summaries are cleared and the marts rebuilt in one run**, by `backfill_article_text.yml` (deleted in #742 once it had run).
 Articles go before the amendment backlog in the daily sweep, because there are few of them.
 
 ### Consequences
@@ -1961,7 +1993,7 @@ A type or result with no certain sentence stores none and counts as refused.
 A resolution changes no law, so its summary must start with "Demander" or it is refused.
 6. **A title may still give a theme.** A vote with no source gets a theme-only call, because theme pages and the feed depend on it. A theme is a classification, not a claim about content.
 7. **The RAG index takes a summary only with `summary_basis` `official_text` or `procedure`,** for every vote kind.
-8. **The ADR-043 rules apply unchanged:** a refused summary stays empty and is not retried. Old summaries are cleared and replaced in one run by `backfill_bill_text.yml`.
+8. **The ADR-043 rules apply unchanged:** a refused summary stays empty and is not retried. Old summaries are cleared and replaced in one run by `backfill_bill_text.yml` (deleted in #742 once it had run).
 
 ### Consequences
 
@@ -1969,7 +2001,7 @@ A resolution changes no law, so its summary must start with "Demander" or it is 
 - In a trial of 14 real bills, 12 summaries passed the guards and 2 were declined.
 - The rest keep their official title, including budget bills and texts in an older template.
 - Summaries describe the text as examined, so a change made during the sitting is not reflected.
-- A bill prompt is large, so Groq's rate limit holds a run to about 3 votes a minute. `backfill_bill_text.yml` allows 150 minutes for this, and still rebuilds the marts if it runs out.
+- A bill prompt is large, so Groq's rate limit holds a run to about 3 votes a minute. `backfill_bill_text.yml` (deleted in #742 once it had run) allows 150 minutes for this, and still rebuilds the marts if it runs out.
 
 ## ADR-048 - A vote summary's lifecycle is an explicit column (#681)
 
@@ -2348,7 +2380,7 @@ Each entry names the symbol, so a grep for it lands here.
 18. Group-majority position is one formula everywhere: plurality with an alphabetical tiebreak, defined in `int_party_vote_majority` and replicated exactly by `groups.py`'s `_majority_position` (ADR-034, MON-24, MON-228) - never invent a different tiebreak; quiz's skip-ties behavior in `compute_group_alignment` is a documented, deliberate exception, not a bug to "fix" into matching
 19. Bill timeline pages are built on the dossier acte parcours from `Dossiers_Legislatifs`, not on votes grouped by `dossier_id` (ADR-035, MON-105/MON-242) - the AN only began tagging scrutins with a dossier in March 2026, so a scrutin-only timeline misses the first four fifths of most bills; never fuzzy-match scrutin titles to bills, never publish a page for a dossier with no scrutins, and never list amendment scrutins inline by default
 20. The share-snapshot pages `/chat/s/*`, `/verifier/v/*` and `/quiz/s/*` are `noindex`, not merely absent from the sitemap (ADR-036, MON-264) - never add them to `sitemap.ts`, never drop the `robots: { index: false }` from their `generateMetadata` (including its early-return path), and never add `ClaimReview`/`QAPage` or other rich-result markup to them; MON-263 is closed as won't-do under this ADR, and the trigger to reopen is a real moderation operator, not share volume
-21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end (ADR-037, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
+21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end, copying unchanged vectors from a live index tagged with the current model (ADR-037 and its #757 amendment, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
 22. gpt-oss keeps the prompts written for Llama, and `keyword_score` is a smoke test rather than a quality score (ADR-038, #386/#351) - the 2026-09-13 sweep found no regression (routing 0.824 to 1.000, retrieval similarity 0.642), so do not retune prompts or fixtures on the strength of an eval average; read the per-question breakdown first, and populate the dbt marts before running the eval or the router suite will misroute `party_alignment` and look like a model fault
 23. Cache invalidation is scoped, and over-purges on doubt (ADR-039, #353) - `/api/revalidate` with no body is the full purge and must stay the fallback for anything unrecognised; never make a workflow send `{}` or `{"families":[]}` when it failed to build a scope, and never attach the `health` tag to a family other than `votes` (the root layout reads `/health`, so it purges the whole site)
 24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess

@@ -49,7 +49,7 @@ SCRUTINS_ZIP_PATH = "/static/openData/repository/17/loi/scrutins/Scrutins.json.z
 # Shape of an AN dossier législatif reference, e.g. "DLR5L17N52985". Mirrored by
 # frontend/src/lib/an.ts::DOSSIER_REF, which refuses to build the "Voir le dossier
 # officiel" link for anything else (MON-258).
-DOSSIER_REF_RE = re.compile(r"^DLR[A-Za-z0-9]+$")
+DOSSIER_REF_RE = re.compile(r"DLR[A-Za-z0-9]+")
 
 # ── scrutin_kind (ADR-035 §4, migration 012) ────────────────────────────────
 # What the chamber actually voted on, classified from objet.libelle at ingestion
@@ -143,7 +143,7 @@ def extract_dossier_ref(item: dict) -> str | None:
 
 
 def is_dossier_ref(value: str | None) -> bool:
-    return bool(value) and DOSSIER_REF_RE.match(value) is not None
+    return bool(value) and DOSSIER_REF_RE.fullmatch(value) is not None
 
 
 def _normalise_libelle(value: str | None) -> str:
@@ -204,6 +204,7 @@ def parse_vote(item: dict) -> dict | None:
         votes_against = _to_int(decompte.get("contre"))
         abstentions = _to_int(decompte.get("abstentions"))
         total_voters = _to_int(syn.get("nombreVotants"))
+        suffrages_requis = _to_int(syn.get("nbrSuffragesRequis"))
 
         dossier_ref = extract_dossier_ref(item)
         objet = item.get("objet") or {}
@@ -219,6 +220,7 @@ def parse_vote(item: dict) -> dict | None:
             "votes_against": votes_against,
             "abstentions": abstentions,
             "total_voters": total_voters,
+            "suffrages_requis": suffrages_requis,
             "dossier_id": dossier_ref if is_dossier_ref(dossier_ref) else None,
             # objet.libelle and titre are byte-identical on all 8 434 scrutins in
             # the export, which is what lets backfill_scrutin_kinds() below
@@ -237,11 +239,11 @@ def parse_vote(item: dict) -> dict | None:
 UPSERT_SQL = """
 INSERT INTO votes (
     vote_id, voted_at, vote_title, vote_type, result,
-    votes_for, votes_against, abstentions, total_voters,
+    votes_for, votes_against, abstentions, total_voters, suffrages_requis,
     dossier_id, scrutin_kind, ingested_at, changed_at
 ) VALUES (
     %(vote_id)s, %(voted_at)s, %(vote_title)s, %(vote_type)s, %(result)s,
-    %(votes_for)s, %(votes_against)s, %(abstentions)s, %(total_voters)s,
+    %(votes_for)s, %(votes_against)s, %(abstentions)s, %(total_voters)s, %(suffrages_requis)s,
     %(dossier_id)s, %(scrutin_kind)s, NOW(), NOW()
 )
 ON CONFLICT (vote_id) DO UPDATE SET
@@ -253,6 +255,7 @@ ON CONFLICT (vote_id) DO UPDATE SET
     votes_against = EXCLUDED.votes_against,
     abstentions   = EXCLUDED.abstentions,
     total_voters  = EXCLUDED.total_voters,
+    suffrages_requis = EXCLUDED.suffrages_requis,
     dossier_id    = EXCLUDED.dossier_id,
     scrutin_kind  = EXCLUDED.scrutin_kind,
     ingested_at   = NOW(),
@@ -274,11 +277,12 @@ ON CONFLICT (vote_id) DO UPDATE SET
     changed_at    = CASE WHEN (
                         votes.voted_at, votes.vote_title, votes.vote_type, votes.result,
                         votes.votes_for, votes.votes_against, votes.abstentions,
-                        votes.total_voters, votes.dossier_id
+                        votes.total_voters, votes.suffrages_requis, votes.dossier_id
                       ) IS DISTINCT FROM (
                         EXCLUDED.voted_at, EXCLUDED.vote_title, EXCLUDED.vote_type,
                         EXCLUDED.result, EXCLUDED.votes_for, EXCLUDED.votes_against,
-                        EXCLUDED.abstentions, EXCLUDED.total_voters, EXCLUDED.dossier_id
+                        EXCLUDED.abstentions, EXCLUDED.total_voters,
+                        EXCLUDED.suffrages_requis, EXCLUDED.dossier_id
                       ) THEN NOW() ELSE votes.changed_at END;
 """
 

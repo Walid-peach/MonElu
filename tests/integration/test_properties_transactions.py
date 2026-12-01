@@ -32,8 +32,9 @@ PROPERTY = settings(
 
 TIMEOUT = "4321ms"
 
-outcomes = st.sampled_from(["commit", "rollback", "error"])
-requests_ = st.lists(st.lists(outcomes, min_size=1, max_size=3), min_size=1, max_size=5)
+requests_ = st.lists(
+    st.tuples(st.integers(1, 3), st.sampled_from(["return", "error"])), min_size=1, max_size=6
+)
 
 
 def _raw(conn, sql: str):
@@ -54,35 +55,44 @@ def public_pool(db_conn, monkeypatch):
         _db._pool = previous
 
 
+def _pooled_connection_state() -> tuple[bool, int, str]:
+    conn = _db._pool.getconn()
+    try:
+        status = conn.get_transaction_status()
+        autocommit = conn.autocommit
+        timeout = _raw(conn, "SHOW statement_timeout")
+        if not conn.autocommit:
+            conn.rollback()
+        return autocommit, status, timeout
+    finally:
+        _db._pool.putconn(conn)
+
+
 @PROPERTY
 @given(requests=requests_)
-def test_public_pool_timeout_lives_and_dies_with_each_transaction(public_pool, requests):
-    """GH #720: every transaction carries the timeout and none outlives it.
+def test_public_pool_timeout_lives_and_dies_with_each_statement(public_pool, requests):
+    """GH #720: every statement carries the timeout and nothing outlives the request.
 
-    For any sequence of requests, each ending its transactions by commit,
-    rollback or a raised error, every transaction a timed cursor opens sees the
-    configured timeout, and the server connection is back to the server
-    default between transactions.
+    For any sequence of requests, each running a few statements and then
+    returning or raising, every statement sees the configured timeout, and the
+    connection goes back to the pool in autocommit with no transaction open and
+    the server default timeout, so the next caller on it inherits nothing.
     """
-    for request in requests:
+    for statements, outcome in requests:
         try:
             with _db.get_conn() as conn:
-                assert _raw(conn, "SHOW statement_timeout") != TIMEOUT
-                conn.rollback()
-                for outcome in request:
+                for _ in range(statements):
                     with conn.cursor() as cur:
                         cur.execute("SHOW statement_timeout")
                         assert cur.fetchone()["statement_timeout"] == TIMEOUT
-                    if outcome == "commit":
-                        conn.commit()
-                    elif outcome == "rollback":
-                        conn.rollback()
-                    else:
-                        raise ValueError(outcome)
-                    assert _raw(conn, "SHOW statement_timeout") != TIMEOUT
-                    conn.rollback()
+                if outcome == "error":
+                    raise ValueError(outcome)
         except ValueError:
             pass
+        autocommit, status, timeout = _pooled_connection_state()
+        assert autocommit
+        assert status == psycopg2.extensions.TRANSACTION_STATUS_IDLE
+        assert timeout != TIMEOUT
 
 
 @pytest.fixture(scope="module")

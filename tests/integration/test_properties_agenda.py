@@ -59,9 +59,9 @@ def test_a_sitting_links_to_the_first_scrutin_on_or_after_its_date(db_conn, sitt
             cur.execute("SET TIME ZONE 'UTC'")
             cur.execute(_AGENDA_QUERY, (DAY.date(), DAY.date() + timedelta(days=1)))
             row = next(r for r in cur.fetchall() if r["point_uid"] == "IT-PROP-AGENDA")
-            cur.execute("RESET TIME ZONE")
     finally:
         with db_conn.cursor() as cur:
+            cur.execute("RESET TIME ZONE")
             cur.execute("DELETE FROM agenda_items WHERE point_uid = 'IT-PROP-AGENDA'")
             cur.execute("DELETE FROM votes WHERE vote_id LIKE 'VT-PROP-AGENDA-%'")
     eligible = sorted((v for v in votes if v[1].date() >= start.date()), key=lambda v: v[1])

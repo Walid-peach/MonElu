@@ -56,6 +56,7 @@ VOTE = {
     "votes_against": 50,
     "abstentions": 3,
     "total_voters": 153,
+    "suffrages_requis": 76,
     "dossier_id": None,
     "scrutin_kind": "ensemble",
 }
@@ -124,6 +125,18 @@ def test_corrected_vote_moves_changed_at(cur):
     assert changed_2 > changed_1
     cur.execute("SELECT result FROM votes WHERE vote_id = 'VT_CHG'")
     assert cur.fetchone()["result"] == "rejeté"
+
+
+def test_corrected_required_majority_moves_changed_at(cur):
+    cur.execute(VOTE_UPSERT_SQL, VOTE)
+    _, changed_1 = _stamps(cur, "votes", "vote_id", "VT_CHG")
+
+    cur.execute(VOTE_UPSERT_SQL, {**VOTE, "suffrages_requis": 289})
+    _, changed_2 = _stamps(cur, "votes", "vote_id", "VT_CHG")
+
+    assert changed_2 > changed_1
+    cur.execute("SELECT suffrages_requis FROM votes WHERE vote_id = 'VT_CHG'")
+    assert cur.fetchone()["suffrages_requis"] == 289
 
 
 def test_amo10_rerun_neither_marks_nor_wipes_a_resolved_party(cur):
