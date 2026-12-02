@@ -1,4 +1,4 @@
-.PHONY: start stop migrate ingest ingest-prod api psql check-db fix-deputies portrait-ids portrait-ids-check rag-index rag-stats rag-clear rag-test rag-eval rag-notable rag-test-sql rag-laws mlflow-ui venv dbt-run dbt-test dbt-docs dbt-lineage dbt-clean frontend-dev frontend-build frontend-start ios-generate ios-build ios-test ios-run ios-flow ios-smoke ios-store ios-device
+.PHONY: start stop migrate ingest ingest-prod api psql check-db fix-deputies portrait-ids portrait-ids-check rag-index rag-stats rag-clear rag-test rag-eval rag-test-sql mlflow-ui venv dbt-run dbt-test dbt-docs dbt-lineage dbt-clean frontend-dev frontend-build frontend-start ios-generate ios-build ios-test ios-run ios-flow ios-smoke ios-store ios-device
 
 start:
 	docker compose up -d
@@ -52,12 +52,6 @@ rag-test:
 
 rag-eval:
 	venv/bin/python3 -m rag.experiments.mlflow_eval
-
-rag-notable:
-	venv/bin/python3 -m rag.pipeline.chunk_notable_deputies
-
-rag-laws:
-	venv/bin/python3 -m rag.pipeline.chunk_law_summaries
 
 rag-test-sql:
 	venv/bin/python3 -c "\

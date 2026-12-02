@@ -1,7 +1,7 @@
 """
 Generates one chunk per major law showing how each party voted.
 Targets the top 20 votes by total voter turnout.
-Run: python -m rag.pipeline.chunk_law_summaries
+Only builds the chunks; index_manager stores them (ADR-037).
 """
 
 import os
@@ -9,9 +9,6 @@ import os
 import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
-from psycopg2 import sql
-
-from rag.pipeline.embedder import embed_and_store
 
 load_dotenv()
 
@@ -86,33 +83,12 @@ def build_law_chunk(vote: dict, breakdown: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def indexed_vote_ids(table: str = "document_chunks") -> set:
-    """The vote_ids that already have a law_summary chunk in `table`."""
-    with psycopg2.connect(DATABASE_URL) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                sql.SQL(
-                    """
-                    SELECT DISTINCT metadata->>'vote_id' FROM {}
-                    WHERE metadata->>'chunk_type' = 'law_summary'
-                    """
-                ).format(sql.Identifier(table))
-            )
-            return {row[0] for row in cur.fetchall()}
-
-
-def law_summary_chunks(n: int = 20, skip: set | None = None) -> list[dict]:
-    """One chunk per top-N vote by turnout with party data, on one connection.
-
-    Votes in `skip` (by `vote_id`) get no chunk.
-    """
-    skip = skip or set()
+def law_summary_chunks(n: int = 20) -> list[dict]:
+    """One chunk per top-N vote by turnout with party data, on one connection."""
     chunks = []
     with psycopg2.connect(DATABASE_URL) as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             for vote in get_top_votes(n):
-                if vote["vote_id"] in skip:
-                    continue
                 breakdown = get_party_breakdown(cur, vote["vote_id"])
                 if not breakdown:
                     continue
@@ -129,13 +105,3 @@ def law_summary_chunks(n: int = 20, skip: set | None = None) -> list[dict]:
                     }
                 )
     return chunks
-
-
-def build_law_summary_index(n: int = 20, table: str = "document_chunks") -> dict:
-    """Embed into `table` the law summary chunks it does not hold yet."""
-    return embed_and_store(law_summary_chunks(n, skip=indexed_vote_ids(table)), table=table)
-
-
-if __name__ == "__main__":
-    counts = build_law_summary_index(20)
-    print(f"\nDone. Reused: {counts['reused']} | Embedded: {counts['embedded']}")

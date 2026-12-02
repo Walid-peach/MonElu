@@ -126,7 +126,7 @@ def copy_unchanged(cur, chunks: list[dict], table: str, source: str = LIVE_TABLE
     return {row[0] for row in cur.fetchall()}
 
 
-def embed_and_store(chunks: list[dict], batch_size: int = 100, table: str = LIVE_TABLE) -> dict:
+def embed_and_store(chunks: list[dict], table: str, batch_size: int = 100) -> dict:
     """Store every chunk in `table`, embedding only the text the live index lacks.
 
     Returns counts of the chunks `reused` from the live index and `embedded`

@@ -1,7 +1,6 @@
 """
 Generates detailed chunks for the top 100 deputies by vote count.
-Run standalone, it only adds the deputies document_chunks lacks.
-Run standalone: python -m rag.pipeline.chunk_notable_deputies
+Only builds the chunks; index_manager stores them (ADR-037).
 """
 
 import os
@@ -9,10 +8,8 @@ import os
 import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
-from psycopg2 import sql
 
 from rag.pipeline.chunker import deputy_identity
-from rag.pipeline.embedder import embed_and_store
 
 load_dotenv()
 
@@ -141,22 +138,6 @@ def build_chunk(deputy: dict, votes: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def get_already_indexed_ids(table: str = "document_chunks") -> set:
-    """Fetch all deputy_ids that already have a notable_deputy chunk — single query."""
-    with psycopg2.connect(DATABASE_URL) as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                sql.SQL(
-                    """
-                    SELECT DISTINCT metadata->>'deputy_id'
-                    FROM {}
-                    WHERE metadata->>'chunk_type' = 'notable_deputy'
-                    """
-                ).format(sql.Identifier(table))
-            )
-            return {row[0] for row in cur.fetchall()}
-
-
 def notable_deputy_chunks(n: int = 100, skip: set | None = None) -> list[dict]:
     """The notable-deputy chunks of the top N deputies plus `ALWAYS_INCLUDE`, on one connection.
 
@@ -214,22 +195,3 @@ def notable_deputy_chunks(n: int = 100, skip: set | None = None) -> list[dict]:
                     }
                 )
     return chunks
-
-
-def build_notable_deputy_index(n: int = 100, table: str = "document_chunks") -> dict:
-    """Embed into `table` the notable-deputy chunks it does not hold yet."""
-    chunks = notable_deputy_chunks(n, skip=get_already_indexed_ids(table))
-    counts = embed_and_store(chunks, table=table)
-    if chunks:
-        try:
-            from rag.chain.retriever import get_notable_deputy_ids
-
-            get_notable_deputy_ids.cache_clear()
-        except Exception:
-            pass
-    return counts
-
-
-if __name__ == "__main__":
-    counts = build_notable_deputy_index(100)
-    print(f"\nDone. Reused: {counts['reused']} | Embedded: {counts['embedded']}")

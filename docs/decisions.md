@@ -1350,6 +1350,7 @@ A comment written for documentation would either stop all reuse or, if it happen
 **Impact:**
 - `tests/integration/test_rag_embedding_reuse.py` covers the matching, the kept metadata, and the refusal to reuse from an untagged table or one tagged with another model.
 - `tests/integration/test_rag_model_tag_survives_build.py` runs the real `_create_staging_table` and `_swap_in_staging_table` and checks that `document_chunks` carries the tag afterwards and that a second build reuses every chunk.
+- `tests/unit/test_rag_live_table_writes.py` fails when a module under `rag/pipeline/` other than `index_manager` and `embedder` names the index as a write target; `make rag-notable` and `make rag-laws`, which embedded straight into the live table, are gone (#763).
 - Measured at 100 ms RTT with a stubbed OpenAI client: 456 s and 228 embedding calls before, 33 s and none on an unchanged corpus.
 
 ---
