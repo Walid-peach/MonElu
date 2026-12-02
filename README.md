@@ -258,8 +258,6 @@ make psql           psql into the running Postgres container
 make check-db       table sizes, row counts, pgvector status
 
 make rag-index      full rebuild via the staging swap; re-embeds only changed text (ADR-037)
-make rag-notable    build the notable-deputy chunks (ADR-017)
-make rag-laws       build the law-summary chunks
 make rag-stats      chunk counts by type
 make rag-clear      truncate document_chunks
 make rag-test       run 3 sample queries end-to-end
@@ -338,10 +336,9 @@ rag/
 ├── pipeline/
 │   ├── chunker.py                 Five strategies: vote · deputy · party · global_stats ·
 │   │                              notable_deputy; chunk_all() emits the whole corpus
-│   ├── chunk_notable_deputies.py  Index builder for the notable-deputy chunks (ADR-017,
-│   │                              `make rag-notable`) - has its own already_indexed guard
+│   ├── chunk_notable_deputies.py  Builder of the notable-deputy chunks (ADR-017)
 │   ├── chunk_law_summaries.py     plain-French summaries of the main texts
-│   ├── embedder.py                Batched OpenAI embedding (100 chunks/batch) → document_chunks
+│   ├── embedder.py                Batched OpenAI embedding (100 chunks/batch) → staging table
 │   └── index_manager.py           CLI: build / stats / clear
 ├── chain/
 │   ├── retriever.py       pgvector exact cosine similarity + chunk_type / deputy / result filters
