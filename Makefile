@@ -1,4 +1,10 @@
-.PHONY: start stop migrate ingest ingest-prod api psql check-db fix-deputies portrait-ids portrait-ids-check rag-index rag-stats rag-clear rag-test rag-eval rag-notable rag-test-sql rag-laws mlflow-ui venv dbt-run dbt-test dbt-docs dbt-lineage dbt-clean frontend-dev frontend-build frontend-start ios-generate ios-build ios-test ios-run ios-flow ios-smoke ios-store ios-device
+.PHONY: check start stop migrate ingest ingest-prod api psql check-db fix-deputies portrait-ids portrait-ids-check rag-index rag-stats rag-clear rag-test rag-eval rag-notable rag-test-sql rag-laws mlflow-ui venv dbt-run dbt-test dbt-docs dbt-lineage dbt-clean frontend-dev frontend-build frontend-start ios-generate ios-build ios-test ios-run ios-flow ios-smoke ios-store ios-device
+
+check:
+	venv/bin/ruff check .
+	venv/bin/ruff format --check .
+	env OPENAI_API_KEY=sk-ci-placeholder GROQ_API_KEY=gsk-ci-placeholder venv/bin/python3 -m pytest tests/ -m "not integration" -q
+	venv/bin/python3 scripts/comments.py check
 
 start:
 	docker compose up -d

@@ -280,7 +280,7 @@ export const DATA_CATALOG_ID = `${SITE_URL}/donnees#catalog`
  *
  * The horizon is 2025-07-01, not the start of the legislature (2024-07-07):
  * production runs on a free database tier that cannot hold the full history
- * (CLAUDE.md decision 7). Claiming the wider range would be a coverage promise
+ * (ADR-053 decision 7). Claiming the wider range would be a coverage promise
  * the downloads do not keep, which is worse than advertising less.
  */
 export const DATA_TEMPORAL_COVERAGE = '2025-07-01/..'

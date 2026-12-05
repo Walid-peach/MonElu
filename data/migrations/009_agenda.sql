@@ -2,7 +2,7 @@
 -- Idempotent: CREATE TABLE IF NOT EXISTS — safe to re-run.
 
 -- One denormalized row per ODJ point, with the parent réunion's fields
--- inlined. Refreshed by upsert only (CLAUDE.md decision 8) — cancellations
+-- inlined. Refreshed by upsert only (ADR-053 decision 8) — cancellations
 -- and silent drops are both reflected via reunion_etat / point_etat and
 -- last_seen_at, never by DELETE. See ADR-030 for the full reasoning.
 CREATE TABLE IF NOT EXISTS agenda_items (

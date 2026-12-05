@@ -13,7 +13,7 @@
 -- attach to it where they exist.
 
 -- One row per legislature-17 dossier législatif. Upserted only, never deleted
--- (CLAUDE.md decision 8, ADR-035 §3).
+-- (ADR-053 decision 8, ADR-035 §3).
 CREATE TABLE IF NOT EXISTS dossiers (
     dossier_uid     TEXT PRIMARY KEY,        -- titreDossier uid, e.g. DLR5L17N51670; joins votes.dossier_id
     legislature     TEXT,                    -- carried through from the source; ingestion is scoped to L17, this is not a multi-legislature key

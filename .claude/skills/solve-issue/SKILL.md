@@ -1,6 +1,7 @@
 ---
 name: solve-issue
 description: Resolves a MonÉlu GitHub issue through implementation, verification, a PR, CI, review, and review fixes. Stops before merge. Use /solve-issue number or /solve-issue next for the next unblocked issue with a three-open-PR WIP limit.
+disable-model-invocation: true
 ---
 
 Resolve issues in `Walid-peach/MonElu`. Read [the GitHub backlog conventions](references/github-issues.md) before selecting or updating an issue.
@@ -56,7 +57,7 @@ For `next` only:
 - Watch checks with bounded waits and progress updates. Diagnose run logs and fix regressions on the same branch.
 - Use project `pr-review`, apply Must Fix and Should Fix findings, push, and verify CI again. Do not implement unrelated nice-to-haves automatically.
 - Stop before merge. Report issues, branch, PR, acceptance coverage, review verdict, CI, and outstanding prerequisites. Do not close issues merely because a PR exists.
-- After the user merges, GitHub closing keywords normally close fully linked issues. Explicit `/po-agent sync` in Claude Code can reconcile missed closures and stale status labels using verified merged-PR evidence; it is not an instruction to run sync or merge during this workflow.
+- After the user merges, GitHub closing keywords normally close fully linked issues. Explicit `/po-agent sync` can reconcile missed closures and stale status labels using verified merged-PR evidence; it is not an instruction to run sync or merge during this workflow.
 
 Close with this report shape, so output is comparable across runs:
 

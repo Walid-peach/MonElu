@@ -307,7 +307,7 @@ def backfill_scrutin_kinds() -> int:
     """Classify any vote still missing a ``scrutin_kind``. Returns rows written.
 
     Migration 012 adds the column NULL on every existing row, and the daily cron
-    only re-upserts a 30-day ``--since`` window (CLAUDE.md decision 8's correction
+    only re-upserts a 30-day ``--since`` window (ADR-053 decision 8's correction
     horizon), so the upsert above would take months to reach the whole table and
     would never reach a vote the AN has stopped republishing. This pass closes
     that gap on the first run after the migration and no-ops on every run after.

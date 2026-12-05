@@ -61,7 +61,7 @@ When reviewing a pull request or branch, follow this workflow:
      - Call out missing tests clearly.
 
    - Documentation
-     - Should `README.md`, internal docs, runbooks, or `CLAUDE.md` be updated?
+     - Should `README.md`, internal docs, runbooks, or `AGENTS.md` be updated?
      - Do not require docs changes unless the code changes justify them.
 
 5. Distinguish issue severity.
