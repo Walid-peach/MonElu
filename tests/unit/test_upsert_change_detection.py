@@ -8,6 +8,7 @@ serves the old value until the one-day ISR fallback, and nothing reports it.
 A column may stay out of the comparison only with a reason in `NOT_COMPARED`.
 """
 
+import ast
 import re
 from pathlib import Path
 
@@ -26,26 +27,44 @@ NOT_COMPARED = {
     ("vote_bills", "text_uid"): "provenance of the text, which is compared",
 }
 
-UPSERT = re.compile(r"INSERT INTO\s+(\w+)\b.*?DO UPDATE SET(.*?)\"\"\"", re.S)
+UPSERT = re.compile(r"INSERT INTO\s+(\w+)\b.*?DO UPDATE SET(.*)", re.S)
+
+
+def upserts_in(source: str) -> list[tuple[str, str]]:
+    """The (table, DO UPDATE SET body) of each string literal that is a changed_at upsert."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            match = UPSERT.search(node.value)
+            if match and "changed_at" in match.group(2):
+                found.append((match.group(1), match.group(2)))
+    return found
 
 
 def upserts():
     for path in sorted(SCRIPTS.glob("*.py")):
-        source = path.read_text(encoding="utf-8")
-        for match in UPSERT.finditer(source):
-            table, body = match.group(1), match.group(2)
-            if "changed_at" in body:
-                yield pytest.param(path.name, table, body, id=f"{path.name}:{table}")
+        for table, body in upserts_in(path.read_text(encoding="utf-8")):
+            yield pytest.param(path.name, table, body, id=f"{path.name}:{table}")
 
 
 def overwritten(body: str) -> set[str]:
-    return {column for column, _ in re.findall(r"^\s*(\w+)\s*=\s*EXCLUDED\.(\w+)", body, re.M)}
+    """Every column the SET clause writes from EXCLUDED, bare or inside an expression."""
+    body = re.sub(r"--[^\n]*", "", body)
+    return {
+        column
+        for column, value in re.findall(r"^\s*(\w+)\s*=\s*(.+)$", body, re.M)
+        if "EXCLUDED." in value
+    }
 
 
 def compared(table: str, body: str) -> set[str]:
+    """The stored columns on the left of each `IS DISTINCT FROM`, the side read from the table."""
+    body = re.sub(r"--[^\n]*", "", body)
     case = re.search(r"changed_at\s*=\s*CASE(.*?)\bEND\b", body, re.S)
-    assert case, "changed_at must be set through a CASE ... IS DISTINCT FROM ... END"
-    return set(re.findall(rf"\b{table}\.(\w+)", case.group(1))) - {"changed_at"}
+    assert case, "changed_at must be set through a CASE WHEN ... IS DISTINCT FROM ... END"
+    left = re.findall(r"(\([^()]*\)|\b\w+\.\w+)\s+IS DISTINCT FROM\b", case.group(1))
+    assert left, "changed_at must be set through a CASE WHEN ... IS DISTINCT FROM ... END"
+    return set(re.findall(rf"\b{table}\.(\w+)", " ".join(left))) - {"changed_at"}
 
 
 @pytest.mark.parametrize(("script", "table", "body"), list(upserts()))
@@ -75,3 +94,27 @@ def test_not_compared_entries_are_still_real():
 def test_the_parser_finds_every_writer():
     tables = {table for _, table, _ in (p.values for p in upserts())}
     assert {"votes", "deputies", "vote_positions", "agenda_items", "dossiers"} <= tables
+
+
+def test_the_parser_reads_one_literal_at_a_time():
+    source = (
+        'A = """INSERT INTO deputies (x) VALUES (1) ON CONFLICT DO NOTHING"""\n'
+        'B = """INSERT INTO deputy_mandates (y) VALUES (1) ON CONFLICT (y) DO UPDATE SET\n'
+        "    y = EXCLUDED.y,\n"
+        "    changed_at = CASE WHEN deputy_mandates.y IS DISTINCT FROM EXCLUDED.y\n"
+        '    THEN NOW() END"""\n'
+    )
+    assert [table for table, _ in upserts_in(source)] == ["deputy_mandates"]
+
+
+def test_an_expression_wrapped_overwrite_counts():
+    body = """
+    party = COALESCE(EXCLUDED.party, deputies.party), -- keeps the old party on NULL
+    photo_url = EXCLUDED.photo_url,
+    changed_at = CASE WHEN (deputies.photo_url)
+                      IS DISTINCT FROM (
+                          EXCLUDED.photo_url, COALESCE(EXCLUDED.party, deputies.party)
+                      )
+                      THEN NOW() ELSE deputies.changed_at END
+    """
+    assert overwritten(body) - compared("deputies", body) - RUN_STAMPS == {"party"}

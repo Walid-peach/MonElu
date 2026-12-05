@@ -1,7 +1,6 @@
 ---
 name: ios-device
 description: Installs the MonÉlu iPhone app from master on the user's own iPhone plugged into this Mac, replacing the installed copy and keeping its data, with make ios-device. Use when the user asks to put, update or reinstall the app on their real iPhone. For the Simulator, use ios-run.
-disable-model-invocation: true
 ---
 
 Put the latest `master` on the user's iPhone without losing what the installed app holds (followed deputies, preferences).

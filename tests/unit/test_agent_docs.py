@@ -19,7 +19,6 @@ NOT_PATHS = {"Walid-peach/MonElu", "codex/"}
 SLASH_ONLY = {
     "delete-comment",
     "diagnose",
-    "ios-device",
     "phase-report",
     "plan-epic",
     "po-agent",
