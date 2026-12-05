@@ -1,7 +1,7 @@
 # ios/CLAUDE.md
 
 Rules for agents working on the MonÉlu iPhone app.
-The root [`CLAUDE.md`](../CLAUDE.md) and [`docs/decisions.md`](../docs/decisions.md) still apply; this file adds what is specific to `ios/`.
+The root [`AGENTS.md`](../AGENTS.md) and [`docs/decisions.md`](../docs/decisions.md) still apply; this file adds what is specific to `ios/`.
 ADR-041 is the decision this app is built on - read it before changing anything here.
 
 ## What this app is

@@ -1,6 +1,7 @@
 ---
 name: diagnose
 description: Runs a fresh diagnostic pass on one MonÉlu project axis - inspects the current code (not old reports), writes a dated report to notes/dispatch/, updates the diagnostic roadmap, and files new findings as labeled GitHub issues after deduping against the open backlog. No code changes. Use as /diagnose axis or /diagnose next to pick the stalest axis.
+disable-model-invocation: true
 ---
 
 Run one category-deep diagnostic of the MonÉlu codebase, in the style of the 2026-06-11 diagnostic wave, and turn the findings into backlog input.
@@ -40,7 +41,7 @@ Per axis, the core surfaces are:
 - `frontend`: `frontend/src/`, build health, caching/revalidate coherence, accessibility, CI coverage
 - `tests`: what CI actually runs vs what exists, rot, mock-only tests, missing tiers
 
-Judge against: correctness, silent-failure modes, drift between docs (CLAUDE.md, `docs/decisions.md`) and reality, performance traps, and security.
+Judge against: correctness, silent-failure modes, drift between docs (AGENTS.md, `docs/decisions.md`) and reality, performance traps, and security.
 Verify every claim against the code - a diagnostic finding with a wrong file reference poisons the remediation later.
 
 ### 3. Write the report

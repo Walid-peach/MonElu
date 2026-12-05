@@ -86,7 +86,7 @@ Explain the problem, context, or reason the change is needed.
 
 9. Check whether documentation should be updated.
    - Update `README.md` only if setup, usage, configuration, examples, or user-facing behavior changed
-   - Update `CLAUDE.md` only if repo instructions, workflow rules, or agent guidance changed
+   - Update `AGENTS.md` only if repo instructions, workflow rules, or agent guidance changed
    - Do not update documentation unless the code changes justify it
 
 10. Apply a reviewer-first quality bar.

@@ -15,8 +15,8 @@ A scrutin qualifies for the quiz if it meets all four criteria:
    or a single article. Amendment votes are procedurally noisy and less recognizable
    to a general audience.
 2. **In production.** The `vote_id` must exist in the production `votes` table.
-   Prod (Supabase free tier) only holds scrutins from 2025-07-01 onward (decision 7
-   in `CLAUDE.md`) — a scrutin that only exists in local dev cannot be used.
+   Prod (Supabase free tier) only holds scrutins from 2025-07-01 onward (ADR-053 decision 7
+   in `docs/decisions.md`) — a scrutin that only exists in local dev cannot be used.
    Verify with `GET /votes/{vote_id}` against the production API
    (`https://monelu-production.up.railway.app`), not against local Docker data.
 3. **High participation.** `total_voters >= 400` (out of 577 seats). Below this,

@@ -9,7 +9,7 @@ The AN only began tagging scrutins with a dossier in March 2026 (ADR-035 §1),
 so four bills in five have no scrutin history before that date, while the acte
 tree is complete from the start of the legislature.
 
-Refresh is upsert-only, as everywhere else (CLAUDE.md decision 8): every touched
+Refresh is upsert-only, as everywhere else (ADR-053 decision 8): every touched
 row is stamped with `last_seen_at`, nothing is ever deleted, and an acte that
 vanishes from the export keeps its stale stamp for readers to filter out.
 

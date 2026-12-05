@@ -179,7 +179,7 @@ search for known deputy names (Attal, Le Pen) and fetch their chunk
 directly, then fill remaining slots with semantic search — a workaround for
 an IVFFlat recall gap on rare named entities. Migration 003 dropped IVFFlat
 in favor of an exact cosine scan (perfect recall at this corpus size, see
-decision 5 in CLAUDE.md), so the pin became scaffolding around a problem
+ADR-053 decision 5), so the pin became scaffolding around a problem
 that no longer existed. Re-evaluated with a local MLflow run comparing
 pin-on vs pin-off on the retrieval suite: identical keyword_score (0.875 =
 0.875) and *higher* average top similarity with the pin off (0.622 vs
@@ -760,7 +760,7 @@ The `themes` summary added for the MON-203 share card is therefore stripped from
 2. **The supporter API tier ships on infrastructure that already exists — no new billing integration.** MON-98 already gives every `api_keys` row a `rate_limit_multiplier` column and a manual issuance flow (email request → row insert). A paid tier reuses this as-is: a heavy commercial user pays via the same HelloAsso (or a Stripe payment link, for a one-off business invoice HelloAsso doesn't fit) and an admin bumps their key's multiplier by hand. No `stripe`/webhook code, no `plan` column, no automated billing is built now.
 3. **Institutional grants are pursued opportunistically, not scheduled.** NGI/EU civic-tech funds and French foundations (e.g. Fondation pour le progrès de l'homme) are worth applying to, but grant cycles are external and slow — this track has no code impact and blocks nothing else here.
 
-**First spend target:** once donation income covers it, the Supabase upgrade to backfill the full legislature (`2024-07-07` instead of the free-tier-forced `2025-07-01`, decision 7 in CLAUDE.md / ADR-003's migration trigger). The ingestion pipeline already supports this — `make ingest-prod` with an earlier `--since` — so the upgrade is pure spend, not engineering work.
+**First spend target:** once donation income covers it, the Supabase upgrade to backfill the full legislature (`2024-07-07` instead of the free-tier-forced `2025-07-01`, ADR-053 decision 7 / ADR-003's migration trigger). The ingestion pipeline already supports this — `make ingest-prod` with an earlier `--since` — so the upgrade is pure spend, not engineering work.
 
 **Reason:**
 
@@ -842,7 +842,7 @@ A summary is regenerated when `objet_hash` changes.
 
 - **Why a new table rather than extending `votes`:** the two have different lifecycles and different cardinality. An agenda item exists before, and often without, a vote. Forcing them into `votes` would mean nullable-everything rows that break every existing query's assumption that a row means a vote happened, and would corrupt `mart_vote_summary` and the RAG vote chunks downstream.
 - **Why denormalized rather than a `reunions` + `agenda_items` pair:** every read is "points for a date window", so the join would be paid on every request to save roughly 1 000 duplicated sitting rows. At this scale normalization buys nothing. Cancelling a sitting updates its handful of point rows in one statement.
-- **Why soft-state over full-replace:** a delete-and-reinsert window breaks the no-DELETE rule outright, discards the record that something *was* scheduled and then pulled (which is itself civic information), and makes a mid-run ingestion failure visible to users as an empty agenda. Upsert keeps the pipeline re-runnable at any time, which is the property CLAUDE.md decision 8 exists to protect.
+- **Why soft-state over full-replace:** a delete-and-reinsert window breaks the no-DELETE rule outright, discards the record that something *was* scheduled and then pulled (which is itself civic information), and makes a mid-run ingestion failure visible to users as an empty agenda. Upsert keeps the pipeline re-runnable at any time, which is the property ADR-053 decision 8 exists to protect.
 - **Why `last_seen_at` and not just `etat`:** `etat` covers cancellations the Assemblée announces. It cannot cover an item that quietly vanishes from the export. MON-208 deliberately deferred measuring silent churn because the feed exposes only current values; the freshness stamp makes that unmeasured risk structurally harmless instead of leaving it as an open question the page would eventually expose.
 - **Why séance-only, against the better dossier coverage of commissions:** "what your committee is hearing this week" is a different product from "what gets voted this week", and MonÉlu's subject is votes. Ingesting commissions to keep them in reserve would double the summary spend and the ingestion surface for a product decision not yet taken. The parser is type-agnostic, so adding them later is a `--type` argument and a backfill, not a redesign.
 - **Why the earliest scrutin on or after the sitting date:** a dossier accumulates scrutins across readings and years. Binding to the latest would make a 2024 agenda item link to a 2026 vote on the same bill; binding to the earliest overall would link forward to a vote that had already happened. Neither is what "here is how that sitting turned out" means.
@@ -852,7 +852,7 @@ A summary is regenerated when `objet_hash` changes.
 - MON-210 implements exactly the table above in `data/migrations/009_agenda.sql`, with no further schema decisions to make.
 - MON-212's `GET /agenda` must filter on both freshness and state; an item not seen in the last run is invisible regardless of its `etat`.
 - MON-213 renders `point_type` wherever `summary_plain` is NULL, and never renders a placeholder summary.
-- CLAUDE.md decision 8 ("Upsert-only ingestion") is **unchanged and now applies here too**. This ADR does not create an exception to it; it shows the rule holds for a mutable source given a freshness column.
+- ADR-053 decision 8 ("Upsert-only ingestion") is **unchanged and now applies here too**. This ADR does not create an exception to it; it shows the rule holds for a mutable source given a freshness column.
 - Out of scope, deliberately: RAG indexing of agenda chunks, alert triggers (MON-91, and ADR-002 still defers the dispatch machinery), and bill-timeline deep links (MON-105).
 - Scope note carried from MON-208 for MON-213: `Vote solennel` (84 points over two years) is the headline section and `Suite de la discussion` should be collapsed rather than listed per day, since the latter repeats across consecutive days of one bill.
 
@@ -1078,7 +1078,7 @@ The nesting is preserved by `parent_uid` / `depth` / `ordinal` rather than by do
 The read is page-shaped, not analytical, and a mart would add a build step between ingestion and a page that needs no aggregation.
 
 **Upsert-only, as everywhere else.** Both tables are keyed on the AN's own uids, upserted with `ON CONFLICT DO UPDATE`, and stamped with `last_seen_at` on every run.
-Nothing is deleted, so CLAUDE.md decision 8 holds unchanged.
+Nothing is deleted, so ADR-053 decision 8 holds unchanged.
 `dossier_actes` rows that vanish from the export keep their stale `last_seen_at` and are filtered out on read, exactly as ADR-030 §2 does for agenda items.
 
 ### 4. The timeline is headline-first; amendment scrutins collapse
@@ -2341,7 +2341,7 @@ Each entry names the symbol, so a grep for it lands here.
 
 **`api/agenda_visibility.py`, `api/app_config_data.py`, `api/circonscriptions_data.py`, `api/departments_data.py`, `api/groq_health.py`, `api/quiz_data.py`**
 - `CANCELLED_STATES` are SQL literals, not parameters, so no caller can misorder them; the guard keeps a quote or a `%` out of the SQL.
-- `DATA_HORIZON` is the Supabase free-tier horizon (CLAUDE.md decision 7); the legislature began on 2024-07-07.
+- `DATA_HORIZON` is the Supabase free-tier horizon (ADR-053 decision 7); the legislature began on 2024-07-07.
 - `_VERSION` has no pre-release suffix because the app compares components numerically; `CAVEATS` keep their Markdown because SwiftUI renders it.
 - The election date is never in code: `ELECTION_FIRST_ROUND_LABEL` shows until the operator sets the decree's date; registration closes on the sixth Friday strictly before the first round.
 - `BOUNDARY_SOURCE` was chosen by `scripts/measure_circonscription_accuracy.py` (#661): 99.81 % of 3.8 million addresses land in their seat, against 99.71 % for the "p10" variant and 99.20 % for INSEE's file.
@@ -2397,6 +2397,77 @@ Railway runs a Dockerfile service's start command in exec form, without a shell,
 ### Would reopen this
 
 Railway stops honouring `railway.json` (config as code is announced to end on 2027-01-01), or the API needs a dependency without a wheel.
+
+---
+
+## ADR-053 - The founding decisions log, moved from CLAUDE.md
+
+**Date:** 2026-12-04
+
+**Decision:** The eight decisions CLAUDE.md carried as its "Decisions Log" live here, numbered as before, so code that cites "decision 7" or "decision 8" resolves. The root agent file now holds only judgment no check can make (`tests/unit/test_agent_docs.py`).
+
+#### Decision 1 - Railway + Supabase over self-hosted AWS
+
+**Decision:** Host on Railway (API) + Supabase (PostgreSQL) rather than provisioning EC2 + RDS.
+
+**Why:** Zero ops overhead. Railway auto-deploys on push, handles TLS and routing. Supabase provides managed PostgreSQL 15 with pgvector pre-installed and a generous free tier. At current scale (577 deputies, ~1 200 votes, ~715 k positions) there is no load that justifies the complexity and cost of a self-managed AWS stack. The original Terraform IaC modeled an Airflow+Spark architecture that was never built and was archived to `archive/infra-aws/`; a real AWS migration would start fresh with a state backend and an App Runner/ECS module for the FastAPI app.
+
+#### Decision 2 - No ORM — direct psycopg2
+
+**Decision:** All DB queries use direct SQL via psycopg2 `RealDictCursor`, with no SQLAlchemy or other ORM.
+
+**Why:** The queries are analytical (aggregate counts, filtered vote records, scorecard rankings) and benefit from explicit SQL. An ORM adds indirection without value here. Parameterized queries handle injection safety; `RealDictCursor` returns dicts directly, matching the JSON response shape without a mapping layer.
+
+#### Decision 3 - Kafka removed — batch over streaming
+
+**Decision:** Kafka (MSK) was planned for a streaming ingestion phase but removed entirely. The MSK security group and module were deleted from `infra/`. There is no streaming pipeline.
+
+**Why:** The Assemblée Nationale publishes vote data as daily ZIP exports, not a real-time stream. A daily GitHub Actions cron job (`ingest_prod.yml`, 06:00 UTC weekdays) is the correct unit of work. Adding Kafka would introduce broker management, consumer group state, and schema registry complexity for no latency benefit — the data source itself is not real-time. If the AN ever publishes a live API, this decision should be revisited.
+
+#### Decision 4 - Groq for RAG inference, OpenAI for embeddings
+
+**Decision (revised 2026-09-04):** Embeddings use OpenAI `text-embedding-3-small`; inference uses Groq `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` for routing and claim detection.
+
+**Original decision:** inference used Groq `llama-3.3-70b-versatile`, with `llama-3.1-8b-instant` as the classifier.
+
+**Why the provider split stands:** OpenAI embeddings are the quality baseline for French text and are cheap at this corpus size ($0.006 per full re-index). Groq inference is free-tier, significantly faster than OpenAI Chat, and adequate for civic Q&A at temperature=0.2. Separating the embedding and inference providers gives independent cost and quality control over each.
+
+**Why the models changed:** Groq decommissioned both Llama models. There was no deprecation window visible to us - `/search`, `/verify` and the nightly summary backfill simply began returning 500s, and `/health` kept reporting `groq: ok` because it only checked that the API key was not a placeholder string. `tests/live/test_groq_contract.py` now asserts the configured models still exist; it is the only check in the repo that spends a real token. `/health` now probes Groq's model catalog (`api/groq_health.py`, GH #385), cached for 10 minutes and spending no inference quota: a rejected key or a model missing from the catalog reads `groq: failing` and flips `status`, while a probe that cannot reach Groq reads `unknown` and does not.
+
+**The constraint this introduced:** gpt-oss are *reasoning* models, and Groq bills reasoning tokens against `max_tokens` **before** any content or tool call is emitted. Every token budget in the codebase was written against a non-reasoning model and is therefore suspect:
+- Classifier calls set `reasoning_effort="low"` and a 512-token floor. At the inherited 32/64 the model spent the whole allowance thinking and returned no tool call, which Groq rejects as `tool_use_failed`.
+- `LLM_MAX_TOKENS` (2048) is a *shared* ceiling for reasoning plus answer on the generation paths, not an answer-length budget. Measured spend on a realistic 5-chunk verify prompt is ~220 tokens.
+- Tool calling is avoided for binary classification. `detect_claim` asks for one word of plain text: with a tool schema, gpt-oss-20b emitted enum values as parameter names and the call failed, which `detect_claim` swallows into `False` - a silent loss of the ADR-023 nudge. Reserve tool calls for genuinely structured output (`classify_intent`), not for one bit.
+
+#### Decision 5 - IVFFlat dropped; notable-deputy retrieval pin removed (MON-76)
+
+**Decision (revised 2026-07-13):** the IVFFlat index was dropped (migration 003) — it had been built on an empty table (degenerate clustering) and at ~3.7k chunks an exact cosine scan is faster *and* exact. The notable-deputy retrieval pin was re-evaluated with a local MLflow run (pin-on vs pin-off, retrieval suite) and removed: pin-off matched pin-on on keyword_score (0.875 = 0.875) and scored *higher* on average top similarity (0.622 vs 0.571) — the exact cosine scan alone already ranks the deputy's own chunk first. See decision ADR-008 in `docs/decisions.md` for the full eval writeup.
+
+**Original decision:** pgvector uses IVFFlat (not HNSW) with `ivfflat.probes=10`. A DB-backed map of indexed `notable_deputy` chunks pins the named deputy's chunk as the first result, bypassing the index.
+
+**Why it existed:** At 3 741 chunks, IVFFlat had known recall gaps for high-profile deputies whose names appear across many chunks — the index could return a generic vote chunk instead of the deputy profile. The pin was a targeted workaround: it added one exact-match lookup before the vector search, cheaper than retuning the entire index.
+
+**Why it's gone:** IVFFlat itself is gone (see above), so the recall gap the pin was compensating for no longer exists. `get_notable_deputy_ids()` / `detect_notable_deputy()` still live in `rag/chain/retriever.py` — they're used by `rag/chain/llm_router.py` to route deputy-specific questions to RAG instead of a ranking-intent SQL query, which is a routing concern, not a retrieval-ranking one.
+
+#### Decision 6 - dbt for the transform layer
+
+**Decision:** Raw ingestion tables feed a dbt project (`transform/`) with staging → intermediate → marts layers. Marts are tested in CI on every PR.
+
+**Why:** Clean separation between ingestion (idempotent upserts) and analytics (typed, tested, documented models). dbt provides lineage docs (auto-deployed to GitHub Pages), schema tests that block bad data from reaching the API, and a reproducible `dbt run` that can rebuild marts from scratch. The alternative — embedding business logic in the API queries — makes the queries fragile and untestable.
+
+#### Decision 7 - Supabase free tier data horizon
+
+**Decision:** Production ingestion starts from `2025-07-01`, not from the legislature start date (`2024-07-07`).
+
+**Why:** Supabase free tier has a 500 MB database limit. The full legislature from 2024-07-07 exceeds this. Local dev uses Docker and can hold the full dataset. If the production tier is upgraded, `make ingest-prod` can be run with an earlier start date to backfill — the upsert logic is idempotent.
+
+#### Decision 8 - Upsert-only ingestion
+
+**Decision:** All ingestion scripts use `INSERT ... ON CONFLICT ... DO UPDATE`. There are no `DELETE` statements in the pipeline.
+
+**Why:** The AN open data portal is append-only in practice (votes are not retroactively removed). Upsert semantics make the pipeline safe to re-run at any time without data loss, simplifying the cron job — it does not need to track state between runs. If a vote record is corrected upstream, the next run overwrites it correctly.
+
+**Correction horizon:** that guarantee only holds inside whatever `--since` window the run actually uses, and four different windows exist. The production cron (`ingest_prod.yml`) computes `--since` as today minus 30 days - the narrowest of the four. `make ingest-prod` passes a 90-day window (matching the "last 3 months" in the Common Commands table above). The scripts' own argparse defaults (`run_ingestion_prod.py`, `ingest_agenda.py`, `ingest_votes.py`, `generate_vote_summaries.py`) fall back to 365 days when `--since` is omitted entirely, which only happens for manual/local runs. In practice this means: an upstream correction to a vote or agenda record older than 30 days is never picked up by the daily cron. Catching it requires a manual `make ingest-prod` (90 days) or an explicit `--since` further back - the upsert logic is idempotent either way, so re-running with a wider window is always safe. Why the cron uses 30 days rather than the 90-day Makefile window is undocumented; it is not because corrections are assumed to stop after 30 days.
 
 ---
 

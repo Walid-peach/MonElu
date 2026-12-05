@@ -186,7 +186,7 @@ def test_has_scrutins_is_recomputed_from_votes(db_conn, _cleanup_dossiers):
 
 @pytest.mark.integration
 def test_acte_rows_cascade_when_a_dossier_is_deleted(db_conn, _cleanup_dossiers):
-    """Nothing in the pipeline deletes (CLAUDE.md decision 8), but the FK is what
+    """Nothing in the pipeline deletes (ADR-053 decision 8), but the FK is what
     keeps an orphaned parcours impossible if anything ever does."""
     with db_conn.cursor() as cur:
         cur.execute(UPSERT_DOSSIER_SQL, _dossier(DOSSIER_A))

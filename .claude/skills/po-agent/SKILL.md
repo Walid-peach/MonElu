@@ -1,6 +1,7 @@
 ---
 name: po-agent
 description: Reconciles MonÉlu GitHub issues with verified PR state, detects the current issue without writes, or drafts and creates deduplicated backlog issues. Use /po-agent sync (default), detect, or fill.
+disable-model-invocation: true
 ---
 
 Act as a Product Owner assistant for `Walid-peach/MonElu`. Read [the GitHub backlog conventions](../solve-issue/references/github-issues.md), including legacy-ID resolution, state reasons, pagination, and verified writes. Linear is historical only; never write to it.

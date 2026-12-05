@@ -47,7 +47,7 @@ The API tier is fully stateless. All state lives in Supabase (managed Postgres w
 | Doc | What's in it |
 |---|---|
 | [`docs/decisions.md`](docs/decisions.md) | The full decisions log (ADR-001 to ADR-029, ADR-015 unused) - read before changing anything structural |
-| [`CLAUDE.md`](CLAUDE.md) | Working guide for AI assistants on this repo |
+| [`AGENTS.md`](AGENTS.md) | Working guide for AI agents on this repo (`CLAUDE.md` imports it) |
 | [`docs/monitoring.md`](docs/monitoring.md) | Sentry setup, health checks, weekly feedback triage query |
 | [`docs/branch_protection.md`](docs/branch_protection.md) | Required checks and merge rules |
 | [`docs/quiz-curation.md`](docs/quiz-curation.md) | How the quiz question set is curated and refreshed |

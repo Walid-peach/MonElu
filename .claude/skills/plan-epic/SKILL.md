@@ -1,6 +1,7 @@
 ---
 name: plan-epic
 description: Decomposes a large GitHub (MonElu) issue into ordered, solve-issue-sized sub-issues - explores the codebase to ground the plan, drafts sub-issues with Scope and Acceptance criteria, flags architectural decisions for the ADR first, and creates them in GitHub under the parent. Use as /plan-epic number, e.g. /plan-epic 359.
+disable-model-invocation: true
 ---
 
 Turn one epic-sized GitHub issue into a sequence of sub-issues that each fit the `/solve-issue` cycle (one branch, one PR, reviewable in one sitting).
@@ -74,11 +75,6 @@ Attach children and genuine blockers using native GitHub relations per the share
 ### 7. Report
 
 Print the created sub-issue ids and URLs in execution order, marking which one `/solve-issue` should pick up first and which are blocked on an ADR.
-
-Also publish the plan as an Artifact: load the `artifact-design` skill first, then write an HTML file to the session scratchpad directory and publish it with the `Artifact` tool.
-Render the sub-issues as a dependency-ordered chain (numbered nodes, connector between blocked/blocking steps), each card carrying its title linked to the GitHub issue URL, one-line scope, and dependency note.
-Use a status line noting how many sub-issues exist, how many are created, and the epic's current state.
-If this report follows step 6 (issues actually created), link the real GitHub issue numbers; if the user has not yet approved creation, publish the draft plan instead and mark it as not yet filed - either way, keep the same file path across a single planning session so re-publishing after GitHub writes updates the same artifact URL instead of minting a new one.
 
 ## Guard rails
 

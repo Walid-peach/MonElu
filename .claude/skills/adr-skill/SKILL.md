@@ -10,7 +10,7 @@ description: >
   like "document this decision", "we changed the architecture", "don't build
   that anymore", "add this to the decisions file", "what did we decide about X",
   or "create a skill for this pattern". This skill is especially valuable for
-  solo developers using Claude Code — where the AI assistant has no memory
+  solo developers using coding agents - where the AI assistant has no memory
   between sessions and can repeat mistakes or contradict past decisions without
   a written record.
 ---
@@ -29,7 +29,7 @@ decisions, and code written for features you decided not to build.
 - Before starting a new phase or feature
 - When you change your mind about an architectural choice
 - When you decide NOT to build something (the most important ADRs)
-- After a Claude Code session produces code that contradicts a past decision
+- After an agent session produces code that contradicts a past decision
 - When onboarding a new AI session to an existing project
 
 ---
@@ -100,7 +100,7 @@ When starting a new session on an existing project:
 
 ```
 1. Read docs/decisions.md
-2. Read CLAUDE.md (or equivalent spec file)
+2. Read AGENTS.md (or equivalent spec file)
 3. Flag any contradictions between the two
 4. Flag any code in the repo that contradicts a decision
 5. Update the ADR if the code reflects a newer decision
@@ -203,7 +203,7 @@ Not fixing it now.
 
 ---
 
-## Updating CLAUDE.md to reference decisions
+## Updating AGENTS.md to reference decisions
 
 After creating or updating `docs/decisions.md`, update the
 project's main spec file to include:
