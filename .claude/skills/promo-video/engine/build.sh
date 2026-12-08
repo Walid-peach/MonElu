@@ -4,7 +4,8 @@ ENGINE="$(cd "$(dirname "$0")" && pwd)"
 DIR="$(cd "${1:?usage: build.sh VIDEO_DIR}" && pwd)"
 PY="${PROMO_PY:-}"
 if [ -z "$PY" ]; then
-  for c in "$HOME/Desktop/MonElu/venv/bin/python3" python3; do
+  REPO="$(cd "$ENGINE/../../../.." && pwd)"
+  for c in "$REPO/venv/bin/python3" "$HOME/Desktop/MonElu/venv/bin/python3" python3; do
     if command -v "$c" >/dev/null 2>&1 && "$c" -c "import numpy, scipy" 2>/dev/null; then PY="$c"; break; fi
   done
 fi

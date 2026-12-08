@@ -90,7 +90,7 @@ Never print the key or the `.env` file, and never put a key in a committed file.
 
 ## Requirements
 
-`ffmpeg`, Node with Playwright (found as `playwright`, under `PLAYWRIGHT_DIR`, or in the MonÉlu `frontend/node_modules`), the Playwright headless shell in `~/Library/Caches/ms-playwright` (or `CHROME_PATH`), and a Python with numpy and scipy (`PROMO_PY`, else the MonÉlu venv, else `python3`).
+`ffmpeg`, Node with Playwright (found as `playwright`, under `PLAYWRIGHT_DIR`, or in this repository's `frontend/node_modules`), the Playwright headless shell in `~/Library/Caches/ms-playwright` (or `CHROME_PATH`), and a Python with numpy and scipy (`PROMO_PY`, else this repository's `venv`, else `python3`).
 Fonts load from Google Fonts, so the render needs the network.
 
 ## Files

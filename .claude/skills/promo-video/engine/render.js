@@ -16,6 +16,7 @@ const FPS = 30;
 
 function loadPlaywright() {
   const candidates = [process.env.PLAYWRIGHT_DIR, "playwright", path.join(DIR, "node_modules", "playwright"),
+    path.join(ENGINE, "..", "..", "..", "..", "frontend", "node_modules", "playwright"),
     path.join(os.homedir(), "Desktop", "MonElu", "frontend", "node_modules", "playwright")].filter(Boolean);
   for (const c of candidates) {
     try { return require(c); } catch { }
