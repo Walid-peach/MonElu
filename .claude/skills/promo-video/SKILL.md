@@ -1,6 +1,6 @@
 ---
 name: promo-video
-description: Builds a 1080x1350 LinkedIn or Medium promo video from slides and a voiceover script - white background, orange palette, Inter titles, synthesized music with motion sounds, and an ElevenLabs voice synced phrase by phrase to each scene's animation. Use when the user asks for a promo video, a video for a post, or to turn slides and a script into a video.
+description: Builds a 1080x1350 LinkedIn or Medium promo video from slides and a voiceover script - warm ivory background, coral palette, Inter titles, synthesized music with motion sounds, and an ElevenLabs voice synced phrase by phrase to each scene's animation. Use when the user asks for a promo video, a video for a post, or to turn slides and a script into a video.
 ---
 
 # Promo video

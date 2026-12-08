@@ -4,12 +4,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800&family=JetBrains+Mono:wght@700&display=block" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{width:1080px;height:1350px;overflow:hidden;background:#fff}
-#stage{position:relative;width:1080px;height:1350px;overflow:hidden;background:#fff}
-.scene{position:absolute;left:0;top:0;width:1080px;height:1350px;background:#fff}
+html,body{width:1080px;height:1350px;overflow:hidden;background:var(--bg)}
+#stage{position:relative;width:1080px;height:1350px;overflow:hidden;background:var(--bg)}
+.scene{position:absolute;left:0;top:0;width:1080px;height:1350px;background:var(--bg)}
 .top{position:absolute;left:72px;right:72px;top:62px;display:flex;justify-content:space-between;align-items:baseline;font:700 24px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase}
 .top .name{color:var(--g)}.top .lbl{color:var(--o)}
-.bottom{position:absolute;left:72px;right:72px;bottom:60px;border-top:2px solid #ECEBE8;padding-top:22px;text-align:right;font:700 22px 'JetBrains Mono',monospace;letter-spacing:.12em;color:var(--g)}
+.bottom{position:absolute;left:72px;right:72px;bottom:60px;border-top:2px solid var(--chip);padding-top:22px;text-align:right;font:700 22px 'JetBrains Mono',monospace;letter-spacing:.12em;color:var(--g)}
 .title{position:absolute;left:72px;width:936px;font-family:'Inter',sans-serif;font-weight:800;letter-spacing:-.045em;line-height:1.02;color:var(--ink);white-space:nowrap}
 .o{color:var(--o)}.gr{color:var(--g)}.sm{font-size:.6em}
 svg{position:absolute;left:0;top:0;overflow:visible}
@@ -19,8 +19,8 @@ svg{position:absolute;left:0;top:0;overflow:visible}
 <script>
 const SLIDES = window.SLIDES;
 const TIMING = window.TIMING;
-const P = Object.assign({ o: "#F5821F", lo: "#F9B96E", do: "#D9600B", pale: "#FBD8B0", tint: "#FDE6CC", wash: "#FDF0E2", card: "#FFF7EF", ink: "#1A1A2E", ink2: "#45485C", g: "#6B7080", rule: "#DAD6CF", track: "#F6F5F2", line: "#E3E1DC", muted: "#BDB8AF", chip: "#ECEAE6", arrow: "#B9B6AF" }, SLIDES.palette || {});
-for (const k of ["o", "lo", "do", "ink", "g"]) document.documentElement.style.setProperty("--" + k, P[k]);
+const P = Object.assign({ bg: "#F5EFE2", o: "#ED725B", lo: "#F0A08A", do: "#111827", navy: "#111827", pale: "#F3C7A9", tint: "#F3C7A9", wash: "#EADFCB", card: "#FBF7EF", ink: "#1B2023", ink2: "#3D4246", g: "#6B6760", rule: "#DDD2BE", track: "#EBE3D2", line: "#E3D9C5", muted: "#B8AE9C", chip: "#E4DAC7", arrow: "#B8AE9C" }, SLIDES.palette || {});
+for (const k of ["bg", "o", "lo", "do", "ink", "g", "chip"]) document.documentElement.style.setProperty("--" + k, P[k]);
 const BRAND = SLIDES.brand || {};
 const SCENES = SLIDES.scenes;
 const DUR = TIMING.dur;
@@ -170,7 +170,7 @@ LAYOUTS.bar = { top: 330, size: 112, build(svg, s, at, ev, id) {
 } };
 
 LAYOUTS.qa = { top: 250, size: 116, build(svg, s, at, ev) {
-  const styles = { muted: [P.chip, P.g], accent: [P.o, "#fff"], dark: [P.ink, "#fff"] };
+  const styles = { muted: [P.chip, P.g], accent: [P.o, "#fff"], dark: [P.navy, "#fff"] };
   const defaults = ["muted", "accent", "dark"];
   const gap = s.rows.length > 3 ? 150 : 180;
   const groups = s.rows.map((r, i) => {
@@ -194,7 +194,7 @@ LAYOUTS.qa = { top: 250, size: 116, build(svg, s, at, ev) {
 } };
 
 LAYOUTS["grouped-bars"] = { top: 200, size: 104, build(svg, s, at, ev) {
-  const tones = { orange: [P.o, P.lo, P.do], dark: [P.ink, P.ink2, P.g] };
+  const tones = { accent: [P.o, P.lo, P.do], dark: [P.navy, P.ink2, P.g] };
   const bars = [], labels = [];
   const rows = s.names.length;
   const block = 62 * rows + 64;
@@ -202,7 +202,7 @@ LAYOUTS["grouped-bars"] = { top: 200, size: 104, build(svg, s, at, ev) {
     const base = (s.charts_top ?? 490) + k * block;
     const lg = el("g", {}, svg);
     const max = ch.max ?? Math.max(...ch.values);
-    const pal = ch.colors ? ch.colors.map(color) : tones[ch.tone ?? "orange"];
+    const pal = ch.colors ? ch.colors.map(color) : tones[ch.tone ?? "accent"];
     const chAt = at(ch.at, Math.min(k + 1, 99));
     text(lg, 72, base, ch.label, { class: "m", "font-size": 26, fill: P.g, "letter-spacing": "3" });
     ch.values.forEach((v, r) => {
@@ -275,7 +275,7 @@ LAYOUTS["arrow-pill"] = { top: 700, size: 116, build(svg, s, at, ev) {
 } };
 
 LAYOUTS["before-after"] = { top: 300, size: 136, build(svg, s, at, ev, id) {
-  const tones = { muted: P.muted, accent: P.o, dark: P.ink };
+  const tones = { muted: P.muted, accent: P.o, dark: P.navy };
   const max = s.max ?? Math.max(...s.rows.map(r => r.value));
   const defaults = ["muted", "accent", "target"];
   const items = s.rows.map((r, i) => {
@@ -292,7 +292,7 @@ LAYOUTS["before-after"] = { top: 300, size: 136, build(svg, s, at, ev, id) {
     } else {
       cp = el("rect", { x: 230, y: y - 2, width: 0, height: 64 }, el("clipPath", { id: `tclip${id}_${i}` }, el("defs", {}, svg)));
       shape = el("g", { "clip-path": `url(#tclip${id}_${i})` }, svg);
-      el("rect", { x: 238, y: y + 2, width: w - 4, height: 56, rx: 6, fill: "#FFF5EA", stroke: P.o, "stroke-width": 4, "stroke-dasharray": "14 9" }, shape);
+      el("rect", { x: 238, y: y + 2, width: w - 4, height: 56, rx: 6, fill: P.card, stroke: P.o, "stroke-width": 4, "stroke-dasharray": "14 9" }, shape);
       val = text(shape, 236 + w / 2, y + 41, shown, { class: "m", "font-size": 30, fill: P.o, "text-anchor": "middle" });
     }
     ev(rAt, cp ? "sweep" : "tick");
@@ -329,7 +329,7 @@ LAYOUTS.cta = { top: 200, size: 128, build(svg, s, at, ev) {
   const by = Math.max(1040, 520 + cardH + 50);
   const cta = el("g", {}, svg);
   if (s.button) {
-    el("rect", { x: 72, y: by, width: 936, height: 104, rx: 52, fill: P.ink }, cta);
+    el("rect", { x: 72, y: by, width: 936, height: 104, rx: 52, fill: P.navy }, cta);
     text(cta, 540, by + 66, s.button, { class: "m", "font-size": 36, fill: "#fff", "text-anchor": "middle" });
   }
   const cAt = at(s.at?.card, 1), iAt = at(s.at?.items, [1, 1.0]), step = s.items_step ?? .7, bAt = at(s.at?.button, 3);
