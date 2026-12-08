@@ -1,0 +1,53 @@
+{
+  "provider": "elevenlabs",
+  "elevenlabs": {
+    "model": "eleven_v4",
+    "voice_id": "cjVigY5qzO86Huf0OWal",
+    "voice_name": "Eric - Smooth, Trustworthy",
+    "output_format": "mp3_44100_128"
+  },
+  "gemini": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "Charon",
+    "base_style": "clear, confident tech storyteller for a LinkedIn video, natural and human, medium pace"
+  },
+  "gap": 0.22,
+  "scenes": [
+    [
+      {
+        "text": "Forty-two percent of that file <short pause> described rules a test already enforced.",
+        "style": "genuinely surprised, stress the word already",
+        "tag": "surprised"
+      }
+    ],
+    [
+      {
+        "text": "One hundred and eight hidden tests.",
+        "style": "building anticipation",
+        "tag": "building anticipation"
+      },
+      {
+        "text": "All passed. <short pause> In every version.",
+        "style": "proud, upbeat",
+        "tag": "proudly"
+      }
+    ],
+    [
+      {
+        "text": "The lesson?",
+        "style": "thoughtful, slow",
+        "tag": "thoughtfully"
+      },
+      {
+        "text": "Don't write the rule.",
+        "style": "firm, emphatic",
+        "tag": "firmly"
+      },
+      {
+        "text": "Make the build fail.",
+        "style": "punchy, confident, emphatic",
+        "tag": "emphatically"
+      }
+    ]
+  ]
+}

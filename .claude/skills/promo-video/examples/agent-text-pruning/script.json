@@ -1,0 +1,158 @@
+{
+  "provider": "elevenlabs",
+  "elevenlabs": {
+    "model": "eleven_v4",
+    "voice_id": "cjVigY5qzO86Huf0OWal",
+    "voice_name": "Eric - Smooth, Trustworthy",
+    "output_format": "mp3_44100_128"
+  },
+  "gemini": {
+    "model": "gemini-3.8-flash-tts",
+    "voice": "Charon",
+    "base_style": "clear, confident tech storyteller for a LinkedIn video, natural and human, medium pace"
+  },
+  "gap": 0.22,
+  "scenes": [
+    [
+      {
+        "text": "Every session, our AI coding agent read sixty-two thousand tokens of instructions.",
+        "style": "calm, intriguing, building curiosity",
+        "tag": "curious"
+      },
+      {
+        "text": "<short pause> Before doing anything.",
+        "style": "dry, slightly amused, lower voice",
+        "tag": "dryly"
+      }
+    ],
+    [
+      {
+        "text": "Forty-two percent of that file <short pause> described rules a test already enforced.",
+        "style": "genuinely surprised, stress the word already",
+        "tag": "surprised"
+      }
+    ],
+    [
+      {
+        "text": "So we asked three questions about every line.",
+        "style": "confident, setting up a list",
+        "tag": "confidently"
+      },
+      {
+        "text": "Does it restate the code?",
+        "style": "curious, rising question",
+        "tag": "curious"
+      },
+      {
+        "text": "Delete it.",
+        "style": "short, decisive",
+        "tag": "decisively"
+      },
+      {
+        "text": "Can a machine check it?",
+        "style": "curious, rising question",
+        "tag": "curious"
+      },
+      {
+        "text": "Make it a test.",
+        "style": "decisive, satisfied",
+        "tag": "satisfied"
+      },
+      {
+        "text": "Only judgment left?",
+        "style": "thoughtful question",
+        "tag": "thoughtfully"
+      },
+      {
+        "text": "Prove it first.",
+        "style": "firm, serious",
+        "tag": "firmly"
+      }
+    ],
+    [
+      {
+        "text": "Then we ran eighteen blinded agent runs.",
+        "style": "focused, serious, like revealing an experiment",
+        "tag": "seriously"
+      },
+      {
+        "text": "Full instructions, two and a half kilobytes, or just two hundred and fifty bytes.",
+        "style": "listing clearly, slight emphasis on just",
+        "tag": "clearly"
+      },
+      {
+        "text": "The score <short pause> stayed the same.",
+        "style": "calm, a little impressed",
+        "tag": "impressed"
+      },
+      {
+        "text": "Tokens and cost? <short pause> Did not.",
+        "style": "playful, punchy, a hint of a smile",
+        "tag": "playfully"
+      }
+    ],
+    [
+      {
+        "text": "One hundred and eight hidden tests.",
+        "style": "building anticipation",
+        "tag": "building anticipation"
+      },
+      {
+        "text": "All passed. <short pause> In every version.",
+        "style": "proud, upbeat",
+        "tag": "proudly"
+      }
+    ],
+    [
+      {
+        "text": "The lesson?",
+        "style": "thoughtful, slow",
+        "tag": "thoughtfully"
+      },
+      {
+        "text": "Don't write the rule.",
+        "style": "firm, emphatic",
+        "tag": "firmly"
+      },
+      {
+        "text": "Make the build fail.",
+        "style": "punchy, confident, emphatic",
+        "tag": "emphatically"
+      }
+    ],
+    [
+      {
+        "text": "Sixty-two thousand tokens became twenty-four thousand.",
+        "style": "satisfied, clear",
+        "tag": "satisfied"
+      },
+      {
+        "text": "Next week, we aim lower. <short pause> And we'll prove it the same way.",
+        "style": "determined, warm, forward-looking",
+        "tag": "determined"
+      }
+    ],
+    [
+      {
+        "text": "Want to do the same on your repo?",
+        "style": "warm, inviting, energetic",
+        "tag": "warmly"
+      },
+      {
+        "text": "I wrote it all up on Medium, with the exact prompt and the skill I used.",
+        "style": "friendly, generous, conversational",
+        "tag": "friendly"
+      },
+      {
+        "text": "Read it, run it, <short pause> and tell me your numbers.",
+        "style": "upbeat, encouraging, with a smile",
+        "tag": "encouragingly"
+      },
+      {
+        "text": "The link is in the first comment.",
+        "style": "warm, relaxed sign-off",
+        "tag": "warmly"
+      }
+    ]
+  ]
+}
