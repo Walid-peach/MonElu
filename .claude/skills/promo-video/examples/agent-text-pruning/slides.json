@@ -1,0 +1,267 @@
+{
+  "output": "agent-text-pruning",
+  "brand": {
+    "name": "Walid El Khoukh",
+    "bottom": "AI · DATA ENGINEERING · 2026"
+  },
+  "scenes": [
+    {
+      "layout": "stat",
+      "label": "MonÉlu · PR #772",
+      "min_dur": 4.6,
+      "title": [
+        "CLAUDE<span class=\"o\">.md</span>",
+        "+ AGENTS<span class=\"o\">.md</span>",
+        "<span class=\"gr sm\">62k</span><span class=\"o sm\"> → 24k tokens.</span>"
+      ],
+      "before": {
+        "label": "before · 62k",
+        "value": 62
+      },
+      "after": {
+        "label": "after · 24k",
+        "value": 24
+      },
+      "caption": "Context loaded before the agent does anything.",
+      "at": {
+        "shrink": [
+          0,
+          1.2
+        ]
+      }
+    },
+    {
+      "layout": "bar",
+      "label": "What was in the file",
+      "min_dur": 4.6,
+      "title": [
+        "<span class=\"o\">42%</span>",
+        "was already a test."
+      ],
+      "parts": [
+        {
+          "name": "Enforced by a test",
+          "value": 40957
+        },
+        {
+          "name": "Restates code",
+          "value": 13450
+        },
+        {
+          "name": "Duplicate",
+          "value": 7958
+        },
+        {
+          "name": "Judgment",
+          "value": 34615
+        }
+      ],
+      "inside": "40,957 bytes",
+      "at": {
+        "build": 0,
+        "pulse": [
+          0,
+          2.4
+        ]
+      }
+    },
+    {
+      "layout": "qa",
+      "label": "The rule",
+      "min_dur": 5.6,
+      "title": [
+        "Three questions.",
+        "<span class=\"o\">Every line.</span>"
+      ],
+      "rows": [
+        {
+          "q": [
+            "Does it restate",
+            "the code?"
+          ],
+          "a": "delete",
+          "style": "muted",
+          "q_at": 1,
+          "a_at": 2
+        },
+        {
+          "q": [
+            "Can a machine",
+            "check it?"
+          ],
+          "a": "make it a test",
+          "style": "accent",
+          "q_at": 3,
+          "a_at": 4
+        },
+        {
+          "q": [
+            "Only judgment",
+            "left?"
+          ],
+          "a": "prove it first",
+          "style": "dark",
+          "q_at": 5,
+          "a_at": 6
+        }
+      ]
+    },
+    {
+      "layout": "grouped-bars",
+      "label": "18 blinded runs",
+      "min_dur": 5.8,
+      "title": [
+        "Score: same.",
+        "<span class=\"o\">Tokens, cost:</span> not."
+      ],
+      "names": [
+        "Full",
+        "2.5 KB",
+        "250 B"
+      ],
+      "charts": [
+        {
+          "label": "CONTEXT TOKENS",
+          "values": [
+            62,
+            25,
+            24
+          ],
+          "suffix": "k",
+          "at": 3
+        },
+        {
+          "label": "SCORE / 20",
+          "values": [
+            20,
+            20,
+            19.5
+          ],
+          "at": 2
+        },
+        {
+          "label": "COST PER RUN",
+          "values": [
+            1.75,
+            1.46,
+            1.37
+          ],
+          "prefix": "$",
+          "decimals": 2,
+          "tone": "dark",
+          "at": [
+            3,
+            0.45
+          ]
+        }
+      ],
+      "at": {
+        "labels": 1
+      }
+    },
+    {
+      "layout": "dots",
+      "label": "Hidden tests",
+      "min_dur": 3.8,
+      "title": [
+        "<span class=\"o\">108</span> of 108",
+        "passed."
+      ],
+      "rows": 6,
+      "cols": 18,
+      "caption": "18 runs × 6 tests · every condition",
+      "at": {
+        "fill": 0,
+        "chime": 1
+      }
+    },
+    {
+      "layout": "arrow-pill",
+      "label": "The fix",
+      "min_dur": 4.4,
+      "title": [
+        "Don’t write",
+        "the rule.",
+        "<span class=\"o\">Fail the build.</span>"
+      ],
+      "pill": "build fails",
+      "icon": "x",
+      "sound": "buzz",
+      "at": {
+        "arrow": 1,
+        "pill": 2
+      }
+    },
+    {
+      "layout": "before-after",
+      "label": "Next week",
+      "min_dur": 5.6,
+      "title": [
+        "62k → 24k",
+        "<span class=\"o\">→ ~21k?</span>"
+      ],
+      "max": 62,
+      "rows": [
+        {
+          "label": "Before",
+          "value": 62,
+          "text": "62k",
+          "tone": "muted",
+          "at": 0
+        },
+        {
+          "label": "Now",
+          "value": 24,
+          "text": "24k",
+          "tone": "accent",
+          "at": [
+            0,
+            1.3
+          ]
+        },
+        {
+          "label": "Target",
+          "value": 21,
+          "text": "~21k",
+          "tone": "target",
+          "at": [
+            1,
+            0.6
+          ]
+        }
+      ],
+      "captions": [
+        "Target is an estimate.",
+        "Same experiment to prove it."
+      ]
+    },
+    {
+      "layout": "cta",
+      "label": "Read the post",
+      "min_dur": 5.0,
+      "title": [
+        "Do the same",
+        "<span class=\"o\">on your repo.</span>"
+      ],
+      "kicker": "MEDIUM · FULL WRITE-UP",
+      "headline": [
+        "How I cut my AI agent's",
+        "context by 61%"
+      ],
+      "items": [
+        "The exact prompt",
+        "The skill",
+        "Every number from the eval"
+      ],
+      "button": "Link in the first comment ↓",
+      "at": {
+        "card": 1,
+        "items": [
+          1,
+          1.0
+        ],
+        "button": 3
+      }
+    }
+  ]
+}
