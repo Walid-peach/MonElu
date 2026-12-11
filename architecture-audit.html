@@ -1,0 +1,1654 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MonÉlu — Principal Architecture Audit &amp; FinOps Blueprint</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-alt: #f0f3f8;
+      --border: #dce3ec;
+      --border-strong: #c0cbd8;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+
+      --web: #0284c7;
+      --web-bg: #e0f2fe;
+      --web-border: #38bdf8;
+      --ios: #4f46e5;
+      --ios-bg: #eef2ff;
+      --ios-border: #818cf8;
+      --backend: #059669;
+      --backend-bg: #d1fae5;
+      --backend-border: #34d399;
+      --storage: #d97706;
+      --storage-bg: #fef3c7;
+      --storage-border: #fbbf24;
+      --danger: #e11d48;
+      --danger-bg: #ffe4e6;
+      --danger-border: #fb7185;
+
+      --opt-a: #059669;
+      --opt-b: #0284c7;
+      --opt-c: #7c3aed;
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --border: #253247;
+      --border-strong: #394b66;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-subtle: #64748b;
+
+      --web: #38bdf8;
+      --web-bg: #0c2a3e;
+      --web-border: #0284c7;
+      --ios: #a5b4fc;
+      --ios-bg: #1e1b4b;
+      --ios-border: #6366f1;
+      --backend: #34d399;
+      --backend-bg: #063026;
+      --backend-border: #10b981;
+      --storage: #fbbf24;
+      --storage-bg: #3b2406;
+      --storage-border: #d97706;
+      --danger: #fda4af;
+      --danger-bg: #3f0e1c;
+      --danger-border: #f43f5e;
+
+      --opt-a: #34d399;
+      --opt-b: #38bdf8;
+      --opt-c: #c4b5fd;
+
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      scroll-behavior: smooth;
+    }
+
+    /* Sticky Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 10px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #0f172a 0%, #e11d48 52%, #d97706 100%);
+      color: #fff; font-weight: 800; font-size: 13px;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.015em; }
+    .brand-sub { font-size: 12px; color: var(--text-muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill {
+      font-family: var(--mono); font-size: 11px;
+      background: var(--surface-alt); border: 1px solid var(--border);
+      padding: 2px 7px; border-radius: 999px; color: var(--text-muted);
+    }
+    .topbar-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .nav-link {
+      text-decoration: none; font-size: 12.5px; font-weight: 600;
+      color: var(--text-muted); padding: 6px 10px; border-radius: 8px;
+      border: 1px solid transparent; transition: all 0.15s;
+    }
+    .nav-link:hover, .nav-link.active {
+      background: var(--surface-alt); color: var(--text); border-color: var(--border);
+    }
+    .btn {
+      appearance: none; background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 6px 11px;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: var(--surface); border-color: var(--border-strong); }
+
+    /* Container */
+    .container {
+      max-width: 1340px;
+      margin: 0 auto;
+      padding: 24px 22px 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .offline-banner {
+      display: none;
+      background: var(--storage-bg);
+      border: 1px solid var(--storage-border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 12.5px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .offline-banner.visible { display: flex; }
+
+    /* Executive Hero KPIs */
+    .hero {
+      background: linear-gradient(135deg, #0d1f3c 0%, #172a4d 60%, #1e3a5f 100%);
+      color: #f8fafc;
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .hero-top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px;
+    }
+    .hero h2 { margin: 0 0 6px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+    .hero p { margin: 0; font-size: 14px; color: #cbd5e1; max-width: 78ch; }
+    .hero-badge {
+      background: rgba(244, 63, 94, 0.2); border: 1px solid rgba(251, 113, 133, 0.45);
+      color: #fecdd3; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px;
+      white-space: nowrap;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; font-weight: 700; }
+    .kpi-value { font-size: 24px; font-weight: 800; margin: 3px 0; color: #fff; }
+    .kpi-sub { font-size: 11.5px; color: #cbd5e1; }
+
+    /* Section Headings */
+    .section-head {
+      display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
+      border-bottom: 2px solid var(--border); padding-bottom: 10px;
+    }
+    .section-kicker {
+      font-family: var(--mono); font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--web); margin-bottom: 3px;
+    }
+    .section-head h2 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+    .section-head p { margin: 4px 0 0; font-size: 13.5px; color: var(--text-muted); max-width: 76ch; }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 800; }
+    .card-sub { margin: 0 0 14px; font-size: 12.5px; color: var(--text-muted); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 980px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    /* Tags & Severity */
+    .tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      border: 1px solid transparent; white-space: nowrap;
+    }
+    .tag-danger { background: var(--danger-bg); color: var(--danger); border-color: var(--danger-border); }
+    .tag-warn { background: var(--storage-bg); color: var(--storage); border-color: var(--storage-border); }
+    .tag-ok { background: var(--backend-bg); color: var(--backend); border-color: var(--backend-border); }
+    .tag-web { background: var(--web-bg); color: var(--web); border-color: var(--web-border); }
+    .tag-ios { background: var(--ios-bg); color: var(--ios); border-color: var(--ios-border); }
+
+    code {
+      font-family: var(--mono); font-size: 11.5px;
+      background: var(--surface-alt); padding: 1px 5px; border-radius: 4px;
+    }
+
+    /* Visual Bottleneck Cascade */
+    .cascade {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    @media (max-width: 900px) { .cascade { grid-template-columns: 1fr; } }
+    .cascade-step {
+      position: relative;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--danger);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .cascade-step.warn { border-top-color: var(--storage); }
+    .cascade-num {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; color: var(--danger);
+      text-transform: uppercase; letter-spacing: 0.06em;
+    }
+    .cascade-step.warn .cascade-num { color: var(--storage); }
+    .cascade-step h4 { margin: 4px 0 6px; font-size: 13.5px; font-weight: 800; }
+    .cascade-step p { margin: 0; font-size: 12px; color: var(--text-muted); }
+    .cascade-metric {
+      margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-strong);
+      font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--text);
+    }
+
+    /* Audit Component Cards */
+    .filter-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab-pill {
+      background: var(--surface-alt); color: var(--text-muted);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 13px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .tab-pill.active { background: var(--text); color: var(--surface); border-color: var(--text); }
+
+    .audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .audit-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--backend);
+      border-radius: 11px;
+      padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .audit-item[data-sev="critical"] { border-left-color: var(--danger); }
+    .audit-item[data-sev="warn"] { border-left-color: var(--storage); }
+    .audit-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .audit-item h4 { margin: 0; font-size: 14px; font-weight: 800; }
+    .audit-item p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+    .audit-files { font-family: var(--mono); font-size: 11px; color: var(--text-subtle); }
+
+    /* Stress Test Tabs */
+    .stress-panel { display: none; }
+    .stress-panel.active { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .stress-box {
+      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 13px;
+    }
+    .stress-box h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 800; display: flex; justify-content: space-between; gap: 6px; }
+    .stress-box p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+
+    /* FinOps Cost Visuals */
+    .cost-visual-wrap {
+      display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: center;
+    }
+    @media (max-width: 780px) { .cost-visual-wrap { grid-template-columns: 1fr; } }
+    .donut-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .bar-row {
+      display: grid; grid-template-columns: 170px minmax(0, 1fr) 72px; gap: 10px;
+      align-items: center; margin-bottom: 9px; font-size: 12.5px;
+    }
+    .bar-track {
+      height: 11px; border-radius: 999px; background: var(--surface-alt);
+      border: 1px solid var(--border); overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .bar-val { font-family: var(--mono); font-weight: 700; text-align: right; font-size: 12px; }
+
+    /* Storage Gauge */
+    .gauge-track {
+      position: relative; height: 22px; border-radius: 999px;
+      background: var(--surface-alt); border: 1px solid var(--border); overflow: hidden;
+      margin: 10px 0 6px;
+    }
+    .gauge-current { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #059669, #d97706); }
+    .gauge-spike { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgba(225,29,72,0.75), rgba(225,29,72,0.75) 6px, rgba(225,29,72,0.35) 6px, rgba(225,29,72,0.35) 12px); }
+    .gauge-warn-line { position: absolute; left: 80%; top: 0; bottom: 0; width: 2px; background: var(--danger); }
+    .gauge-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+    /* Option Switcher & Diagrams */
+    .option-tabs {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+    }
+    @media (max-width: 820px) { .option-tabs { grid-template-columns: 1fr; } }
+    .opt-card-btn {
+      text-align: left; background: var(--surface); border: 2px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px; cursor: pointer; color: var(--text);
+      transition: all 0.15s; display: flex; flex-direction: column; gap: 5px;
+    }
+    .opt-card-btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .opt-card-btn.active[data-opt="optA"] { border-color: var(--opt-a); box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14); }
+    .opt-card-btn.active[data-opt="optB"] { border-color: var(--opt-b); box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14); }
+    .opt-card-btn.active[data-opt="optC"] { border-color: var(--opt-c); box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14); }
+    .opt-card-btn .opt-top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14.5px; }
+    .opt-card-btn .opt-cost { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); }
+    .opt-card-btn .opt-desc { font-size: 12px; color: var(--text-muted); }
+
+    .opt-panel { display: none; flex-direction: column; gap: 16px; }
+    .opt-panel.active { display: flex; }
+
+    /* Mermaid Pan/Zoom Card */
+    .diagram-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; box-shadow: var(--shadow-sm);
+    }
+    .diagram-card.is-fullscreen { position: fixed; inset: 14px; z-index: 300; box-shadow: var(--shadow-md); }
+    .diagram-toolbar {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 9px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
+    }
+    .diagram-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .diagram-hint { font-size: 11.5px; color: var(--text-subtle); font-weight: 500; }
+    .zoom-controls { display: flex; align-items: center; gap: 4px; }
+    .zoom-btn {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: var(--mono);
+    }
+    .zoom-readout { font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); min-width: 44px; text-align: center; }
+    .diagram-viewport {
+      position: relative; height: 420px; overflow: hidden; cursor: grab;
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 18px 18px; user-select: none;
+    }
+    .diagram-card.is-fullscreen .diagram-viewport { height: calc(100vh - 80px); }
+    .diagram-viewport:active { cursor: grabbing; }
+    .diagram-canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; padding: 24px; min-width: 100%; }
+    .diagram-canvas svg { max-width: none !important; height: auto; display: block; }
+
+    .fallback-flow {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; max-width: 1040px;
+    }
+    .fallback-col {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 12px;
+    }
+    .fallback-col h5 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-subtle); }
+    .fallback-box {
+      background: var(--surface-alt); border: 1px solid var(--border); border-left: 4px solid var(--web);
+      border-radius: 6px; padding: 7px 9px; margin-bottom: 6px; font-size: 12px;
+    }
+
+    /* Stacked Reallocation Bar */
+    .stack-bar {
+      display: flex; height: 24px; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border); background: var(--surface-alt); margin: 10px 0 8px;
+    }
+    .stack-seg {
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: #fff;
+      overflow: hidden; white-space: nowrap; padding: 0 6px;
+    }
+    .stack-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--text-muted); }
+    .stack-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 10px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--text-subtle); background: var(--surface-alt);
+    }
+    .highlight-col { background: rgba(2, 132, 199, 0.06); }
+
+    /* Radar + Benchmark Chart */
+    .bench-row {
+      margin-bottom: 14px;
+    }
+    .bench-head { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; margin-bottom: 5px; }
+    .bench-bars { display: flex; flex-direction: column; gap: 4px; }
+    .bench-line { display: grid; grid-template-columns: 82px minmax(0, 1fr) 74px; gap: 8px; align-items: center; font-size: 11.5px; }
+    .bench-track { height: 9px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; }
+    .bench-fill { height: 100%; border-radius: 999px; }
+
+    /* Immediate Wins */
+    .win-card {
+      background: var(--surface); border: 1px solid var(--border); border-top: 4px solid var(--backend);
+      border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .win-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .win-num {
+      font-family: var(--mono); font-size: 11px; font-weight: 800;
+      background: var(--backend-bg); color: var(--backend); border: 1px solid var(--backend-border);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .win-card h4 { margin: 0; font-size: 15px; font-weight: 800; }
+    .win-card p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+    .before-after {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto;
+    }
+    .ba-box {
+      border-radius: 8px; padding: 8px 10px; font-size: 11.5px;
+      border: 1px solid var(--border);
+    }
+    .ba-box.before { background: var(--danger-bg); border-color: var(--danger-border); }
+    .ba-box.after { background: var(--backend-bg); border-color: var(--backend-border); }
+    .ba-box strong { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+
+    /* Verdict Banner */
+    .verdict-box {
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.10), rgba(5, 150, 105, 0.10));
+      border: 1px solid var(--web-border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .verdict-box h3 { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+    .verdict-box p { margin: 0; font-size: 13.5px; color: var(--text); }
+    .roadmap-steps {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px;
+    }
+    @media (max-width: 820px) { .roadmap-steps { grid-template-columns: 1fr; } }
+    .rm-step {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    }
+    .rm-step small { font-family: var(--mono); font-size: 11px; color: var(--web); font-weight: 700; }
+    .rm-step h4 { margin: 4px 0; font-size: 13.5px; font-weight: 800; }
+    .rm-step p { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+    .source-drawer { border-top: 1px solid var(--border); background: var(--surface-alt); padding: 8px 14px; }
+    .source-drawer summary { font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+    .source-drawer pre {
+      margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--surface);
+      border: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px; overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">FA</div>
+      <div>
+        <h1>MonÉlu — Principal Architecture Audit &amp; FinOps Blueprint</h1>
+        <div class="brand-sub">
+          <span>Web · iOS · FastAPI · Supabase · AI/RAG</span>
+          <span class="pill">master @ 9a845207</span>
+          <span class="pill">Budget Cap: &le; $8.10/mo</span>
+        </div>
+      </div>
+    </div>
+    <nav class="topbar-nav" aria-label="Report sections">
+      <a class="nav-link active" href="#part1">Part 1: Brutal Audit</a>
+      <a class="nav-link" href="#finops">FinOps Cost</a>
+      <a class="nav-link" href="#part2">Part 2: 3 Options</a>
+      <a class="nav-link" href="#part3">Part 3: Matrix &amp; Wins</a>
+      <a class="btn" href="architecture-map.html">Architecture Map &rarr;</a>
+      <button class="btn" id="themeToggleBtn">Dark Mode</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="offline-banner" id="offlineBanner" role="status">
+      <div><strong>Offline / CDN Fallback Active:</strong> External Mermaid CDN unreachable — rendering built-in visual topology cards + copyable Mermaid source.</div>
+      <button class="btn" id="retryCdnBtn">Retry Mermaid</button>
+    </div>
+
+    <!-- EXECUTIVE SUMMARY HERO -->
+    <section class="hero">
+      <div class="hero-top">
+        <div>
+          <h2>Brutal Reality Check: A Clean Batch Civic App Trapped Behind a Sync Origin</h2>
+          <p>
+            MonÉlu's core data updates <strong>once per weekday at 06:00 UTC</strong>, yet both Web and iOS hit a single-worker synchronous Railway FastAPI process directly with zero CDN in front, chatty 3-to-7-call page waterfalls, an unauthenticated Vercel NAT egress IP tripping <code>10/min</code> rate limits, and 17 unused account routes consuming complexity before a single user has signed in.
+          </p>
+        </div>
+        <div class="hero-badge">4 Critical SPOFs · 12 DTO Drifts · $0-Budget Fixes Ready</div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Current Cloud + AI Spend</div>
+          <div class="kpi-value">~$8.10<span style="font-size:13px;font-weight:600;color:#94a3b8">/mo</span></div>
+          <div class="kpi-sub">Railway $5 + Groq/OpenAI $2.25 + DNS $0.85</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">First 10x Spike Breaker</div>
+          <div class="kpi-value" style="color:#fda4af">11 req/min</div>
+          <div class="kpi-sub"><code>/deputes</code> force-dynamic × 3 calls vs 30/min IP cap</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Origin Concurrency Wall</div>
+          <div class="kpi-value" style="color:#fcd34d">1 proc / 10 DB</div>
+          <div class="kpi-sub">1 Uvicorn worker · sync <code>def</code> · <code>maxconn=10</code></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Supabase Free-Tier Cliff</div>
+          <div class="kpi-value" style="color:#fda4af">500 MB</div>
+          <div class="kpi-sub"><code>/health</code> warns @ 400 MB → hard jump to $25/mo</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Best Target Option (&le;$8.10)</div>
+          <div class="kpi-value" style="color:#6ee7b7">A &rarr; B</div>
+          <div class="kpi-sub">Simplify + CF CDN now; R2 + iOS SQLite pre-2027</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 1: BRUTAL AUDIT & DECISION CHALLENGE                           -->
+    <!-- =================================================================== -->
+    <section id="part1" style="display:flex;flex-direction:column;gap:18px;">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Part 1 · Principal Systems Audit</div>
+          <h2>Brutal Audit, SPOFs, Drift &amp; Security/Latency Tax</h2>
+          <p>Every finding below is grounded in live code paths, SQL migrations, Docker commands, and Next.js/SwiftUI implementations.</p>
+        </div>
+      </div>
+
+      <!-- 1A. Visual 10x Spike Failure Cascade -->
+      <div class="card">
+        <h3>Anatomy of a 10x Traffic Spike Failure (Motion de Censure / Election Night)</h3>
+        <p class="card-sub">What actually breaks, in exact chronological order, when traffic jumps 10x on your current stack.</p>
+        <div class="cascade">
+          <div class="cascade-step">
+            <div class="cascade-num">T+0s · Breaks #1 (Web)</div>
+            <h4>Vercel NAT IP Self-DoS</h4>
+            <p><code>frontend/src/lib/api.ts</code> sends no <code>X-API-Key</code>. Every SSR cache miss shares Vercel's NAT egress IP against SlowAPI's IP bucket.</p>
+            <div class="cascade-metric">/deputes (force-dynamic): 3 calls × 11 visitors = 429 wall</div>
+          </div>
+          <div class="cascade-step">
+            <div class="cascade-num">T+15s · Breaks #2 (Web + iOS)</div>
+            <h4>7-Call Profile Waterfall</h4>
+            <p><code>/deputes/[id]</code> fires 7 calls on miss (hitting three <code>10/min</code> endpoints). iOS <code>DeputyProfileScreen</code> fires 5 calls over cellular.</p>
+            <div class="cascade-metric">10 cold deputy pages/min = site-wide 429 cascade</div>
+          </div>
+          <div class="cascade-step">
+            <div class="cascade-num">T+45s · Breaks #3 (API)</div>
+            <h4>Sync Pool &amp; Thread Starvation</h4>
+            <p><code>Dockerfile</code> boots 1 Uvicorn worker. All routes are sync <code>def</code> (40 threads) fighting <code>maxconn=10</code> while Groq holds threads up to 30s.</p>
+            <div class="cascade-metric">10 slow queries / 40 RAG calls → PoolError 500s</div>
+          </div>
+          <div class="cascade-step warn">
+            <div class="cascade-num">Ticking Clock · Breaks #4 (DB)</div>
+            <h4>Supabase 500 MB Hard Wall</h4>
+            <p><code>vote_positions</code> + covering index + atomic <code>document_chunks_staging</code> briefly doubles vector storage mid-ingest.</p>
+            <div class="cascade-metric">&gt;500 MB → DB quota lock or forced $25/mo Pro jump</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1B. Filterable Component Challenge Grid -->
+      <div class="card">
+        <h3>Component-by-Component Challenge (Necessity vs. Premature Optimization)</h3>
+        <p class="card-sub">Filter by verdict to separate genuine architectural wins from cargo-culting and bottlenecks.</p>
+        <div class="filter-bar">
+          <button class="tab-pill active" data-afilter="all">All Layers (8)</button>
+          <button class="tab-pill" data-afilter="critical">Critical Risk (3)</button>
+          <button class="tab-pill" data-afilter="warn">Premature / Heavy (3)</button>
+          <button class="tab-pill" data-afilter="ok">Keep / Smart Call (2)</button>
+        </div>
+        <div class="audit-grid" id="auditGrid">
+          <article class="audit-item" data-sev="critical">
+            <div class="audit-item-head">
+              <h4>1. Single-Worker Sync FastAPI</h4>
+              <span class="tag tag-danger">Critical Bottleneck</span>
+            </div>
+            <p>Every router handler is synchronous <code>def</code> on 1 Uvicorn process sharing <code>maxconn=10</code>. In-process SlowAPI, account rate limits, API-key cache, and Groq health live in Python RAM — blocking <code>--workers 2</code> or multi-replica scaling.</p>
+            <div class="audit-files">Dockerfile:26 · api/db.py · api/limiter.py · api/routers/*.py</div>
+          </article>
+
+          <article class="audit-item" data-sev="critical">
+            <div class="audit-item-head">
+              <h4>2. Chatty SSR &amp; Missing Edge CDN</h4>
+              <span class="tag tag-danger">Critical Bottleneck</span>
+            </div>
+            <p><code>/deputes</code> is <code>force-dynamic</code> (3 backend calls/pageview), <code>/deputes/[id]</code> fires 7 calls on miss, and Railway has no CDN in front of public GETs (which only change once/day at 06:00 UTC, yet advertise <code>max-age=300</code>).</p>
+            <div class="audit-files">frontend/src/app/deputes/(liste)/page.tsx · api/cache_headers.py</div>
+          </article>
+
+          <article class="audit-item" data-sev="critical">
+            <div class="audit-item-head">
+              <h4>3. X-Forwarded-For Rate-Limit Bypass</h4>
+              <span class="tag tag-danger">Security Tax</span>
+            </div>
+            <p><code>--forwarded-allow-ips='*'</code> blindly trusts spoofed <code>X-Forwarded-For</code> headers on direct Railway traffic, letting any script rotate fake IPs to bypass SlowAPI and drain Groq/OpenAI quotas on <code>POST /search/</code> and <code>POST /verify/</code>.</p>
+            <div class="audit-files">Dockerfile:26 · api/limiter.py · api/routers/search.py</div>
+          </article>
+
+          <article class="audit-item" data-sev="warn">
+            <div class="audit-item-head">
+              <h4>4. Unused 17-Route Account RLS Stack</h4>
+              <span class="tag tag-warn">Premature Build</span>
+            </div>
+            <p>Production-grade ES256/RS256 JWKS auth, <code>app_private.*</code> RLS, and dedicated <code>monelu_app_user</code> DB pool — with <strong>0 callers</strong> (Web has zero auth; iOS <code>MonEluAccount</code> is a stub). Also requires 2 DB pool checkouts per call (owner lookup + RLS tx).</p>
+            <div class="audit-files">api/account_auth.py · api/routers/account.py · 013_account_schema.sql</div>
+          </article>
+
+          <article class="audit-item" data-sev="warn">
+            <div class="audit-item-head">
+              <h4>5. Full dbt Pipeline for 3 Marts</h4>
+              <span class="tag tag-warn">Heavy Abstraction</span>
+            </div>
+            <p>Maintains staging/intermediate layers, <code>deploy.yml</code> dbt jobs, <code>dbt_docs.yml</code>, and graceful-absence fallback code (<code>fetch_mart_rows</code>) just to materialize 3 tables — whose 6 scorecard columns are then renamed again in FastAPI.</p>
+            <div class="audit-files">transform/models/marts/*.sql · .github/workflows/deploy.yml</div>
+          </article>
+
+          <article class="audit-item" data-sev="warn">
+            <div class="audit-item-head">
+              <h4>6. iOS 5-Min Cache &amp; Missing Crash SDK</h4>
+              <span class="tag tag-warn">Offline &amp; Ops Gap</span>
+            </div>
+            <p>Swift 6 5-package modularity and OpenAPI codegen are top-notch, but <code>LoadCache</code> dies on app kill and <code>URLCache</code> expires after 5 min (<code>max-age=300</code>). No Sentry SDK linked yet, and no Associated Domains entitlement for Universal Links.</p>
+            <div class="audit-files">ios/Project.swift · MonEluCore/LoadCache.swift · MonEluAPI/Caching.swift</div>
+          </article>
+
+          <article class="audit-item" data-sev="ok">
+            <div class="audit-item-head">
+              <h4>7. GitHub Actions Batch Cron (ADR-001)</h4>
+              <span class="tag tag-ok">Smart Architecture</span>
+            </div>
+            <p>Replacing Kafka/Airflow with weekday GitHub Actions + PG advisory lock (<code>7391204</code>) + SHA-256 embedding reuse + scoped Vercel tag purge is textbook right-sized engineering at $0/mo.</p>
+            <div class="audit-files">.github/workflows/ingest_prod.yml · rag/pipeline/embedder.py</div>
+          </article>
+
+          <article class="audit-item" data-sev="ok">
+            <div class="audit-item-head">
+              <h4>8. Device-Direct Privacy Geocoding (ADR-047)</h4>
+              <span class="tag tag-ok">Smart Security</span>
+            </div>
+            <p>Web and iOS query IGN BAN and <code>geo.api.gouv.fr</code> directly (ephemeral iOS session, Sentry query scrubber), sending only WGS84 <code>(lat, lon)</code> to Shapely <code>STRtree</code>. Zero PII stored or logged.</p>
+            <div class="audit-files">frontend/src/lib/address.ts · AddressLookup.swift · circonscriptions.py</div>
+          </article>
+        </div>
+      </div>
+
+      <!-- 1C. Failure Mode Stress Tests + Web vs iOS Drift -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>Failure Mode Stress Tests</h3>
+          <p class="card-sub">Switch scenarios to inspect impact across Web, iOS, and Backend.</p>
+          <div class="filter-bar">
+            <button class="tab-pill active" data-stress="s-3g">3G / Packet Loss</button>
+            <button class="tab-pill" data-stress="s-outage">3rd-Party Outages</button>
+            <button class="tab-pill" data-stress="s-sec">Security &amp; RGPD Gaps</button>
+          </div>
+
+          <div class="stress-panel active" id="s-3g">
+            <div class="stress-box">
+              <h4>iOS Multi-Call Fan-Out <span class="tag tag-danger">High Impact</span></h4>
+              <p>Opening a deputy triggers 5 HTTP calls. One dropped TLS stream forces partial UI + up to 10s exponential backoff in <code>RetryMiddleware</code>.</p>
+            </div>
+            <div class="stress-box">
+              <h4>5-Min Cache Expiry <span class="tag tag-warn">Medium</span></h4>
+              <p>Data updates every 24h, yet <code>max-age=300</code> forces cellular re-fetches on every commute. Opening the app offline fails after 5 min.</p>
+            </div>
+          </div>
+
+          <div class="stress-panel" id="s-outage">
+            <div class="stress-box">
+              <h4>Railway / Supabase Down <span class="tag tag-danger">Total Outage</span></h4>
+              <p>iOS breaks after 5 min; Web <code>/deputes</code> breaks instantly (<code>force-dynamic</code>). Only already-cached 24h ISR Web pages survive.</p>
+            </div>
+            <div class="stress-box">
+              <h4>Groq / OpenAI Down <span class="tag tag-ok">Graceful</span></h4>
+              <p>Civic reads unaffected. AI endpoints return <code>503</code>; iOS can remotely hide Chat/Verify via <code>GET /app/config</code> feature flags.</p>
+            </div>
+          </div>
+
+          <div class="stress-panel" id="s-sec">
+            <div class="stress-box">
+              <h4>XFF Spoofing &amp; CORS <span class="tag tag-danger">Fix Now</span></h4>
+              <p><code>--forwarded-allow-ips='*'</code> lets attackers bypass SlowAPI on Groq endpoints. CORS only allows <code>GET, POST</code> (will block future Web <code>PUT/PATCH/DELETE /account/*</code>).</p>
+            </div>
+            <div class="stress-box">
+              <h4>RGPD Storage Notice Drift <span class="tag tag-warn">Compliance</span></h4>
+              <p><code>/confidentialite</code> declares 2 <code>localStorage</code> keys, while code writes 5 <code>localStorage</code> + 2 <code>sessionStorage</code> keys.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Web vs. iOS Drift &amp; Duplication</h3>
+          <p class="card-sub">6 structural divergences creating maintenance tax and bugs.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Dimension</th><th>Web (<code>frontend/</code>)</th><th>iOS (<code>ios/</code>)</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>DTO Contracts</strong></td>
+                  <td>Hand-written <code>api.ts</code> (<span class="tag tag-danger">12 mismatches</span>)</td>
+                  <td>Generated from <code>openapi.json</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Follow Model</strong></td>
+                  <td>1 deputy in <code>localStorage</code></td>
+                  <td>Up to 10 deputies + themes in <code>UserDefaults</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Exclusive APIs</strong></td>
+                  <td><code>/quiz/weekly</code>, <code>/scorecards</code>, CSV, <code>/install-events</code></td>
+                  <td><code>/feed</code>, <code>/feed/week</code>, <code>/election/2027</code>, <code>/app/config</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Reference Data</strong></td>
+                  <td>Manual TS copies (<code>groups.ts</code>, <code>departments.ts</code>)</td>
+                  <td>Symlinked <code>data/reference/*.json</code></td>
+                </tr>
+                <tr>
+                  <td><strong>Crash Telemetry</strong></td>
+                  <td>Sentry + Vercel Analytics</td>
+                  <td>None linked yet</td>
+                </tr>
+                <tr>
+                  <td><strong>Universal Links</strong></td>
+                  <td>AASA route ready</td>
+                  <td>No Associated Domains entitlement</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1D. FinOps Monthly Cost Breakdown + DB Cliff Gauge -->
+      <div class="card" id="finops">
+        <h3>Estimated Current Monthly FinOps Breakdown &amp; Cost Cliff Analysis</h3>
+        <p class="card-sub">
+          Pure cloud &amp; API operating spend is <strong>~$8.10 / mo</strong> (excluding Apple Developer Program $99/yr = $8.25/mo fixed App Store fee). All Part 2 target architectures stay at or below <strong>100% ($8.10/mo)</strong>.
+        </p>
+
+        <div class="cost-visual-wrap">
+          <!-- Inline SVG Donut Chart -->
+          <div class="donut-wrap">
+            <svg viewBox="0 0 180 180" width="180" height="180" aria-label="Monthly cost breakdown donut chart">
+              <circle cx="90" cy="90" r="64" fill="none" stroke="var(--surface-alt)" stroke-width="24"></circle>
+              <!-- Total $8.10 -> circumference 2*pi*64 = 402.12 -->
+              <!-- Railway $5.00 = 61.7% = 248.2 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#059669" stroke-width="24"
+                stroke-dasharray="248.2 402.12" stroke-dashoffset="0" transform="rotate(-90 90 90)"></circle>
+              <!-- Groq $2.00 = 24.7% = 99.3 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#d97706" stroke-width="24"
+                stroke-dasharray="99.3 402.12" stroke-dashoffset="-248.2" transform="rotate(-90 90 90)"></circle>
+              <!-- Domain $0.85 = 10.5% = 42.2 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#0284c7" stroke-width="24"
+                stroke-dasharray="42.2 402.12" stroke-dashoffset="-347.5" transform="rotate(-90 90 90)"></circle>
+              <!-- OpenAI $0.25 = 3.1% = 12.4 -->
+              <circle cx="90" cy="90" r="64" fill="none" stroke="#4f46e5" stroke-width="24"
+                stroke-dasharray="12.4 402.12" stroke-dashoffset="-389.7" transform="rotate(-90 90 90)"></circle>
+              <text x="90" y="84" text-anchor="middle" fill="var(--text)" font-size="22" font-weight="800">$8.10</text>
+              <text x="90" y="103" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-weight="600">per month</text>
+            </svg>
+            <div style="font-size:11.5px;color:var(--text-muted);text-align:center;">
+              100% Cap Baseline<br/><strong>62% Compute · 28% AI · 10% DNS</strong>
+            </div>
+          </div>
+
+          <div>
+            <div class="bar-row">
+              <span><strong>Railway Hobby</strong> (FastAPI)</span>
+              <div class="bar-track"><div class="bar-fill" style="width:61.7%;background:#059669;"></div></div>
+              <span class="bar-val">$5.00</span>
+            </div>
+            <div class="bar-row">
+              <span><strong>Groq API</strong> (LLM &amp; Summaries)</span>
+              <div class="bar-track"><div class="bar-fill" style="width:24.7%;background:#d97706;"></div></div>
+              <span class="bar-val">~$2.00</span>
+            </div>
+            <div class="bar-row">
+              <span><strong>Domain / DNS</strong> (.fr amortized)</span>
+              <div class="bar-track"><div class="bar-fill" style="width:10.5%;background:#0284c7;"></div></div>
+              <span class="bar-val">~$0.85</span>
+            </div>
+            <div class="bar-row">
+              <span><strong>OpenAI API</strong> (Embeddings)</span>
+              <div class="bar-track"><div class="bar-fill" style="width:3.1%;background:#4f46e5;"></div></div>
+              <span class="bar-val">~$0.25</span>
+            </div>
+            <div class="bar-row">
+              <span><strong>Supabase / Vercel / GH / Resend / Sentry</strong></span>
+              <div class="bar-track"><div class="bar-fill" style="width:2%;background:#94a3b8;"></div></div>
+              <span class="bar-val">$0.00</span>
+            </div>
+
+            <!-- Supabase 500MB Cliff Gauge -->
+            <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;">
+                <span>Hidden FinOps Cliff: Supabase 500 MB Free Cap (→ $25/mo Pro)</span>
+                <span class="tag tag-danger">Staging Swap Spike Risk</span>
+              </div>
+              <div class="gauge-track" title="Estimated growth + staging rebuild transient spike">
+                <div class="gauge-current" style="width:52%;"></div>
+                <div class="gauge-spike" style="left:52%;width:22%;"></div>
+                <div class="gauge-warn-line" title="/health warning at 400 MB"></div>
+              </div>
+              <div class="gauge-labels">
+                <span>0 MB</span>
+                <span>~135–260 MB steady (ADR-003 + positions growth)</span>
+                <span style="color:var(--danger);font-weight:700;">400 MB /health warn</span>
+                <span>500 MB Cliff</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 2: THREE ALTERNATIVE ARCHITECTURES (<= $8.10/mo CAP)           -->
+    <!-- =================================================================== -->
+    <section id="part2" style="display:flex;flex-direction:column;gap:18px;">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Part 2 · Target Architecture Designs</div>
+          <h2>Three Fundamentally Different Architectures (&le; $8.10/mo Cap)</h2>
+          <p>Select any option below to inspect its live Mermaid topology diagram (zoomable &amp; pannable), itemized budget reallocation, and trade-offs.</p>
+        </div>
+      </div>
+
+      <div class="option-tabs" role="tablist">
+        <button class="opt-card-btn active" data-opt="optA">
+          <div class="opt-top">
+            <span style="color:var(--opt-a);">Option A: Radical Simplification</span>
+            <span class="opt-cost">~$7.60/mo</span>
+          </div>
+          <div class="opt-desc">Minimum moving parts: replace dbt with 3 PG MatViews, pause unused accounts, add CF CDN + OpenAPI TS codegen + composite profile API.</div>
+        </button>
+
+        <button class="opt-card-btn" data-opt="optB">
+          <div class="opt-top">
+            <span style="color:var(--opt-b);">Option B: Edge-First &amp; Local-First</span>
+            <span class="opt-cost">$3.10–$8.10/mo</span>
+          </div>
+          <div class="opt-desc">Compile daily civic JSON &amp; compact SQLite snapshot to Cloudflare R2 ($0 egress). Sub-5ms offline iOS &amp; 100x read spike immunity.</div>
+        </button>
+
+        <button class="opt-card-btn" data-opt="optC">
+          <div class="opt-top">
+            <span style="color:var(--opt-c);">Option C: High-Scale &amp; Modular</span>
+            <span class="opt-cost">~$7.60/mo</span>
+          </div>
+          <div class="opt-desc">Swap Railway ($5) for Hetzner EU VPS (~$4.50, 4 GB RAM): 4 async workers, Redis rate/cache, Web/iOS BFFs &amp; SSE AI worker queue.</div>
+        </button>
+      </div>
+
+      <!-- OPTION A PANEL -->
+      <div class="opt-panel active" id="panel-optA">
+        <div class="diagram-card" data-diagram="optA">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Option A Topology — Radical Simplification (<code>flowchart LR</code>)</span>
+              <span class="diagram-hint">Drag to pan · Scroll / buttons to zoom</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport"><div class="diagram-canvas" id="canvas-optA"></div></div>
+          <details class="source-drawer"><summary>View Mermaid Source</summary><pre id="src-optA"></pre></details>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>What Changes &amp; Why It Wins</h3>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text-muted);display:flex;flex-direction:column;gap:7px;">
+              <li><strong>Kill <code>dbt</code> → 3 Postgres Materialized Views:</strong> Refreshed atomically inside <code>run_ingestion_prod.py</code>. Deletes <code>transform/</code>, <code>deploy.yml</code> dbt runs, <code>fetch_mart_rows</code> fallbacks, and 6 scorecard column renames.</li>
+              <li><strong>Pause 17 Unused Account Routes:</strong> Drop the second <code>monelu_app_user</code> DB pool until real demand exists; use free <code>NSUbiquitousKeyValueStore</code> (iCloud KVS) for iOS sync.</li>
+              <li><strong>Single OpenAPI Contract:</strong> Generate Web TS types with <code>openapi-typescript</code> from the same <code>openapi.json</code> iOS uses — zeroing out all 12 DTO mismatches.</li>
+              <li><strong>Composite Profile Endpoint + CF Free CDN:</strong> <code>GET /deputies/{id}/profile</code> collapses 6–7 calls to 1; Cloudflare Free caches public GETs (1h + 24h SWR) and kills <code>X-Forwarded-For</code> spoofing.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Budget Reallocation (94% of Cap · -$0.50/mo)</h3>
+            <div class="stack-bar">
+              <div class="stack-seg" style="width:65.8%;background:#059669;">Railway $5.00</div>
+              <div class="stack-seg" style="width:23%;background:#d97706;">AI $1.75</div>
+              <div class="stack-seg" style="width:11.2%;background:#0284c7;">DNS $0.85</div>
+            </div>
+            <div class="stack-legend">
+              <span><i class="swatch" style="background:#059669"></i>Railway FastAPI (asyncpg): $5.00</span>
+              <span><i class="swatch" style="background:#d97706"></i>Groq + OpenAI: ~$1.75</span>
+              <span><i class="swatch" style="background:#0284c7"></i>Domain: ~$0.85</span>
+              <span><i class="swatch" style="background:#94a3b8"></i>CF CDN + Supabase + Vercel + iCloud KVS: $0</span>
+            </div>
+            <p style="margin:12px 0 0;font-size:12.5px;color:var(--text-muted);">
+              <strong>FinOps Insight:</strong> Reallocates ~40% of solo-dev ops overhead into product velocity while slashing origin traffic by ~85% via Cloudflare Free edge caching.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- OPTION B PANEL -->
+      <div class="opt-panel" id="panel-optB">
+        <div class="diagram-card" data-diagram="optB">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Option B Topology — Edge-First &amp; Local-First (<code>flowchart LR</code>)</span>
+              <span class="diagram-hint">Drag to pan · Scroll / buttons to zoom</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport"><div class="diagram-canvas" id="canvas-optB"></div></div>
+          <details class="source-drawer"><summary>View Mermaid Source</summary><pre id="src-optB"></pre></details>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>What Changes &amp; Why It Wins</h3>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text-muted);display:flex;flex-direction:column;gap:7px;">
+              <li><strong>Daily Static Artifact Compiler → Cloudflare R2 ($0 Egress):</strong> After 06:00 UTC ingestion, GitHub Actions uploads pre-baked gzip JSON bundles AND a ~10 MB <code>monelu-v{date}.sqlite.gz</code> snapshot to R2.</li>
+              <li><strong>True Local-First iOS (GRDB / SQLite):</strong> iOS syncs the compact SQLite snapshot on Wi-Fi/launch via <code>ETag</code>. Home, Deputies, Scorecards, Lois, Election 2027, and Quiz render in <strong>&lt;5ms completely offline</strong>.</li>
+              <li><strong>Edge-First Web:</strong> Next.js SSR and browser islands read static JSON straight from Cloudflare CDN/R2 (~35ms P95, zero Railway load, zero rate-limit collisions).</li>
+              <li><strong>Permanently Fixes Supabase 500 MB Cliff:</strong> Archiving historical <code>vote_positions</code> JSON/Parquet on R2 keeps Supabase lean (only pgvector, shares, and active writes).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Budget Reallocation (38%–100% of Cap)</h3>
+            <div class="stack-bar">
+              <div class="stack-seg" style="width:61.7%;background:#0284c7;">Thin Origin $5.00 (or $0 CF Workers)</div>
+              <div class="stack-seg" style="width:27.8%;background:#d97706;">AI $2.25</div>
+              <div class="stack-seg" style="width:10.5%;background:#64748b;">DNS $0.85</div>
+            </div>
+            <div class="stack-legend">
+              <span><i class="swatch" style="background:#0284c7"></i>Thin Dynamic API (Railway $5 or CF Workers $0)</span>
+              <span><i class="swatch" style="background:#d97706"></i>Groq + OpenAI: ~$2.25</span>
+              <span><i class="swatch" style="background:#64748b"></i>Domain: ~$0.85</span>
+              <span><i class="swatch" style="background:#059669"></i>Cloudflare R2 (10 GB, $0 egress) + CDN + Supabase: $0</span>
+            </div>
+            <p style="margin:12px 0 0;font-size:12.5px;color:var(--text-muted);">
+              <strong>FinOps Insight:</strong> Eliminates 95%+ of compute/DB reads. Even a 100x viral presidential-election spike costs <strong>$0.00 extra</strong> on Cloudflare R2 + CDN.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- OPTION C PANEL -->
+      <div class="opt-panel" id="panel-optC">
+        <div class="diagram-card" data-diagram="optC">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Option C Topology — High-Scale &amp; Modular (<code>flowchart LR</code>)</span>
+              <span class="diagram-hint">Drag to pan · Scroll / buttons to zoom</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport"><div class="diagram-canvas" id="canvas-optC"></div></div>
+          <details class="source-drawer"><summary>View Mermaid Source</summary><pre id="src-optC"></pre></details>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>What Changes &amp; Why It Wins</h3>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text-muted);display:flex;flex-direction:column;gap:7px;">
+              <li><strong>4x Compute per Dollar (Hetzner EU CX22 ~ $4.50/mo):</strong> Replaces Railway's single $5 container with 2 vCPU, 4 GB RAM, 40 GB NVMe, and 20 TB EU egress (~15ms RTT from Paris).</li>
+              <li><strong>Multi-Worker Async + Tailored BFFs:</strong> 4 async FastAPI workers (<code>asyncpg</code>) serving separate <code>/bff/web/*</code> and <code>/bff/ios/*</code> composite endpoints with ETag/304.</li>
+              <li><strong>Event-Driven AI Isolation:</strong> Local Redis backs shared rate limits, <code>sub → profile_id</code> caching, and an <code>arq</code> worker queue streaming RAG/Verify results over <strong>SSE</strong> — slow Groq calls never starve reads.</li>
+              <li><strong>Built-In 500 MB Escape Hatch:</strong> 40 GB local NVMe can run a Postgres read replica or full primary with R2 backups at $0 extra if Supabase hits its free cap.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Budget Reallocation (94% of Cap · -$0.50/mo)</h3>
+            <div class="stack-bar">
+              <div class="stack-seg" style="width:59.2%;background:#7c3aed;">Hetzner EU $4.50</div>
+              <div class="stack-seg" style="width:29.6%;background:#d97706;">AI $2.25</div>
+              <div class="stack-seg" style="width:11.2%;background:#0284c7;">DNS $0.85</div>
+            </div>
+            <div class="stack-legend">
+              <span><i class="swatch" style="background:#7c3aed"></i>Hetzner Cloud CX22 (Docker + Caddy + Redis): ~$4.50</span>
+              <span><i class="swatch" style="background:#d97706"></i>Groq + OpenAI: ~$2.25</span>
+              <span><i class="swatch" style="background:#0284c7"></i>Domain: ~$0.85</span>
+              <span><i class="swatch" style="background:#94a3b8"></i>CF Free CDN/WAF + Supabase + Vercel: $0</span>
+            </div>
+            <p style="margin:12px 0 0;font-size:12.5px;color:var(--text-muted);">
+              <strong>Trade-Off:</strong> Maximum dynamic throughput per dollar, but introduces Linux VPS OS patching, container monitoring, and self-managed ops overhead for a solo developer.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PART 3: TRADE-OFF MATRIX, VISUAL SCORECARD & TOP 3 IMMEDIATE WINS   -->
+    <!-- =================================================================== -->
+    <section id="part3" style="display:flex;flex-direction:column;gap:18px;">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Part 3 · Decision Matrix &amp; Execution Roadmap</div>
+          <h2>Side-by-Side Comparison, Visual Scorecard &amp; Top 3 Immediate Wins</h2>
+          <p>Quantitative comparison across cost, latency, offline resilience, operational complexity, and migration effort.</p>
+        </div>
+      </div>
+
+      <!-- Visual Multi-Metric Benchmark Bars -->
+      <div class="grid-2">
+        <div class="card">
+          <h3>Visual Performance &amp; Resilience Benchmarks</h3>
+          <p class="card-sub">Normalized capability scores (higher is better) comparing Current vs. Options A, B, and C.</p>
+
+          <div class="bench-row">
+            <div class="bench-head"><span>10x Traffic Spike Survival</span><span style="color:var(--text-muted);font-weight:500;">Edge immunity + concurrency</span></div>
+            <div class="bench-bars">
+              <div class="bench-line"><span>Current</span><div class="bench-track"><div class="bench-fill" style="width:20%;background:var(--danger);"></div></div><span style="font-family:var(--mono);">2 / 10</span></div>
+              <div class="bench-line"><span>Option A</span><div class="bench-track"><div class="bench-fill" style="width:76%;background:var(--opt-a);"></div></div><span style="font-family:var(--mono);">7.5 / 10</span></div>
+              <div class="bench-line"><span>Option B</span><div class="bench-track"><div class="bench-fill" style="width:98%;background:var(--opt-b);"></div></div><span style="font-family:var(--mono);">9.8 / 10</span></div>
+              <div class="bench-line"><span>Option C</span><div class="bench-track"><div class="bench-fill" style="width:92%;background:var(--opt-c);"></div></div><span style="font-family:var(--mono);">9.2 / 10</span></div>
+            </div>
+          </div>
+
+          <div class="bench-row">
+            <div class="bench-head"><span>iOS Offline &amp; 3G Resilience</span><span style="color:var(--text-muted);font-weight:500;">Paris Métro cold-open test</span></div>
+            <div class="bench-bars">
+              <div class="bench-line"><span>Current</span><div class="bench-track"><div class="bench-fill" style="width:25%;background:var(--danger);"></div></div><span style="font-family:var(--mono);">2.5 / 10</span></div>
+              <div class="bench-line"><span>Option A</span><div class="bench-track"><div class="bench-fill" style="width:55%;background:var(--opt-a);"></div></div><span style="font-family:var(--mono);">5.5 / 10</span></div>
+              <div class="bench-line"><span>Option B</span><div class="bench-track"><div class="bench-fill" style="width:98%;background:var(--opt-b);"></div></div><span style="font-family:var(--mono);">9.8 / 10</span></div>
+              <div class="bench-line"><span>Option C</span><div class="bench-track"><div class="bench-fill" style="width:62%;background:var(--opt-c);"></div></div><span style="font-family:var(--mono);">6.2 / 10</span></div>
+            </div>
+          </div>
+
+          <div class="bench-row" style="margin-bottom:0;">
+            <div class="bench-head"><span>Solo-Dev Operational Simplicity</span><span style="color:var(--text-muted);font-weight:500;">Lower maintenance = higher score</span></div>
+            <div class="bench-bars">
+              <div class="bench-line"><span>Current</span><div class="bench-track"><div class="bench-fill" style="width:58%;background:var(--storage);"></div></div><span style="font-family:var(--mono);">5.8 / 10</span></div>
+              <div class="bench-line"><span>Option A</span><div class="bench-track"><div class="bench-fill" style="width:95%;background:var(--opt-a);"></div></div><span style="font-family:var(--mono);">9.5 / 10</span></div>
+              <div class="bench-line"><span>Option B</span><div class="bench-track"><div class="bench-fill" style="width:74%;background:var(--opt-b);"></div></div><span style="font-family:var(--mono);">7.4 / 10</span></div>
+              <div class="bench-line"><span>Option C</span><div class="bench-track"><div class="bench-fill" style="width:45%;background:var(--opt-c);"></div></div><span style="font-family:var(--mono);">4.5 / 10</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline SVG Latency Comparison Chart -->
+        <div class="card">
+          <h3>P95 Read Latency Comparison (ms — Lower is Better)</h3>
+          <p class="card-sub">Estimated P95 latency for core Deputy Profile / Vote Detail views on Web and iOS.</p>
+          <svg viewBox="0 0 520 275" width="100%" height="260" aria-label="P95 latency comparison bar chart">
+            <!-- Gridlines -->
+            <g stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1">
+              <line x1="70" y1="30" x2="500" y2="30" />
+              <line x1="70" y1="80" x2="500" y2="80" />
+              <line x1="70" y1="130" x2="500" y2="130" />
+              <line x1="70" y1="180" x2="500" y2="180" />
+              <line x1="70" y1="230" x2="500" y2="230" stroke-dasharray="0" stroke="var(--border-strong)" />
+            </g>
+            <!-- Y Axis labels (max 1200ms -> 200px height -> 1px = 6ms) -->
+            <g fill="var(--text-subtle)" font-size="10.5" font-family="monospace" text-anchor="end">
+              <text x="62" y="34">1200ms</text>
+              <text x="62" y="84">900ms</text>
+              <text x="62" y="134">600ms</text>
+              <text x="62" y="184">300ms</text>
+              <text x="62" y="234">0ms</text>
+            </g>
+
+            <!-- Current: Web Cold 1200ms (200px), iOS 450ms (75px) -->
+            <rect x="92" y="30" width="34" height="200" rx="4" fill="#e11d48" />
+            <text x="109" y="24" text-anchor="middle" fill="var(--danger)" font-size="10" font-weight="700">1.2s+</text>
+            <rect x="130" y="155" width="34" height="75" rx="4" fill="#fb7185" />
+            <text x="147" y="149" text-anchor="middle" fill="var(--text-muted)" font-size="10" font-weight="700">450ms</text>
+            <text x="128" y="250" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">Current</text>
+
+            <!-- Option A: Web 90ms (15px), iOS 120ms (20px) -->
+            <rect x="200" y="215" width="34" height="15" rx="4" fill="#059669" />
+            <text x="217" y="209" text-anchor="middle" fill="var(--opt-a)" font-size="10" font-weight="700">90ms</text>
+            <rect x="238" y="210" width="34" height="20" rx="4" fill="#34d399" />
+            <text x="255" y="204" text-anchor="middle" fill="var(--text-muted)" font-size="10" font-weight="700">120ms</text>
+            <text x="236" y="250" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">Option A</text>
+
+            <!-- Option B: Web 35ms (7px), iOS 5ms (3px) -->
+            <rect x="308" y="223" width="34" height="7" rx="3" fill="#0284c7" />
+            <text x="325" y="217" text-anchor="middle" fill="var(--opt-b)" font-size="10" font-weight="700">35ms</text>
+            <rect x="346" y="226" width="34" height="4" rx="2" fill="#38bdf8" />
+            <text x="363" y="220" text-anchor="middle" fill="var(--opt-b)" font-size="10" font-weight="800">&lt;5ms</text>
+            <text x="344" y="250" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">Option B</text>
+
+            <!-- Option C: Web 45ms (8px), iOS 60ms (10px) -->
+            <rect x="416" y="222" width="34" height="8" rx="3" fill="#7c3aed" />
+            <text x="433" y="216" text-anchor="middle" fill="var(--opt-c)" font-size="10" font-weight="700">45ms</text>
+            <rect x="454" y="220" width="34" height="10" rx="3" fill="#a78bfa" />
+            <text x="471" y="214" text-anchor="middle" fill="var(--text-muted)" font-size="10" font-weight="700">60ms</text>
+            <text x="452" y="250" text-anchor="middle" fill="var(--text)" font-size="11.5" font-weight="700">Option C</text>
+
+            <!-- Legend -->
+            <g font-size="11" fill="var(--text-muted)">
+              <rect x="140" y="262" width="10" height="10" rx="2" fill="var(--text)" opacity="0.8" />
+              <text x="155" y="271">Left bar: Web P95</text>
+              <rect x="280" y="262" width="10" height="10" rx="2" fill="var(--text)" opacity="0.4" />
+              <text x="295" y="271">Right bar: iOS P95</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Full Trade-Off Table -->
+      <div class="card">
+        <h3>Side-by-Side Architecture Comparison Table</h3>
+        <p class="card-sub">Scoring every candidate against your strict $8.10/mo FinOps cap.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Criterion</th>
+                <th>Current Stack</th>
+                <th>Option A: Radical Simplification</th>
+                <th class="highlight-col">Option B: Edge-First &amp; Local-First ★</th>
+                <th>Option C: High-Scale &amp; Modular</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Est. Monthly Cost ($)</strong></td>
+                <td><code>~$8.10 / mo</code></td>
+                <td><code>~$7.60 / mo</code> (94%)</td>
+                <td class="highlight-col"><code>~$8.10 / mo</code> <em>($3.10 w/ CF Workers)</em></td>
+                <td><code>~$7.60 / mo</code> (94%)</td>
+              </tr>
+              <tr>
+                <td><strong>P95 Latency (Web / iOS)</strong></td>
+                <td>120ms–1.8s / 450ms–1.2s</td>
+                <td>90ms / 120ms (CF cached)</td>
+                <td class="highlight-col"><strong>35ms / &lt;5ms (local SQLite)</strong></td>
+                <td>45ms / 60ms (CF + EU VPS)</td>
+              </tr>
+              <tr>
+                <td><strong>iOS Offline Resilience</strong></td>
+                <td><span class="tag tag-danger">Weak</span> (5-min URLCache)</td>
+                <td><span class="tag tag-warn">Moderate</span> (1h+24h SWR)</td>
+                <td class="highlight-col"><span class="tag tag-ok">Best-in-Class</span> (Full offline civic)</td>
+                <td><span class="tag tag-warn">Moderate</span> (ETag/304 BFF)</td>
+              </tr>
+              <tr>
+                <td><strong>Operational Complexity</strong></td>
+                <td>Medium (Railway + dbt + 7 workflows)</td>
+                <td><span class="tag tag-ok">Lowest</span> (No dbt, no unused auth)</td>
+                <td class="highlight-col">Medium-High (R2 SQLite compiler)</td>
+                <td><span class="tag tag-danger">Highest</span> (Self-managed Linux VPS)</td>
+              </tr>
+              <tr>
+                <td><strong>500 MB Supabase Cliff</strong></td>
+                <td><span class="tag tag-danger">High Risk</span></td>
+                <td><span class="tag tag-warn">Medium</span></td>
+                <td class="highlight-col"><span class="tag tag-ok">Solved</span> (History on R2)</td>
+                <td><span class="tag tag-ok">Solved</span> (40 GB NVMe VPS)</td>
+              </tr>
+              <tr>
+                <td><strong>Migration Effort</strong></td>
+                <td>—</td>
+                <td><strong>1 – 2 weeks</strong></td>
+                <td class="highlight-col"><strong>3 – 4 weeks</strong></td>
+                <td><strong>3 – 5 weeks</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Principal Verdict Roadmap -->
+      <div class="verdict-box">
+        <h3>Principal Architect Verdict: Execute Option A Now, Evolve to Option B Before 2027</h3>
+        <p>
+          MonÉlu is a solo-built product whose core dataset updates <strong>once per weekday</strong>. Self-managing a Linux VPS (Option C) drains developer velocity you cannot afford. Instead, capture 80% of the gains immediately with <strong>Option A</strong>, then adopt <strong>Option B's R2 + iOS SQLite snapshot</strong> ahead of 2027 election traffic for sub-5ms offline UX and 100x read immunity at $0 extra spend.
+        </p>
+        <div class="roadmap-steps">
+          <div class="rm-step">
+            <small>WEEK 1 ($0 BUDGET)</small>
+            <h4>Stop the Bleeding</h4>
+            <p>Fix <code>/deputes</code> ISR + SSR <code>X-API-Key</code>, put Cloudflare Free CDN in front of Railway, lock <code>X-Forwarded-For</code>, and generate Web TS types from <code>openapi.json</code>.</p>
+          </div>
+          <div class="rm-step">
+            <small>WEEKS 2–3 (OPTION A)</small>
+            <h4>Collapse Chattiness &amp; Ops</h4>
+            <p>Ship <code>GET /deputies/{id}/profile</code> (1 call instead of 6–7), convert to <code>asyncpg</code>, and evaluate collapsing the 3 dbt marts into Postgres Materialized Views.</p>
+          </div>
+          <div class="rm-step">
+            <small>PRE-2027 (OPTION B)</small>
+            <h4>Go Local-First &amp; Edge-First</h4>
+            <p>Publish daily JSON + ~10 MB SQLite snapshot to Cloudflare R2 ($0 egress) for instant offline iOS browsing and permanent relief from Supabase's 500 MB cap.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top 3 Immediate Wins -->
+      <div>
+        <h3 style="margin:0 0 12px;font-size:18px;font-weight:800;">Top 3 Immediate Wins (This Week · $0 Extra Budget)</h3>
+        <div class="grid-3">
+          <div class="win-card">
+            <div class="win-head">
+              <span class="win-num">WIN #1 · 30 MIN</span>
+              <span class="tag tag-web">Web + API</span>
+            </div>
+            <h4>Fix the Vercel SSR Self-DoS</h4>
+            <p>
+              Change <code>frontend/src/app/deputes/(liste)/page.tsx</code> from <code>force-dynamic</code> to <code>revalidate = 86400</code> (tag <code>'deputies'</code>). Mint one internal <code>X-API-Key</code> in <code>public.api_keys</code> and pass it via server-only <code>API_INTERNAL_KEY</code> in <code>frontend/src/lib/api.ts</code>.
+            </p>
+            <div class="before-after">
+              <div class="ba-box before"><strong>Before</strong>3 API calls/pageview · 429 crash at 11 req/min</div>
+              <div class="ba-box after"><strong>After</strong>0 origin calls on cache hit · Immune to IP cap</div>
+            </div>
+          </div>
+
+          <div class="win-card">
+            <div class="win-head">
+              <span class="win-num">WIN #2 · 2 HOURS</span>
+              <span class="tag tag-ok">Edge + Security</span>
+            </div>
+            <h4>Cloudflare Free CDN + Lock XFF</h4>
+            <p>
+              Proxy <code>api.monelu.fr</code> through Cloudflare Free ($0). Update <code>api/cache_headers.py</code> to <code>max-age=300, s-maxage=3600, stale-while-revalidate=86400</code>, purge in <code>ingest_prod.yml</code>, and key SlowAPI on Cloudflare's verified <code>CF-Connecting-IP</code>.
+            </p>
+            <div class="before-after">
+              <div class="ba-box before"><strong>Before</strong>100% reads hit Railway · Spoofable XFF bypass</div>
+              <div class="ba-box after"><strong>After</strong>~85% edge cache hit · AI quota protected</div>
+            </div>
+          </div>
+
+          <div class="win-card">
+            <div class="win-head">
+              <span class="win-num">WIN #3 · 1 DAY</span>
+              <span class="tag tag-ios">Web + iOS + API</span>
+            </div>
+            <h4>OpenAPI TS Codegen + Composite Profile</h4>
+            <p>
+              Run <code>openapi-typescript</code> on <code>openapi.json</code> to replace hand-written types in <code>frontend/src/lib/api.ts</code> (fixing all 12 DTO bugs). Add <code>GET /deputies/{id}/profile</code> returning deputy + scorecard + alignment + votes in 1 DB checkout.
+            </p>
+            <div class="before-after">
+              <div class="ba-box before"><strong>Before</strong>6–7 calls/profile · 12 Web/API DTO drifts</div>
+              <div class="ba-box after"><strong>After</strong>1 HTTP call · Single source of truth across Web &amp; iOS</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. MERMAID DIAGRAMS FOR ALL 3 TARGET ARCHITECTURES
+    // =========================================================================
+    const DIAGRAMS = {
+      optA: `flowchart LR
+  subgraph sg_clients["Clients (Shared OpenAPI Contract)"]
+    a_web["Web / PWA (Next.js 15)<br/>Generated openapi-typescript<br/>24h ISR + Single-Call Loads"]
+    a_ios["iOS App (SwiftUI)<br/>MonEluAPI OpenAPI Client<br/>iCloud KVS Sync ($0)"]
+  end
+
+  subgraph sg_edge["Edge &amp; CDN ($0)"]
+    a_vercel["Vercel Hobby ($0)<br/>SSR + 24h ISR + Portraits<br/>Sends Internal X-API-Key"]
+    a_cf["Cloudflare Free CDN ($0)<br/>Caches Public GETs (1h + 24h SWR)<br/>CF-Connecting-IP Anti-Spoof"]
+  end
+
+  subgraph sg_api["Consolidated Origin ($5/mo)"]
+    a_api["Railway FastAPI ($5/mo)<br/>Async asyncpg + Composite Profile API<br/>RAG / Verify + Shapely Geo<br/>(Unused Account Pool Removed)"]
+  end
+
+  subgraph sg_data["Simplified Data &amp; AI (~$1.75/mo)"]
+    a_pg[("Supabase Postgres Free ($0)<br/>public.* + 3 MatViews (No dbt)<br/>pgvector (~5.9k chunks)")]
+    a_ci["GitHub Actions ($0)<br/>Daily Ingest + MatView Refresh<br/>Purge CF + Vercel Tags"]
+    a_ai["Groq + OpenAI (~$1.75/mo)<br/>LLM + Embeddings"]
+  end
+
+  a_web -->|"HTTPS"| a_vercel
+  a_vercel -->|"HTTPS REST + X-API-Key"| a_cf
+  a_web -->|"HTTPS REST"| a_cf
+  a_ios -->|"HTTPS REST"| a_cf
+  a_cf -->|"Edge Miss / POST"| a_api
+  a_api -->|"asyncpg SQL + pgvector"| a_pg
+  a_api -->|"HTTPS REST"| a_ai
+  a_ci -->|"SQL Ingest + Refresh"| a_pg
+  a_ci -->|"Webhook Purge"| a_vercel
+  a_ci -->|"Cache Purge API"| a_cf
+
+  classDef web fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+  classDef ios fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#312e81
+  classDef backend fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#064e3b
+  classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+  class a_web,a_vercel,a_cf web
+  class a_ios ios
+  class a_api backend
+  class a_pg,a_ci,a_ai storage`,
+
+      optB: `flowchart LR
+  subgraph sg_clients["Local-First &amp; Edge-First Clients"]
+    b_web["Web / PWA (Next.js 15)<br/>Reads Immutable JSON from R2<br/>Zero Origin Rate Limits"]
+    b_ios["iOS App (SwiftUI + GRDB)<br/>Local SQLite Snapshot (~10MB)<br/>Sub-5ms Reads · 100% Offline Civic"]
+  end
+
+  subgraph sg_edge["Zero-Egress Edge Storage ($0)"]
+    b_r2[("Cloudflare R2 + CDN ($0)<br/>Daily JSON Bundles + Portraits<br/>monelu-daily.sqlite.gz + Parquet History")]
+    b_vercel["Vercel Hobby ($0)<br/>SSR + Edge OG + Revalidate"]
+  end
+
+  subgraph sg_dyn["Thin Dynamic Origin ($0-$5/mo)"]
+    b_api["Thin Dynamic API<br/>Railway $5/mo (or CF Workers $0)<br/>ONLY /search /verify /locate /share"]
+    b_pg[("Supabase Postgres Free ($0)<br/>Slimmed DB: pgvector + Shares + Accounts<br/>Permanently Under 500MB Cap")]
+  end
+
+  subgraph sg_pipe["Daily Compiler &amp; AI (~$2.25/mo)"]
+    b_ci["GitHub Actions ($0)<br/>Daily AN Ingest + SQLite Builder<br/>S3 PUT to R2 + Vercel Purge"]
+    b_ai["Groq + OpenAI (~$2.25/mo)<br/>RAG + Verify + Summaries"]
+  end
+
+  b_ci -->|"SQL + Vector Swap"| b_pg
+  b_ci -->|"S3 PUT JSON + SQLite"| b_r2
+  b_ci -->|"POST /api/revalidate"| b_vercel
+
+  b_ios -->|"HTTPS GET Delta SQLite (ETag)"| b_r2
+  b_web -->|"HTTPS GET Static JSON"| b_r2
+  b_vercel -->|"HTTPS GET Static JSON"| b_r2
+
+  b_web -->|"HTTPS POST AI / Locate"| b_api
+  b_ios -->|"HTTPS POST AI / Locate"| b_api
+  b_api -->|"pgvector + Snapshot Writes"| b_pg
+  b_api -->|"HTTPS REST"| b_ai
+
+  classDef web fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+  classDef ios fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#312e81
+  classDef backend fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#064e3b
+  classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+  class b_web,b_vercel,b_r2 web
+  class b_ios ios
+  class b_api backend
+  class b_pg,b_ci,b_ai storage`,
+
+      optC: `flowchart LR
+  subgraph sg_clients["Clients (Tailored BFF Contracts)"]
+    c_web["Web / PWA (Vercel $0)<br/>Calls /bff/web/* + SSE Stream"]
+    c_ios["iOS App (SwiftUI)<br/>Calls /bff/ios/* (ETag/304) + SSE"]
+  end
+
+  subgraph sg_cf["Edge Protection ($0)"]
+    c_cf["Cloudflare Free CDN + WAF ($0)<br/>Edge Cache Public GETs (1h + SWR)<br/>DDoS + Real IP Enforcement"]
+  end
+
+  subgraph sg_vps["Hetzner EU VPS CX22 (~$4.50/mo · 2 vCPU / 4GB RAM / 40GB NVMe)"]
+    c_caddy["Caddy Reverse Proxy<br/>Strict TLS + XFF Trust"]
+    c_bff["FastAPI Async Workers (x4)<br/>Web BFF + iOS BFF + Account RLS<br/>asyncpg Connection Pool"]
+    c_redis[("Local Redis ($0)<br/>Shared Rate Limits · Hot Cache<br/>sub-&gt;profile_id · Job Queue")]
+    c_worker["Dedicated arq AI Workers<br/>RAG + Verify + SSE Streaming<br/>Isolated from Read Pool"]
+  end
+
+  subgraph sg_data["Data &amp; External (~$2.25/mo)"]
+    c_pg[("Supabase Postgres Free ($0)<br/>Source of Truth + RLS + pgvector<br/>(Optional NVMe Read Replica)")]
+    c_ai["Groq + OpenAI (~$2.25/mo)<br/>LLM + Embeddings"]
+    c_ci["GitHub Actions ($0)<br/>Daily Ingest + dbt + Purge"]
+  end
+
+  c_web -->|"HTTPS"| c_cf
+  c_ios -->|"HTTPS"| c_cf
+  c_cf -->|"Edge Miss / BFF / SSE"| c_caddy
+  c_caddy --> c_bff
+  c_bff <-->|"Cache / Limits / Enqueue"| c_redis
+  c_bff -->|"asyncpg SQL + RLS"| c_pg
+  c_redis -->|"Dequeue AI Jobs"| c_worker
+  c_worker -->|"pgvector + Insert Verdict"| c_pg
+  c_worker -->|"HTTPS REST"| c_ai
+  c_worker -.->|"SSE Tokens via PubSub"| c_bff
+  c_ci -->|"Ingest + dbt"| c_pg
+  c_ci -->|"Purge Edge"| c_cf
+
+  classDef web fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+  classDef ios fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#312e81
+  classDef backend fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#064e3b
+  classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+  class c_web,c_cf web
+  class c_ios ios
+  class c_caddy,c_bff,c_worker backend
+  class c_redis,c_pg,c_ai,c_ci storage`
+    };
+
+    const FALLBACKS = {
+      optA: [
+        { col: "Clients & Edge ($0)", items: ["Web Next.js 15 (OpenAPI TS)", "iOS SwiftUI + iCloud KVS", "Vercel Hobby + Cloudflare Free CDN"] },
+        { col: "Origin ($5/mo)", items: ["Railway FastAPI (asyncpg)", "Composite /deputies/{id}/profile", "Unused /account pool removed"] },
+        { col: "Data & AI (~$1.75/mo)", items: ["Supabase PG + 3 MatViews (No dbt)", "GitHub Actions Daily Ingest", "Groq + OpenAI"] }
+      ],
+      optB: [
+        { col: "Local/Edge Clients", items: ["Web reads static R2 JSON", "iOS GRDB local SQLite (~10MB)", "<5ms offline Métro reads"] },
+        { col: "Edge Storage ($0)", items: ["Cloudflare R2 ($0 egress)", "Daily JSON + SQLite + Parquet", "Vercel Hobby SSR"] },
+        { col: "Thin Dynamic ($0-$5/mo)", items: ["Only /search /verify /locate /share", "Slim Supabase (under 500MB)", "Groq + OpenAI (~$2.25/mo)"] }
+      ],
+      optC: [
+        { col: "Clients & WAF ($0)", items: ["Web -> /bff/web/*", "iOS -> /bff/ios/* (ETag)", "Cloudflare Free CDN + WAF"] },
+        { col: "Hetzner EU VPS (~$4.50/mo)", items: ["Caddy + 4 Async FastAPI Workers", "Local Redis (Rates/Cache/Queue)", "Isolated arq AI Workers + SSE"] },
+        { col: "Data & AI (~$2.25/mo)", items: ["Supabase PG + RLS + pgvector", "40GB NVMe Replica Option", "Groq + OpenAI + GH Actions"] }
+      ]
+    };
+
+    let mermaidReady = false;
+    const viewports = {};
+
+    function getTheme() { return document.documentElement.getAttribute("data-theme") || "light"; }
+
+    function initPanZoom(card) {
+      const key = card.dataset.diagram;
+      const vp = card.querySelector(".diagram-viewport");
+      const canvas = card.querySelector(".diagram-canvas");
+      const readout = card.querySelector(".zoom-readout");
+      const st = { scale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0 };
+
+      function apply() {
+        canvas.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.scale})`;
+        readout.textContent = `${Math.round(st.scale * 100)}%`;
+      }
+      function fit() {
+        const el = canvas.querySelector("svg") || canvas.firstElementChild;
+        if (!el) return;
+        const vw = vp.clientWidth - 36, vh = vp.clientHeight - 36;
+        if (vw <= 0 || vh <= 0) return;
+        const sw = el.getBoundingClientRect().width / st.scale || el.scrollWidth || 800;
+        const sh = el.getBoundingClientRect().height / st.scale || el.scrollHeight || 360;
+        if (sw <= 0 || sh <= 0) return;
+        st.scale = Math.min(Math.max(Math.min(vw / sw, vh / sh), 0.25), 1.3);
+        st.x = Math.max(10, (vp.clientWidth - sw * st.scale) / 2 - 18);
+        st.y = Math.max(10, (vp.clientHeight - sh * st.scale) / 2 - 18);
+        apply();
+      }
+      viewports[key] = { st, apply, fit };
+
+      vp.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const r = vp.getBoundingClientRect();
+        const mx = e.clientX - r.left, my = e.clientY - r.top;
+        const next = Math.min(Math.max(st.scale * (e.deltaY < 0 ? 1.12 : 0.89), 0.2), 3.0);
+        const ratio = next / st.scale;
+        st.x = mx - (mx - st.x) * ratio;
+        st.y = my - (my - st.y) * ratio;
+        st.scale = next;
+        apply();
+      }, { passive: false });
+
+      vp.addEventListener("pointerdown", (e) => {
+        st.dragging = true; st.sx = e.clientX - st.x; st.sy = e.clientY - st.y;
+        vp.setPointerCapture(e.pointerId);
+      });
+      vp.addEventListener("pointermove", (e) => {
+        if (!st.dragging) return;
+        st.x = e.clientX - st.sx; st.y = e.clientY - st.sy; apply();
+      });
+      vp.addEventListener("pointerup", () => { st.dragging = false; });
+      vp.addEventListener("pointercancel", () => { st.dragging = false; });
+
+      card.querySelectorAll(".zoom-btn[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const a = btn.dataset.action;
+          if (a === "zoom-in") { st.scale = Math.min(st.scale * 1.2, 3.0); apply(); }
+          else if (a === "zoom-out") { st.scale = Math.max(st.scale / 1.2, 0.2); apply(); }
+          else if (a === "reset") { st.scale = 1; st.x = 0; st.y = 0; apply(); }
+          else if (a === "fit") fit();
+          else if (a === "fullscreen") { card.classList.toggle("is-fullscreen"); setTimeout(fit, 60); }
+        });
+      });
+    }
+
+    function renderFallback(key) {
+      const canvas = document.getElementById(`canvas-${key}`);
+      const cols = FALLBACKS[key] || [];
+      canvas.innerHTML = `<div class="fallback-flow">${cols.map((c) => `
+        <div class="fallback-col">
+          <h5>${c.col}</h5>
+          ${c.items.map((item) => `<div class="fallback-box">${item}</div>`).join("")}
+        </div>`).join("")}</div>`;
+      if (viewports[key]) { viewports[key].st.scale = 1; viewports[key].st.x = 0; viewports[key].st.y = 0; viewports[key].apply(); }
+    }
+
+    async function renderAll() {
+      if (mermaidReady && typeof window.mermaid !== "undefined") {
+        const dark = getTheme() === "dark";
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "loose",
+          theme: dark ? "dark" : "base",
+          themeVariables: dark ? {
+            primaryColor: "#1e293b", primaryTextColor: "#f1f5f9", primaryBorderColor: "#475569",
+            lineColor: "#94a3b8", secondaryColor: "#0f172a", fontSize: "13px"
+          } : {
+            primaryColor: "#ffffff", primaryTextColor: "#0f172a", primaryBorderColor: "#94a3b8",
+            lineColor: "#475569", secondaryColor: "#f8fafc", fontSize: "13px"
+          },
+          flowchart: { curve: "basis", htmlLabels: true, padding: 14 }
+        });
+      }
+      for (const key of Object.keys(DIAGRAMS)) {
+        const src = document.getElementById(`src-${key}`);
+        if (src) src.textContent = DIAGRAMS[key];
+        const canvas = document.getElementById(`canvas-${key}`);
+        if (!mermaidReady || typeof window.mermaid === "undefined") {
+          renderFallback(key);
+          continue;
+        }
+        try {
+          const { svg } = await window.mermaid.render(`mmd_${key}_${Date.now()}`, DIAGRAMS[key]);
+          canvas.innerHTML = svg;
+          if (canvas.closest(".opt-panel.active")) {
+            requestAnimationFrame(() => viewports[key]?.fit());
+          }
+        } catch (err) {
+          console.error("Mermaid error:", key, err);
+          renderFallback(key);
+        }
+      }
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = src; s.async = true;
+        const t = setTimeout(() => reject(new Error("timeout")), 12000);
+        s.onload = () => { clearTimeout(t); resolve(); };
+        s.onerror = () => { clearTimeout(t); reject(new Error("error")); };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function bootMermaid() {
+      const banner = document.getElementById("offlineBanner");
+      const cdns = [
+        "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js",
+        "https://unpkg.com/mermaid@11/dist/mermaid.min.js"
+      ];
+      if (typeof window.mermaid !== "undefined") {
+        mermaidReady = true; banner.classList.remove("visible"); await renderAll(); return;
+      }
+      for (const url of cdns) {
+        try {
+          await loadScript(url);
+          if (typeof window.mermaid !== "undefined") {
+            mermaidReady = true; banner.classList.remove("visible"); await renderAll(); return;
+          }
+        } catch (_) {}
+      }
+      mermaidReady = false;
+      banner.classList.add("visible");
+      await renderAll();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll(".diagram-card").forEach(initPanZoom);
+
+      // Option tabs
+      document.querySelectorAll(".opt-card-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.opt;
+          document.querySelectorAll(".opt-card-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".opt-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${id}`));
+          requestAnimationFrame(() => viewports[id]?.fit());
+        });
+      });
+
+      // Audit severity filter
+      document.querySelectorAll("[data-afilter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const f = btn.dataset.afilter;
+          document.querySelectorAll("[data-afilter]").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll("#auditGrid .audit-item").forEach((item) => {
+            item.style.display = f === "all" || item.dataset.sev === f ? "flex" : "none";
+          });
+        });
+      });
+
+      // Stress test tabs
+      document.querySelectorAll("[data-stress]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.stress;
+          document.querySelectorAll("[data-stress]").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".stress-panel").forEach((p) => p.classList.toggle("active", p.id === target));
+        });
+      });
+
+      // Dark mode toggle
+      document.getElementById("themeToggleBtn").addEventListener("click", async () => {
+        const next = getTheme() === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        document.getElementById("themeToggleBtn").textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+        await renderAll();
+      });
+
+      document.getElementById("retryCdnBtn").addEventListener("click", bootMermaid);
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          document.querySelectorAll(".diagram-card.is-fullscreen").forEach((c) => {
+            c.classList.remove("is-fullscreen");
+            setTimeout(() => viewports[c.dataset.diagram]?.fit(), 60);
+          });
+        }
+      });
+
+      bootMermaid();
+    });
+  </script>
+</body>
+</html>
