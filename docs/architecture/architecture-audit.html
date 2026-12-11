@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MonÉlu architecture audit</title>
+<meta name="claude:search" content="An architecture and cost audit of a civic app with a Next.js website, a SwiftUI iPhone app and a FastAPI and Postgres backend. It challenges each component, estimates the monthly bill, and compares three alternative architectures at the same cost with topology diagrams, a scoring table and a migration verdict. Also called a FinOps review, architecture review or tech-stack teardown.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a principal architect's review memo - blunt verdicts, every number sourced or marked as an estimate.
+   IDEA: a precision instrument readout - the bill as a measured scale, each option a reading against the same cap line.
+   PICTURE: the cost scale in the first screen (today's cash vs the cost of keeping today's design on terms it can survive), then one topology per option.
+   COLOUR and TYPE: aluminium ground, black ink, orange pointer; layer hues web blue, iOS magenta, backend orange, storage teal, external grey. Geist + Geist Mono.
+   LAYOUT: verdict and readout band, section links, audit table, cost bars, three option panels, comparison matrix, wins. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1c1d20);--ink:light-dark(#111214,#ececee);
+ --mute:light-dark(#585c63,#a0a4ac);--line:light-dark(#cfd1d5,#2e3036);--ptr:#ff4f00;--bad:light-dark(#c23a00,#ff7a3d);--ok:light-dark(#0b7a7c,#3cc3c5);
+ --web:#2f6fde;--ios:#c2255c;--be:#e04400;--st:#0f8b8d;--ext:#5b5f66}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+code,.mono{font-family:"Geist Mono",ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,48px);line-height:1.05;margin:0 0 14px;font-weight:600;text-wrap:balance;letter-spacing:-.015em;max-width:24ch}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;margin:0 0 10px;font-weight:600;text-wrap:balance}
+h3{font-size:19px;margin:22px 0 8px;font-weight:600}
+p{max-width:72ch;margin:0 0 12px}
+.lede{font-size:17px;color:var(--mute)}
+.inf{font-family:"Geist Mono",monospace;font-size:12px;color:var(--bad);white-space:nowrap}
+.est{font-family:"Geist Mono",monospace;font-size:12px;color:var(--mute);white-space:nowrap}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,56px);align-items:center}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.readout{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.big{display:flex;gap:28px;flex-wrap:wrap;margin-bottom:16px}
+.big div{flex:1 1 140px}
+.big b{display:block;font:600 clamp(34px,5vw,52px)/1 Geist,sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.big span{font-size:14px;color:var(--mute)}
+.scale{position:relative;height:56px;margin:8px 0 4px;border-bottom:2px solid var(--ink)}
+.scale i{position:absolute;bottom:0;width:1px;background:var(--ink)}
+.scale .tk{height:10px}.scale .lab{position:absolute;bottom:-22px;transform:translateX(-50%);font:12px "Geist Mono",monospace;color:var(--mute)}
+.scale .ptr{position:absolute;bottom:0;width:3px;height:52px;background:var(--ptr);border-radius:2px}
+.scale .ptr2{position:absolute;bottom:0;width:3px;height:52px;background:var(--ink);opacity:.55;border-radius:2px}
+.scale .pl{position:absolute;top:-2px;font-size:12px;white-space:nowrap;padding-inline-start:7px}
+.walls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px;margin-top:34px}
+.wall{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.wall b{display:block;font-size:15px}
+.wall.hit{border-color:var(--ptr);background:color-mix(in srgb,var(--ptr) 9%,transparent)}
+nav.scroll{display:flex;gap:4px;overflow-x:auto;padding:0 max(5vw,16px);border-block:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;padding:12px;min-height:44px;color:var(--mute);text-decoration:none;font-weight:500}
+nav.scroll a:hover,nav.scroll a:focus-visible{color:var(--ink);outline:2px solid var(--ptr);outline-offset:-2px}
+@media(min-width:901px){nav.scroll{position:sticky;top:0;z-index:5}}
+html{scroll-padding-top:72px}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--panel);border-radius:12px;overflow:hidden}
+th,td{text-align:start;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px;background:color-mix(in srgb,var(--line) 35%,var(--panel))}
+td.n,th.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.v{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.v.keep{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--ok)}
+.v.fix{background:color-mix(in srgb,var(--ptr) 16%,transparent);color:var(--bad)}
+.v.cut{background:var(--ink);color:var(--bg)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:baseline}
+.bars{display:grid;gap:8px;margin:12px 0}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:14px}
+.bar .t{height:16px;background:color-mix(in srgb,var(--line) 60%,transparent);border-radius:4px;overflow:hidden}
+.bar .f{height:100%;border-radius:4px}
+.bar .a{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 4.5em}.bar .t{grid-column:1/-1;grid-row:2}}
+.opts{display:grid;gap:22px}
+.opt{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,28px)}
+.opt header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;justify-content:space-between}
+.opt header b{font:600 28px/1 Geist,sans-serif;white-space:nowrap}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:10px}
+.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:22px;align-items:start}
+@media(max-width:900px){.side{grid-template-columns:minmax(0,1fr)}}
+.fig svg{min-width:640px}
+.fig[data-src=D] svg{min-width:1100px}
+.fig{border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;background:var(--bg);min-height:220px}
+.fig svg{display:block;margin:0 auto;height:auto}
+.fig pre{font:12px/1.5 "Geist Mono",monospace;white-space:pre;margin:0}
+figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+ul.tight{margin:6px 0 12px;padding-inline-start:20px}ul.tight li{margin:3px 0;max-width:72ch}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:6px 0 14px}
+.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.win{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--ptr);border-radius:12px;padding:16px}
+.win h3{margin:0 0 6px}
+.verdict{border-inline-start:4px solid var(--ptr);padding:4px 0 4px 16px;margin:16px 0}
+.score{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+footer{color:var(--mute);font-size:13px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band"><div class="wrap hero">
+<div>
+<h1>You spend about $16 a month on a stack held up by four free tiers, and one has already failed</h1>
+<p class="lede">The design is careful where it matters (token checks, a separate database role for accounts, precomputed dbt tables). The risk is elsewhere: the web host blocked the account in November, the database cap decides how much history the product can show, and the API returns errors once more than 10 database queries run at the same time.</p>
+<p class="lede">Verdict: move to <b>Option A</b> now (static site plus the existing API, same bill), take Option B's iPhone offline pieces one at a time, and wait until traffic justifies Option C.</p>
+</div>
+<div class="readout" role="img" aria-label="Monthly cost scale: about 16 dollars spent today against about 64 dollars to run the same design on tiers that will not block or cap it.">
+<div class="big"><div><b>~$16</b><span>cash per month today <span class="est">[est.]</span></span></div><div><b>~$64</b><span>to run the same design on tiers that won't block or cap it</span></div></div>
+<div class="scale" id="scale"></div>
+<div class="walls">
+<div class="wall hit"><b>Vercel Hobby</b>Blocked since 2026-11-16. ISR writes hit 460,903 against a 200,000 allowance (ADR-039).</div>
+<div class="wall hit"><b>Supabase Free, 500 MB</b>Forces production history to start at 2025-07-01 instead of 2024-07-07.</div>
+<div class="wall"><b>Groq free tier</b>8,000 tokens a minute. At ~900 tokens a call, that is about 9 calls a minute across all users.</div>
+<div class="wall"><b>Resend free tier</b>100 emails a day for every sign-in code, once accounts ship.</div>
+</div>
+</div>
+</div></section>
+
+<nav class="scroll" aria-label="Sections"><a href="#audit">Audit</a><a href="#failure">What breaks first</a><a href="#drift">Web vs iOS drift</a><a href="#tax">Latency and security tax</a><a href="#cost">Cost today</a><a href="#options">Three options</a><a href="#growth">10k-100k users</a><a href="#matrix">Comparison</a><a href="#wins">This week</a></nav>
+
+<section class="band" id="audit"><div class="wrap">
+<h2>Part 1: Each component, and whether it earns its place</h2>
+<p>Sources: the repository at <code>master@9a845207</code>, <code>docs/decisions.md</code> and the architecture map made earlier in this session. <span class="inf">[inferred]</span> marks anything the code does not show; <span class="est">[est.]</span> marks estimates.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Component</th><th>Why it exists</th><th>Verdict</th><th>The challenge</th></tr></thead>
+<tbody id="audit-rows"></tbody></table></div>
+</div></section>
+
+<section class="band" id="failure"><div class="wrap">
+<h2>What breaks first</h2>
+<p>In order of likelihood. The first two fail at today's traffic, not only at 10x.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Scenario</th><th>First failure</th><th>Why, in the code</th><th>Blast radius</th></tr></thead><tbody id="fail-rows"></tbody></table></div>
+</div></section>
+
+<section class="band" id="drift"><div class="wrap">
+<h2>Web vs iOS: duplicated logic and inconsistent behaviour</h2>
+<p>ADR-041 §4 says the API computes and the apps show results. These are the places where that rule has slipped.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Area</th><th>Web</th><th>iOS</th><th>Problem</th><th>Fix</th></tr></thead><tbody id="drift-rows"></tbody></table></div>
+</div></section>
+
+<section class="band" id="tax"><div class="wrap">
+<h2>Latency and security tax</h2>
+<ul class="tight" id="tax-list"></ul>
+</div></section>
+
+<section class="band" id="cost"><div class="wrap">
+<h2>Cost today: ~$16 a month, most of it the Apple fee</h2>
+<p>Infrastructure alone is about $7. These are list prices, because no billing data is available here (Railway and Vercel billing could not be read). The second column is what the same design costs once every free tier it outgrows is replaced by the paid tier it needs.</p>
+<div class="bars" id="cost-bars"></div>
+<div class="scroll"><table class="stack"><thead><tr><th>Component</th><th>Service today</th><th class="n">Today</th><th class="n">Unblocked</th><th>Note</th></tr></thead><tbody id="cost-rows"></tbody></table></div>
+</div></section>
+
+<section class="band" id="options"><div class="wrap">
+<h2>Part 2: Three architectures, each at or under ~$16 a month</h2>
+<p>The cap is today's cash spend. None of the options can buy Supabase Pro ($25) inside it, so each one either lives within 500 MB or moves data out of Postgres. Each table lists what it adds and what it removes.</p>
+<div class="legend"><span><i class="dot" style="background:var(--web)"></i>Web</span><span><i class="dot" style="background:var(--ios)"></i>iOS</span><span><i class="dot" style="background:var(--be)"></i>Backend / network</span><span><i class="dot" style="background:var(--st)"></i>Storage</span><span><i class="dot" style="background:var(--ext)"></i>External</span></div>
+<div class="opts" id="opts"></div>
+</div></section>
+
+<section class="band" id="growth"><div class="wrap">
+<h2>Option D: the target design for 10,000 to 100,000 users</h2>
+<p>This one has no cost cap. It is a modular monolith behind a CDN, not microservices. MonÉlu is read-heavy, its data changes once a day, and one person maintains it, so the design spends money where load actually lands (the edge, the database, the AI model) and adds no service that needs its own on-call. It combines Option A's static site, Option B's offline iPhone app and two parts of Option C (an outbox and background workers). Nothing in it is new invention.</p>
+<div class="readout" style="margin:18px 0">
+<div class="big"><div><b>~$126</b><span>per month at 10,000 monthly users <span class="est">[est.]</span></span></div><div><b>~$401</b><span>per month at 100,000 monthly users <span class="est">[est.]</span></span></div><div><b>$0.004</b><span>per monthly user at 100k, down from $0.013 at 10k</span></div></div>
+</div>
+<h3>Load it has to carry</h3>
+<p>Assumptions: 10 sessions per user per month, 15 API-backed requests per session, and peaks at 15 times the average on the evening of a high-profile vote <span class="est">[est.]</span>.</p>
+<div class="scroll"><table><thead><tr><th>Monthly users</th><th class="n">Requests / month</th><th class="n">Average req/s</th><th class="n">Peak req/s</th><th class="n">Reaching the API (5% after CDN + device)</th><th class="n">Chat questions / month</th></tr></thead><tbody>
+<tr><td><b>Today (est.)</b></td><td class="n">&lt;0.5 M</td><td class="n">&lt;0.2</td><td class="n">~3</td><td class="n">mostly all</td><td class="n">&lt;1,000</td></tr>
+<tr><td><b>10,000</b></td><td class="n">1.5 M</td><td class="n">0.6</td><td class="n">~9</td><td class="n">~0.5 req/s peak</td><td class="n">~3,000</td></tr>
+<tr><td><b>100,000</b></td><td class="n">15 M</td><td class="n">5.8</td><td class="n">~90</td><td class="n">~5 req/s peak</td><td class="n">~30,000</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px">The point of the numbers: once reads are served from the CDN and the phone, even 100,000 users send the origin less traffic than today's single process can handle, if the pool waits instead of failing. What actually needs money at that scale is the database size (the full legislature), the AI model, and email for sign-in codes.</p>
+<div class="opt" style="margin-top:18px">
+<figure style="margin:0"><div class="fig" data-src="D"><pre>loading</pre></div><figcaption>Option D: reads end at the edge or on the device; the API handles writes, chat and cache misses; workers handle everything slow.</figcaption></figure>
+</div>
+<h3>Each layer and why it is there</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Layer</th><th>Choice</th><th>Why this and not something bigger</th><th>Changes at 100k</th></tr></thead><tbody>
+<tr><td><i class="dot" style="background:var(--web)"></i><b>Web</b></td><td>Static Next.js export on Cloudflare Pages, rebuilt per ingestion, with client-side islands for chat, search and account</td><td>Data changes once a day, so a page rendered at request time does work nobody asked for. No server runtime to scale or bill.</td><td>Nothing. Builds go incremental (changed entities only) once the page count passes Pages' file limit.</td></tr>
+<tr><td><i class="dot" style="background:var(--ios)"></i><b>iOS</b></td><td>SQLite store hydrated from a daily snapshot, deltas by ingestion id, follows local first and synced; supabase-swift session in the Keychain; push through APNs</td><td>Opens instantly with no signal, and most screens make no request at all. That is what makes 100k users cheap.</td><td>Snapshot split by legislature year to stay a few MB.</td></tr>
+<tr><td><i class="dot" style="background:var(--be)"></i><b>Edge</b></td><td>Cloudflare Workers Paid: cache keys versioned by ingestion id, <code>stale-if-error</code>, WAF rate limits keyed by IP plus install id</td><td>Versioned keys mean no purges: a new ingestion id makes new URLs, so stale data cannot linger. Rate limiting moves off the origin.</td><td>Request overage at $0.30 per million.</td></tr>
+<tr><td><i class="dot" style="background:var(--be)"></i><b>API</b></td><td>The same FastAPI app as one modular monolith, in an EU region, 2 to 4 replicas, async pool behind Supavisor, gzip, OpenTelemetry</td><td>One codebase and one deploy. The modules (public reads, account, chat, iOS screen endpoints) are folders, not services.</td><td>3 to 4 replicas; autoscale on CPU.</td></tr>
+<tr><td><i class="dot" style="background:var(--be)"></i><b>Workers</b></td><td>A second process from the same image, consuming pgmq: read-model projector, chat jobs, notification fan-out, email</td><td>Anything slow or retryable leaves the request path. pgmq lives in the existing Postgres, so there is no new queue vendor.</td><td>A second worker replica during evening peaks.</td></tr>
+<tr><td><i class="dot" style="background:var(--st)"></i><b>Shared state</b></td><td>Upstash Redis: rate-limit counters, JWKS, AI answer cache by normalised question, idempotency keys</td><td>Replaces the in-memory state that breaks when there is more than one replica (today's SlowAPI and account limiter).</td><td>Higher request tier.</td></tr>
+<tr><td><i class="dot" style="background:var(--st)"></i><b>Database</b></td><td>Supabase Pro in the EU: full legislature, daily backups plus PITR, <code>app_private</code> role kept, pgvector</td><td>Removes the 500 MB horizon, which is today's biggest product limit. Postgres handles 100k users easily when reads are cached upstream.</td><td>Medium compute plus one read replica for the dbt build and analytics, so batch work never slows user queries.</td></tr>
+<tr><td><i class="dot" style="background:var(--ext)"></i><b>AI</b></td><td>Groq paid tier as primary, OpenAI as automatic fallback, answers cached, a monthly budget cap that switches chat off through <code>/app/config</code></td><td>Chat is the only cost that grows with every user action. Caching plus a cap keeps a viral week from becoming a viral bill.</td><td>Budget about $60 a month [est.].</td></tr>
+<tr><td><i class="dot" style="background:var(--ext)"></i><b>Email, monitoring</b></td><td>Resend Pro for sign-in codes and digests; Sentry Team on web, API and iOS; Better Stack free uptime</td><td>Resend's free 100 a day runs out at a few hundred daily sign-ins. iOS crashes currently go unreported.</td><td>Resend's next tier if digests ship.</td></tr>
+</tbody></table></div>
+<h3>Itemised monthly cost</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Line item</th><th class="n">10k users</th><th class="n">100k users</th><th>Basis</th></tr></thead><tbody id="d-cost"></tbody></table></div>
+<h3>Scaling triggers inside Option D</h3>
+<ul class="tight">
+<li><b>Origin p95 above 300 ms or CPU above 70% for 15 minutes:</b> add an API replica.</li>
+<li><b>Database CPU above 60% during ingestion:</b> move the dbt build to the read replica.</li>
+<li><b>AI spend reaches 80% of the monthly cap:</b> switch chat to cached answers only, through <code>/app/config</code>.</li>
+<li><b>More than 1 million users, or a commercial API customer with an SLA:</b> this is when Option C's per-client BFFs and separate read stores start paying for themselves. Not before.</li>
+</ul>
+<h3>Path from today</h3>
+<p>About 10 to 14 weeks, in an order where each step pays off on its own: the three wins this week, then Option A (domain, static site, API behind the CDN), then accounts with Redis and pgmq, then the iPhone snapshot and device store, then Supabase Pro and the full-legislature backfill. That last step is the one ADR-053 already planned, and it needs no engineering.</p>
+</div></section>
+
+<section class="band" id="matrix"><div class="wrap">
+<h2>Part 3: Trade-off matrix and migration verdict</h2>
+<p>Latency figures are p95 estimates for a reader in France <span class="est">[est.]</span>. Railway's region is not set in <code>railway.json</code> <span class="inf">[inferred: US default]</span>; if it is in the EU, every origin figure drops by about 100 ms.</p>
+<div class="scroll"><table><thead><tr><th></th><th class="n">Monthly cost</th><th class="n">P95 web page</th><th class="n">P95 iOS screen</th><th>iOS offline</th><th>Ops complexity</th><th class="n">Migration</th></tr></thead><tbody id="mx-rows"></tbody></table></div>
+<div class="verdict"><p><b>Do A first, then B's iOS pieces, and hold C behind a trigger.</b> A fixes the failure that has already happened (the web host) and removes the most fragile machinery (ISR, cache tags, the revalidate webhook) without raising the bill. B's iOS work (offline snapshot, a store on the device, an edge cache for the API) fits on top of A as separate steps, because A already puts a CDN on your domain. C is the right shape once there are real users or a paying API customer, but today it would be cargo-cult architecture: event-driven pipelines carrying one batch job a day.</p><p><b>Where this ends up:</b> A, then B, then the paid tiers is exactly the path to Option D. Each step is useful on its own, so you can stop at any point without stranded work, and spend money only when the user count asks for it.</p>
+<p><b>Triggers to revisit:</b> the database passes 400 MB (already alerted by <code>check_db_size.py</code>), donation income covers Supabase Pro, Cloudflare Workers passes 100,000 requests a day, or chat is turned off by Groq limits more than once a week.</p></div>
+</div></section>
+
+<section class="band" id="wins"><div class="wrap">
+<h2>Top 3 wins this week, at zero extra cost</h2>
+<div class="wins" id="wins-list"></div>
+</div></section>
+
+<section class="band"><div class="wrap"><footer>Prepared 2026-12-09 from a read-only review. No application code was changed. Prices: Railway Hobby $5 a month including $5 of usage; Vercel Pro $20 a seat; Supabase Pro $25; Apple Developer Program $99 a year; Cloudflare Pages, Workers and R2 free tiers as published in 2026 <span class="est">[check before buying]</span>.</footer></div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rich=s=>esc(s).replace(/\[inferred[^\]]*\]/g,m=>`<span class="inf">${m}</span>`).replace(/\[est\.\]/g,'<span class="est">[est.]</span>').replace(/`([^`]+)`/g,'<code>$1</code>');
+const $=s=>document.querySelector(s);
+
+/* scale */
+{const max=70,s=$('#scale');let h='';for(let v=0;v<=max;v+=10)h+=`<i class="tk" style="left:${v/max*100}%"></i><span class="lab" style="left:${v/max*100}%;transform:translateX(${v===0?0:v===max?-100:-50}%)">$${v}</span>`;
+ h+=`<span class="ptr" style="left:${16/max*100}%"></span><span class="pl" style="left:${16/max*100}%;color:var(--ptr)">today, the cap</span>`;
+ h+=`<span class="ptr2" style="left:${63.55/max*100}%"></span><span class="pl" style="left:calc(${63.55/max*100}% - 8.6em)">unblocked</span>`;s.innerHTML=h;}
+
+const AUD=[
+['web','Vercel + Next.js ISR + tag revalidation','SEO pages for 577 deputies and thousands of votes, and data that changes once a weekday.','cut','The data changes once a day, at 06:00 UTC. ISR is built for data that changes often. ADR-039 and the `cacheTags.ts` machinery exist mainly to keep ISR from overspending, and it overspent anyway (460,903 against 200,000 writes). A static build after each ingestion gives the same pages with no runtime, no write units and no webhook.'],
+['web','Browser calls to the API (chat, `VotesClient` with SWR)','Interactive features cannot be pre-rendered.','keep','Justified. But they go to a second origin (`*.up.railway.app`), which costs an extra DNS lookup and TLS handshake, triggers CORS preflights on POST, and is the cross-site problem ADR-040 §4 works around. Fix it by putting the API on a subdomain of the site domain (#419).'],
+['web','PWA service worker (`next-pwa`)','Offline page and installability.','fix','The plugin\'s default runtime caching [inferred] adds a third cache in front of ISR and the API, and is a classic source of "I still see yesterday" bugs. Limit it to the offline page, static assets and the follow list.'],
+['be','FastAPI on one Railway replica, one uvicorn process','One API for web, iOS and public API keys.','fix','The right shape. But the public pool is a `ThreadedConnectionPool(2, 10)` whose `getconn()` raises `PoolError` when exhausted instead of waiting (`api/db.py`). Sync routes run in a pool of 40 threads, so the 11th concurrent database request fails with a 500. There is no gzip middleware either.'],
+['be','SlowAPI, keyed by IP','Abuse protection for a free public API.','fix','Keyed by `get_remote_address`. Many iPhone users share one IP through carrier NAT, and every Vercel render of a site page shares Vercel\'s outbound IPs, with no API key in `lib/api.ts`. 30 requests a minute per IP is a ceiling for crowds, not for individuals.'],
+['be','Two Postgres pools and roles (public, `app_private`)','Keeps account data out of reach of public-route bugs (ADR-040).','keep','Genuine defence in depth for a privacy-sensitive civic product. Keep it in every option.'],
+['st','Supabase Free (Postgres + pgvector + Auth)','Free managed Postgres with pgvector and auth from one vendor.','fix','The 500 MB cap is a product limitation, not a technical one: it decides how much history readers can see. `vote_positions` (~715,000 rows) dominates the space. Every option has to either pay for more space or move bulky read data out of Postgres.'],
+['st','dbt marts','Precomputes scorecards and alignment so the API does not compute them per request.','keep','The best decision in the stack: heavy computation runs once a day, in batch. One weakness: a fresh deploy without marts answers 503 (`MART_UNAVAILABLE`).'],
+['be','RAG: pgvector, OpenAI embeddings, Groq answers','Chat and fact-checking over voting records.','fix','Two AI vendors for one feature is acceptable, since OpenAI costs ~$0.30 a month. The single point of failure is Groq\'s free tier. There is a kill switch in `/app/config` (good), but no answer cache, so the same popular question costs tokens every time.'],
+['be','GitHub Actions cron (ingest, embed, dbt, revalidate)','Daily batch with no always-on scheduler. Airflow was correctly retired (ADR-006).','keep','Right-sized and free on a public repo. It is the single writer, so its failure means stale data rather than downtime. Make the end of each run the trigger for publishing the site (Option A).'],
+['ios','OpenAPI-generated Swift client','A typed contract with an app that cannot be redeployed instantly.','keep','Genuine necessity. It catches API drift at build time, unlike the hand-written web types.'],
+['ios','`URLCache` (5 min) + in-memory `LoadCache`','Faster screen switches and lighter launches.','fix','Two caches, and neither works offline: after 5 minutes `URLCache` revalidates and fails with no network, and `LoadCache` is lost when the app quits. 64 MB of good data sits on disk unused when the network drops.'],
+['ios','`UserDefaults` follows, `MonEluAccount` stub','Follows stay anonymous until accounts ship (ADR-041 feed §2).','keep','Fine for now. When accounts ship, follows exist in three copies (web localStorage, iOS UserDefaults, server) with no merge rule written down.'],
+['ext','Geocoding called from both clients (`data.geopf.fr`, `geo.api.gouv.fr`)','Find my deputy from an address or postal code.','fix','Each client has its own implementation (`address.ts` 57 lines, `AddressLookup.swift` 198 lines), even though the API already has `/circonscriptions/locate`. Two clients means two sets of edge cases.'],
+['ext','Sentry, uptime checker','Error and availability monitoring.','keep','Free and privacy-scrubbed. The iOS app has no crash reporting beyond App Store Connect [inferred].']];
+$('#audit-rows').innerHTML=AUD.map(([l,c,w,v,ch])=>`<tr><td><i class="dot" style="background:var(--${l})"></i><b>${rich(c)}</b></td><td>${rich(w)}</td><td><span class="v ${v}">${{keep:'Keep',fix:'Fix',cut:'Replace'}[v]}</span></td><td>${rich(ch)}</td></tr>`).join('');
+
+const FAIL=[
+['10x spike on the API (one viral vote)','500 errors from `PoolError`','Pool max 10, `getconn()` does not wait, 40 sync threads. A slow mart query plus a burst exhausts it within seconds.','Every iOS screen and every website ISR miss.'],
+['A crowd on one carrier, or a new-scrutin site purge','429 errors','30 requests a minute per IP (`tiered_limit(30)`). Vercel renders and phones behind carrier NAT share IPs.','Pages rebuilt after a purge, and users on the same carrier.'],
+['Vercel (already happened)','Site cannot deploy','Hobby limits. The site depends on one free account with no fallback host.','The whole website, and the iOS universal links served by `/.well-known/apple-app-site-association`.'],
+['Database reaches 500 MB','Ingestion writes fail','Free tier. `check_db_size.py` warns at 400 MB.','Data stops updating. Reads keep working.'],
+['Groq rate limit or outage','Chat and fact-check fail','8,000 tokens a minute on the free tier, and no answer cache.','The Ask tab on iOS and `/chat` on the web. Kill switch: `/app/config`.'],
+['Slow 3G or packet loss on iPhone','Spinners, then errors','No gzip on JSON. `GET /votes/{id}` returns every deputy\'s position. `RetryMiddleware` retries the full payload. No stale fallback.','Vote detail and long lists.'],
+['Scaling out to 2 API replicas','Limits double, JWKS fetched twice','SlowAPI and the account rate limiter use in-memory storage per process.','Rate limits become wrong, quietly, rather than failing.']];
+$('#fail-rows').innerHTML=FAIL.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<b>'+rich(c)+'</b>':rich(c)}</td>`).join('')}</tr>`).join('');
+
+const DR=[
+['Hemicycle layout','`lib/hemicycle.ts` (186 lines)','`MonEluCore/Hemicycle.swift` (201 lines)','Seat geometry computed twice. Change it in one place and the charts disagree.','API returns seat order and party blocks; clients only draw.'],
+['Summary label','`lib/summaryLabel.ts`','`Votes/SummaryLabel.swift`','The same rule for "AI summary vs official text" is coded twice.','API returns the label text with `summary_basis`.'],
+['Postal code and address lookup','`lib/postal.ts`, `lib/address.ts`','`PostalCode.swift`, `AddressLookup.swift`','Two third-party integrations to maintain, and different error handling.','Proxy both through `/circonscriptions/locate` and cache responses at the edge.'],
+['Reference data (departments, calendar)','`lib/departments.ts` (175 lines)','`ReferenceData.swift`, `ElectionCalendar.swift`','Static lists drift between releases.','Serve once from `/app/config` or a static JSON file published with the site.'],
+['Data types','Hand-written, `Vote.voted_at` typed non-null','Generated from OpenAPI, then mapped','The web types hide nulls the API sends (see the map\'s mismatch table).','Generate web types from the same `openapi.json` (`openapi-typescript`).'],
+['Follows','One deputy in `localStorage`','A list in `UserDefaults`','Different limits, and no plan for syncing with the server table.','One rule: a list, local first, synced as a set when signed in.'],
+['Freshness','ISR: daily timer plus a purge after ingestion','`URLCache`: 5 min','For hours after a failed purge, the site and the app can show different data.','Use one version marker (the last ingestion id) on every response, so either client can tell when it is out of date.'],
+['Auth (planned)','Session cookie held by the Next.js server','Bearer token in the Keychain','Two flows by design. The web flow needs a server runtime just to relay tokens.','API on a site subdomain sets its own httpOnly cookie (same-site). Then the web needs no relay and can be static.'],
+['Feed requests','No feed page','`GET /feed?deputies=…&themes=…`','Each user\'s follow set gives a unique URL, so nothing can be cached at a CDN.','Fetch one cacheable feed per deputy and merge on the device.']];
+$('#drift-rows').innerHTML=DR.map(r=>`<tr>${r.map((c,i)=>`<td>${i===0?'<b>'+rich(c)+'</b>':rich(c)}</td>`).join('')}</tr>`).join('');
+
+const TAX=[
+'**Cross-provider hop on every site cache miss:** browser → Vercel → Railway over the public internet, with a TLS handshake each time a connection is not reused. A static build pays this once a day at build time instead of on each miss.',
+'**Second origin for the browser:** chat and the vote list call `*.up.railway.app` directly. That adds DNS and TLS on the first call and a CORS preflight before every POST to `/search`. Fixed for free by serving `api.<domain>` behind the same CDN.',
+'**Planned web sign-in relays every account call through Next.js** (browser → Next → FastAPI). The XSS reasoning is sound, but an httpOnly, `SameSite=Lax` cookie set by an API on the same site gives the same protection with one less hop and no server runtime for the website.',
+'**Uncompressed JSON:** no `GZipMiddleware` in `api/main.py`, and Railway\'s edge does not compress by default [inferred]. Vote detail with 577 positions is several times larger than it needs to be on 3G.',
+'**Chatty iOS screens:** `DeputiesService` exposes profile, scorecard, recent votes, alignment and dissident votes as separate calls, so a profile screen makes up to five requests. Even when they run in parallel, on a lossy link the slowest one decides when the screen is complete, and each one can fail on its own. A composite screen endpoint (Option C) or a local snapshot (Option B) removes it.',
+'**Security, good:** ES256/RS256 only with no shared secret, a restricted role, a per-subject account limit, PII stripped before Sentry, query strings removed from access logs. **To watch:** `--forwarded-allow-ips=\'*\'` trusts any `X-Forwarded-For`, so if anything other than Railway\'s edge can reach the container, an attacker can pick their own rate-limit bucket.'];
+$('#tax-list').innerHTML=TAX.map(t=>`<li>${rich(t).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}</li>`).join('');
+
+const COST=[
+['Compute','Railway Hobby, FastAPI, 1 replica',7,7,'be','$5 plan includes $5 of usage. ~0.5 GB RAM, always on [est.]'],
+['Web hosting / CDN / bandwidth','Vercel Hobby',0,20,'web','Blocked. Pro is $20 a seat, and Hobby rules out commercial use.'],
+['Database + vector','Supabase Free',0,25,'st','Pro is needed to hold the full legislature (>500 MB).'],
+['Auth + email','Supabase Auth, Resend Free',0,0,'st','Not live yet. Resend\'s 100 a day is enough at launch.'],
+['AI inference','Groq free tier',0,2,'ext','Pay-as-you-go once past the free limit, a few dollars [est.]'],
+['Embeddings','OpenAI text-embedding-3-small',0.3,0.3,'ext','$0.006 per full re-index, daily, plus question embeddings.'],
+['Monitoring','Sentry Developer, uptime free tier',0,0,'ext','Free tiers are enough.'],
+['CI / cron','GitHub Actions',0,0,'be','Public repository, so minutes are free, macOS included.'],
+['App distribution','Apple Developer Program',8.25,8.25,'ios','$99 a year.'],
+['Domain','Not bought yet (#419)',0,1,'ext','Required for sign-in email and the API subdomain.']];
+const tot=COST.reduce((a,r)=>a+r[2],0),tot2=COST.reduce((a,r)=>a+r[3],0),mx=Math.max(...COST.map(r=>r[3]));
+$('#cost-bars').innerHTML=COST.filter(r=>r[3]>0).map(r=>`<div class="bar"><span>${esc(r[0])}</span><div class="t" title="unblocked $${r[3]}"><div class="f" style="width:${r[3]/mx*100}%;background:color-mix(in srgb,var(--${r[4]}) 30%,transparent);position:relative"><div class="f" style="width:${r[3]?r[2]/r[3]*100:0}%;background:var(--${r[4]})"></div></div></div><span class="a">$${r[2].toFixed(2)} / $${r[3]}</span></div>`).join('')+`<div class="hint" style="font-size:13px;color:var(--mute)">Solid: today. Faded: the same component on a tier that will not block or cap it.</div>`;
+$('#cost-rows').innerHTML=COST.map(r=>`<tr><td><i class="dot" style="background:var(--${r[4]})"></i>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">$${r[2].toFixed(2)}</td><td class="n">$${r[3].toFixed(2)}</td><td>${rich(r[5])}</td></tr>`).join('')+`<tr><td><b>Total</b></td><td></td><td class="n"><b>$${tot.toFixed(2)}</b></td><td class="n"><b>$${tot2.toFixed(2)}</b></td><td>Today's spend is the cap for Part 2.</td></tr>`;
+
+const CL=`
+classDef web fill:#2f6fde,stroke:#1d4fa8,color:#fff
+classDef ios fill:#c2255c,stroke:#8f1a44,color:#fff
+classDef be fill:#e04400,stroke:#a33200,color:#fff
+classDef st fill:#0f8b8d,stroke:#0a6466,color:#fff
+classDef ext fill:#5b5f66,stroke:#3d4045,color:#fff`;
+/*D*/
+const DA=`flowchart LR
+WEB["Browser<br/>static pages + chat"]:::web
+IOS["iOS app<br/>OpenAPI client"]:::ios
+subgraph CF["Cloudflare (free)"]
+PAGES["Pages: static site<br/>rebuilt daily"]:::web
+DNS["DNS + CDN<br/>api.domain proxied"]:::be
+end
+subgraph RW["Railway Hobby"]
+API["FastAPI, 2 workers<br/>async pool, gzip"]:::be
+end
+subgraph SB["Supabase Free"]
+PG[("Postgres + pgvector<br/>public + app_private")]:::st
+AUTH["Supabase Auth"]:::ext
+end
+GHA["GitHub Actions<br/>ingest, dbt, next build"]:::be
+GROQ["Groq"]:::ext
+WEB -->|"HTTPS HTML, cached"| PAGES
+WEB -->|"REST JSON, same site"| DNS
+IOS -->|"REST JSON"| DNS
+DNS -->|"origin pull"| API
+API -->|"SQL"| PG
+API -->|"JWKS"| AUTH
+API -->|"chat"| GROQ
+GHA -->|"upsert + dbt"| PG
+GHA -->|"build with API key, deploy"| PAGES
+${CL}`;
+const DB=`flowchart LR
+subgraph DEV["Devices"]
+WEB["Browser<br/>SW + IndexedDB follows"]:::web
+IOS["iOS app<br/>SQLite store, offline first"]:::ios
+end
+subgraph EDGE["Cloudflare (free)"]
+PAGES["Pages: static site"]:::web
+WK["Worker: API cache<br/>stale-while-revalidate"]:::be
+R2[("R2: daily snapshot<br/>deputies, votes, scorecards")]:::st
+end
+subgraph RW["Railway (origin, minimum plan)"]
+API["FastAPI<br/>writes, chat, account sync"]:::be
+end
+subgraph SB["Supabase Free"]
+PG[("Postgres + pgvector")]:::st
+end
+GHA["GitHub Actions<br/>ingest, dbt, snapshot, build"]:::be
+WEB -->|"HTML"| PAGES
+WEB -->|"REST reads"| WK
+IOS -->|"GET snapshot + ETag"| R2
+IOS -->|"REST reads, misses only"| WK
+IOS -->|"POST follows sync, chat"| API
+WK -->|"miss"| API
+API -->|"SQL"| PG
+GHA -->|"upsert + dbt"| PG
+GHA -->|"publish snapshot"| R2
+GHA -->|"deploy"| PAGES
+GHA -.->|"purge"| WK
+${CL}`;
+const DC=`flowchart LR
+WEB["Browser"]:::web
+IOS["iOS app"]:::ios
+subgraph READ["Read side (no database at request time)"]
+CDN["Cloudflare CDN"]:::be
+RM[("R2 read models<br/>per vote, deputy, screen")]:::st
+PAGES["Pages: web BFF output<br/>built from read models"]:::web
+end
+subgraph WRITE["Write side, Railway"]
+BFF["iOS BFF router<br/>/ios/v1/screens/*"]:::be
+CMD["Command API<br/>account, shares, chat"]:::be
+end
+subgraph DATA["Supabase Free"]
+PG[("Postgres<br/>source of truth")]:::st
+Q[("pgmq outbox<br/>changed entities")]:::st
+end
+PROJ["Projector job<br/>rebuilds changed read models"]:::be
+GHA["Ingestion"]:::be
+WEB -->|"HTML"| PAGES
+WEB -->|"GET JSON"| CDN
+IOS -->|"one call per screen"| BFF
+BFF -->|"compose"| CDN
+CDN --> RM
+IOS -->|"writes"| CMD
+WEB -->|"writes"| CMD
+CMD -->|"SQL + outbox row"| PG
+GHA -->|"upsert"| PG
+PG --> Q
+Q -->|"consume"| PROJ
+PROJ -->|"write JSON"| RM
+PROJ -->|"rebuild changed pages"| PAGES
+${CL}`;
+const DD=`flowchart LR
+subgraph DEV["Devices"]
+WEB["Browser<br/>static pages + islands"]:::web
+IOS["iOS app<br/>SQLite store, Keychain session"]:::ios
+end
+subgraph EDGE["Cloudflare"]
+PAGES["Pages<br/>static site"]:::web
+WK["Workers<br/>versioned cache, WAF limits"]:::be
+R2[("R2<br/>snapshots + read models")]:::st
+end
+subgraph APP["Railway EU"]
+API["FastAPI modular monolith<br/>2-4 replicas"]:::be
+WKR["Workers<br/>projector, chat, push, email"]:::be
+end
+subgraph DATA["Data"]
+PG[("Supabase Pro EU<br/>primary + PITR")]:::st
+RR[("Read replica<br/>dbt + analytics")]:::st
+Q[("pgmq outbox")]:::st
+RD[("Upstash Redis<br/>limits, JWKS, answer cache")]:::st
+end
+subgraph EXT["Third parties"]
+AUTH["Supabase Auth"]:::ext
+LLM["Groq, fallback OpenAI"]:::ext
+MAIL["Resend"]:::ext
+APNS["APNs"]:::ext
+OBS["Sentry + OpenTelemetry"]:::ext
+end
+GHA["GitHub Actions<br/>ingest, dbt, build"]:::be
+WEB -->|"HTML"| PAGES
+WEB -->|"REST reads"| WK
+IOS -->|"snapshot + deltas"| R2
+IOS -->|"REST misses"| WK
+WK -->|"miss"| API
+WK --> R2
+WEB -->|"writes, chat"| API
+IOS -->|"writes, chat, sync"| API
+API -->|"SQL"| PG
+API --> RD
+API -->|"JWKS"| AUTH
+API -->|"enqueue"| Q
+Q --> WKR
+WKR -->|"read models"| R2
+WKR -->|"chat"| LLM
+WKR -->|"codes, digests"| MAIL
+WKR -->|"alerts"| APNS
+PG -.->|"replication"| RR
+GHA -->|"upsert"| PG
+GHA -->|"dbt"| RR
+GHA -->|"deploy"| PAGES
+API -.-> OBS
+${CL}`;
+/*END*/
+
+const OPTS=[
+{k:'A',name:'Radical simplification',cost:15.4,src:DA,
+ sum:'Two moving parts at request time: a static site on a CDN, and the existing API behind the same CDN on your domain. The daily ingestion job also builds and publishes the site, so there is no ISR, no cache tags, no revalidate webhook and no Vercel.',
+ adds:['Cloudflare Pages for the static site, and Cloudflare DNS/CDN proxying `api.<domain>`','`output: export` build in the ingestion workflow after dbt, using an API key so the build is not rate-limited','`GZipMiddleware`, 2 uvicorn workers, a pool that waits for a connection instead of raising'],
+ removes:['Vercel, ISR, `cacheTags.ts`, `/api/revalidate`, ADR-039\'s scoping logic','Route handlers rewritten as files generated at build time (`flux.xml`, `llms.txt`, `md/*`, AASA, portraits)','The browser\'s second origin and CORS preflights (API on the same site)'],
+ items:[['Railway, FastAPI (RAG imported lazily to cut RAM)','6.00'],['Cloudflare Pages + DNS/CDN','0.00'],['Supabase Free','0.00'],['OpenAI embeddings','0.30'],['Domain (#419), needed anyway','0.85'],['Apple Developer','8.25']],
+ risk:'Pages with live query parameters (vote list filters, search) become client-side fetches. Planned web sign-in needs the API to set its own same-site cookie (amends ADR-040 §4). Cloudflare Pages allows 20,000 files per deployment; about 10,000 pages today, including `.md` twins [est.].'},
+{k:'B',name:'Edge-first and local-first',cost:14.4,src:DB,
+ sum:'Reads move to the edge and onto the device. The iPhone app downloads a compressed daily snapshot of deputies, votes, summaries and scorecards, keeps it in SQLite, and opens instantly with or without signal. A Cloudflare Worker caches API reads with stale-while-revalidate, so Railway becomes an origin that handles writes, chat and cache misses.',
+ adds:['Daily snapshot (gzip JSON or SQLite, a few MB [est.]) on R2 with an ETag, so a phone downloads it only when it changed','iOS SQLite store (GRDB or SwiftData) behind the existing service protocols, so screens do not change','Worker in front of the API: `stale-while-revalidate=86400`, `stale-if-error=604800`, purged by ingestion','Follows local first on both clients, synced to `/account/follows` as a set when signed in'],
+ removes:['`LoadCache` (the device store replaces it)','Most of Railway\'s read traffic, so it can stay at the plan minimum','Per-IP rate limiting on cacheable GETs (the edge absorbs them)'],
+ items:[['Railway origin at the plan minimum','5.00'],['Cloudflare Pages, Worker (100,000 req/day), R2 (10 GB)','0.00'],['Supabase Free','0.00'],['OpenAI embeddings','0.30'],['Domain','0.85'],['Apple Developer','8.25']],
+ risk:'Past 100,000 Worker requests a day, Workers Paid is $5 a month, which goes over the cap. Positions per vote stay on demand to keep the snapshot small. It adds a second data path to test: snapshot vs live API.'},
+{k:'C',name:'High-scale and modular',cost:15.4,src:DC,
+ sum:'Reads and writes split. Ingestion and user writes add rows to a Postgres outbox (pgmq, free in Supabase). A projector rebuilds only the affected JSON read models in R2, which the CDN serves without touching the database. The web BFF is the build step that renders pages from read models. The iOS BFF is a thin router that serves one composed payload per screen.',
+ adds:['pgmq outbox and a projector job (GitHub Actions on dispatch, or a Railway cron)','R2 read models keyed by entity and screen, versioned by ingestion id','`/ios/v1/screens/{home,deputy,vote}`: one request per screen instead of up to five','Command API limited to accounts, shares, feedback and chat'],
+ removes:['Request-time SQL for public reads, so a viral vote never reaches Postgres','The 500 MB pressure from caching layers; read models live in R2'],
+ items:[['Railway: command API + iOS BFF','6.00'],['Cloudflare CDN + R2 + Pages','0.00'],['Supabase Free, incl. pgmq','0.00'],['OpenAI embeddings','0.30'],['Domain','0.85'],['Apple Developer','8.25']],
+ risk:'The most code and the most new failure modes: projector lag, read models out of sync with the source, replays. At one batch a day it does work that a nightly static build already does. Worth it with a paying API customer or sustained traffic, not before.'}];
+
+$('#opts').innerHTML=OPTS.map(o=>`<article class="opt" id="opt-${o.k}"><header><h3 style="margin:0">Option ${o.k}: ${esc(o.name)}</h3><b>$${o.cost.toFixed(2)}<span style="font-size:14px;font-weight:400;color:var(--mute)"> / month</span></b></header>
+<p style="margin-top:8px">${rich(o.sum)}</p>
+<div class="cols"><figure style="margin:0"><div class="fig" data-src="${o.k}"><pre>${esc(o.src)}</pre></div><figcaption>Option ${o.k}: how data moves between the clients, the edge, the API and storage.</figcaption></figure>
+<div class="side"><table><thead><tr><th>Line item</th><th class="n">$/month</th></tr></thead><tbody>${o.items.map(([a,b])=>`<tr><td>${esc(a)}</td><td class="n">${b}</td></tr>`).join('')}<tr><td><b>Total, cap $15.55</b></td><td class="n"><b>${o.cost.toFixed(2)}</b></td></tr></tbody></table><div>
+<h3 style="margin-top:0">Adds</h3><ul class="tight">${o.adds.map(a=>`<li>${rich(a)}</li>`).join('')}</ul>
+<h3>Removes</h3><ul class="tight">${o.removes.map(a=>`<li>${rich(a)}</li>`).join('')}</ul>
+<p style="font-size:14.5px"><b>Risk:</b> ${rich(o.risk)}</p></div></div></div></article>`).join('');
+
+const MX=[
+['Today','$15.55','~150 ms hit, ~1.4 s miss','~800 ms; ~2.5 s on 3G','Low (5 min URLCache)','3 of 5: Vercel + Railway + Supabase + ISR tags','0 weeks'],
+['A: Radical simplification','$15.40','~90 ms','~650 ms; ~1.8 s on 3G with gzip','Low, Medium with win 2','2 of 5: one CDN, one API, one database','2 to 3 weeks'],
+['B: Edge-first, local-first','$14.40','~80 ms','~50 ms local; ~120 ms edge hit','High (snapshot on device)','4 of 5: snapshot pipeline and two read paths','6 to 8 weeks'],
+['D: 10k-100k users (uncapped)','$126 / $401','~70 ms','~40 ms local; ~100 ms edge hit','High (snapshot, device store, push)','3 of 5: one API, one worker, managed everything','10 to 14 weeks'],
+['C: High-scale, modular','$15.40','~90 ms','~250 ms (one call per screen at the edge)','Medium (cached read models)','5 of 5: outbox, projector, read models, BFF','8 to 12 weeks']];
+$('#mx-rows').innerHTML=MX.map((r,i)=>`<tr${i===1?' style="background:color-mix(in srgb,var(--ptr) 7%,transparent)"':''}>${r.map((c,j)=>`<td class="${[1,2,3,6].includes(j)?'n':''}">${j===0?'<b>'+esc(c)+'</b>':esc(c)}</td>`).join('')}</tr>`).join('');
+
+const DCOST=[
+['Cloudflare Workers Paid, Pages, R2','5.00','7.00','$5 base, 10 M requests included, $0.30 per extra million'],
+['Railway Pro, EU: API replicas + worker','25.00','80.00','$20 plan with $20 usage; 2 x 1 GB at 10k, 4 x 1 GB + worker at 100k [est.]'],
+['Supabase Pro, EU','25.00','145.00','Pro $25; at 100k Medium compute plus a read replica [est.]'],
+['Upstash Redis','5.00','20.00','Pay as you go [est.]'],
+['AI: Groq + OpenAI fallback','10.00','60.00','~2,000 tokens per question, cache hit rate ~40% [est.]'],
+['OpenAI embeddings','1.00','5.00','Full legislature corpus, daily re-index'],
+['Resend Pro','20.00','35.00','50,000 emails, then the next tier for digests'],
+['Sentry Team (web, API, iOS)','26.00','40.00','Event volume grows with users'],
+['Apple Developer','8.25','8.25','$99 a year'],
+['Domain','1.00','1.00','#419'],
+['Uptime (Better Stack free)','0.00','0.00','Free tier']];
+document.querySelector('#d-cost').innerHTML=DCOST.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">$${r[1]}</td><td class="n">$${r[2]}</td><td>${rich(r[3])}</td></tr>`).join('')+`<tr><td><b>Total</b></td><td class="n"><b>$${DCOST.reduce((a,r)=>a+ +r[1],0).toFixed(2)}</b></td><td class="n"><b>$${DCOST.reduce((a,r)=>a+ +r[2],0).toFixed(2)}</b></td><td>About 8 times and 26 times today's bill.</td></tr>`;
+const WINS=[
+['1. Stop the pool from returning errors','In `api/db.py`, replace the pool\'s fail-fast `getconn()` with one that waits up to ~2 s (a semaphore sized to `maxconn`), and add `GZipMiddleware(minimum_size=1000)` in `api/main.py`. Spikes then queue instead of returning 500s, and 3G payloads shrink several times. About 30 lines, $0.'],
+['2. Let the iPhone app use its 64 MB cache offline','Send `Cache-Control: public, max-age=300, stale-while-revalidate=86400, stale-if-error=604800` from `cache_headers.py`, and on a network error in the Live services, retry once with `.returnCacheDataDontLoad`. Screens the user has already visited then open on a plane. No new storage, $0.'],
+['3. Fix the rate-limit buckets','Give the website\'s server-side fetches an API key (`X-API-Key` in `lib/api.ts`, multiplier already supported), and raise the anonymous limit on cacheable GETs from 30 to ~120 a minute while keeping `/search` and `/verify` at 10. This ends 429s from shared Vercel and carrier IPs. Config only, $0.']];
+$('#wins-list').innerHTML=WINS.map(([t,b])=>`<div class="win"><h3>${esc(t)}</h3><p style="font-size:15px;margin:0">${rich(b)}</p></div>`).join('');
+
+/* mermaid */
+const SRC=['https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js','https://unpkg.com/mermaid@10.9.1/dist/mermaid.min.js'];
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+let n=0;
+async function renderAll(){
+ const d=isDark();
+ window.mermaid.initialize({startOnLoad:false,theme:'base',securityLevel:'strict',fontFamily:'Geist, system-ui, sans-serif',
+  themeVariables:{fontSize:'14px',primaryColor:d?'#2a2c31':'#ffffff',primaryTextColor:d?'#ececee':'#111214',primaryBorderColor:d?'#4a4d55':'#9a9ea6',
+  lineColor:d?'#9a9ea6':'#5d6168',textColor:d?'#ececee':'#111214',clusterBkg:d?'rgba(255,255,255,.035)':'rgba(0,0,0,.03)',clusterBorder:d?'#3a3d44':'#c4c7cc',edgeLabelBackground:d?'#141517':'#e9eaec'},
+  flowchart:{htmlLabels:true,curve:'basis',padding:10,useMaxWidth:true}});
+ for(const el of document.querySelectorAll('.fig[data-src]')){
+  const o=OPTS.find(x=>x.k===el.dataset.src)||{k:'D',src:DD};
+  try{const {svg}=await window.mermaid.render('mm'+(++n),o.src);el.innerHTML=svg;const s=el.querySelector('svg');s.setAttribute('role','img');s.setAttribute('aria-label','Option '+o.k+' topology diagram');}
+  catch(e){el.innerHTML=`<p style="color:var(--bad);font-size:14px;margin:0 0 8px">Diagram failed to render: ${esc(e.message)}</p><pre>${esc(o.src)}</pre>`;}
+ }
+}
+const note=()=>document.querySelectorAll('.fig[data-src]').forEach(el=>{if(!el.querySelector('.off'))el.insertAdjacentHTML('afterbegin','<p class="off" style="color:var(--bad);font-size:14px;margin:0 0 8px">Mermaid could not load (offline or CDN blocked). Showing the diagram source.</p>')});
+(function load(i){if(i>=SRC.length){note();return;}const s=document.createElement('script');s.src=SRC[i];
+ s.onload=()=>window.mermaid?renderAll():load(i+1);s.onerror=()=>load(i+1);document.body.appendChild(s);})(0);
+const mo=new MutationObserver(()=>{if(window.mermaid)renderAll();});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+</body>
+</html>
