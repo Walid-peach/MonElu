@@ -5,14 +5,14 @@ Keeping it in its own module avoids circular imports.
 """
 
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 from starlette.requests import Request
 
 from api.auth import API_KEY_HEADER, resolve_api_key
+from api.client_address import client_address
 
 
 def rate_limit_key(request: Request) -> str:
-    """Bucket keyed requests by API key id, anonymous requests by IP.
+    """Bucket keyed requests by API key id, anonymous requests by trusted client address.
 
     The key's rate_limit_multiplier is embedded in the returned string so
     `tiered_limit` below can read it back without a second cache lookup.
@@ -20,7 +20,7 @@ def rate_limit_key(request: Request) -> str:
     record = resolve_api_key(request.headers.get(API_KEY_HEADER))
     if record:
         return f"apikey:{record.id}:{record.rate_limit_multiplier}"
-    return get_remote_address(request)
+    return client_address(request)
 
 
 def tiered_limit(base_per_minute: int):

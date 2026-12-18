@@ -23,4 +23,4 @@ USER monelu
 ENV PORT=8000
 EXPOSE 8000
 
-CMD ["/bin/sh", "-c", "python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["/bin/sh", "-c", "python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers"]

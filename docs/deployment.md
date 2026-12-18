@@ -5,8 +5,12 @@ Moved from the root agent instructions; nothing here is checked by a test unless
 
 Hosted on Railway. Every push to `master` triggers an auto-deploy, unless every changed file is under `ios/`: `railway.json` declares `watchPatterns` of `**` then `!/ios/**` (ADR-041 §3), and `tests/unit/test_ios_deploy_isolation.py` pins both that and `deploy.yml`'s matching `paths-ignore`. The image is built from `Dockerfile` (ADR-052): layers run from the base image to `requirements.txt` to the source, and `.dockerignore` is an allowlist, so a file the API reads at runtime must be added to both. Railway runs a Dockerfile service's start command without a shell, so `railway.json` wraps it in `/bin/sh -c`, and the image's `CMD` is the same command (`tests/unit/test_dockerfile.py`). It runs:
 ```
-python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
 ```
+Uvicorn reads no proxy header (#776, ADR-054 §2): a caller writes the left part of `X-Forwarded-For`, and Railway publishes no fixed range for its edge, so `--forwarded-allow-ips` cannot name it.
+`api/client_address.py` takes the client address from `X-Real-IP`, which Railway's edge sets to the address it accepted the connection from, and from `CF-Connecting-IP` only when that address is in Cloudflare's published ranges (`CLOUDFLARE_NETWORKS`, from https://www.cloudflare.com/ips).
+The anonymous rate limits key on that address, and `TrustedClientMiddleware` puts it, with the scheme from `X-Forwarded-Proto`, on every request.
+When Cloudflare changes its ranges, update `CLOUDFLARE_NETWORKS`; `tests/unit/test_client_address.py` pins the behavior, not the list.
 To build and run it locally: `docker build -t monelu-api .` then `docker run -p 8000:8000 --env-file .env monelu-api`, with `DATABASE_URL` naming `host.docker.internal` instead of `localhost` to reach the Docker Postgres.
 
 Health check: `GET /health` — returns DB status, record counts, `last_ingestion` timestamp, and dbt mart row counts (degrades gracefully if marts are absent), and `rag_staging_chunks` (MON-256).

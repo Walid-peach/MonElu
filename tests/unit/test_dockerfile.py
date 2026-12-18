@@ -57,6 +57,14 @@ def test_start_command_runs_through_a_shell_and_matches_cmd():
     assert "--port $PORT" in script
 
 
+def test_uvicorn_trusts_no_forwarded_header():
+    """The client address comes from api/client_address.py only (#776, ADR-054 §2)."""
+    script = _cmd()[2]
+    assert "--no-proxy-headers" in script
+    assert "--forwarded-allow-ips" not in script
+    assert "--proxy-headers" not in script.replace("--no-proxy-headers", "")
+
+
 def test_base_image_is_pinned_by_digest():
     base = next(line for line in _instructions() if line.startswith("FROM "))
     assert re.fullmatch(r"FROM python:3\.11\.\d+-slim-\w+@sha256:[0-9a-f]{64}", base)
