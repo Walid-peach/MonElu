@@ -10,6 +10,9 @@ python scripts/migrate.py && exec uvicorn api.main:app --host 0.0.0.0 --port $PO
 Uvicorn reads no proxy header (#776, ADR-054 §2): a caller writes the left part of `X-Forwarded-For`, and Railway publishes no fixed range for its edge, so `--forwarded-allow-ips` cannot name it.
 `api/client_address.py` takes the client address from `X-Real-IP`, which Railway's edge sets to the address it accepted the connection from, and from `CF-Connecting-IP` only when that address is in Cloudflare's published ranges (`CLOUDFLARE_NETWORKS`, from https://www.cloudflare.com/ips).
 The anonymous rate limits key on that address, and `TrustedClientMiddleware` puts it, with the scheme from `X-Forwarded-Proto`, on every request.
+Those headers are trusted only on a Railway deployment (`RAILWAY_SERVICE_ID` set) with no TCP proxy (`RAILWAY_TCP_PROXY_PORT` unset): a TCP proxy hands a caller's raw headers to the container, so adding one makes the API key every client on the TCP peer and log an error.
+Off Railway (`docker run`, a local uvicorn) the client is the TCP peer and the scheme is the connection's own.
+The API service is the only service in its Railway project, so no other service on the private network can set `X-Real-IP`; a new service there would be trusted the same way.
 When Cloudflare changes its ranges, update `CLOUDFLARE_NETWORKS`; `tests/unit/test_client_address.py` pins the behavior, not the list.
 To build and run it locally: `docker build -t monelu-api .` then `docker run -p 8000:8000 --env-file .env monelu-api`, with `DATABASE_URL` naming `host.docker.internal` instead of `localhost` to reach the Docker Postgres.
 

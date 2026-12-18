@@ -4,10 +4,16 @@ The client address the API acts on, taken only from a proxy it trusts (ADR-054 Â
 
 Railway publishes no fixed range for the edge that connects to the container,
 so the TCP peer cannot tell a proxy from a client. Railway's edge instead sets
-`X-Real-IP` to the address it accepted the connection from, and the container
-is reachable only through that edge or the project's private network. That
-header is the trusted hop; `X-Forwarded-For` and `Forwarded` are never read,
-because a caller writes their left part.
+`X-Real-IP` to the address it accepted the connection from. That header is the
+trusted hop; `X-Forwarded-For` and `Forwarded` are never read, because a caller
+writes their left part.
+
+Headers are trusted only on the one ingress path known to pass through that
+edge: a Railway deployment (`RAILWAY_SERVICE_ID`, which Railway injects) with no
+TCP proxy (`RAILWAY_TCP_PROXY_PORT`, which Railway injects when one exists,
+since a TCP proxy hands a caller's raw headers to the container). Anywhere
+else, such as `docker run` or a local uvicorn, the client is the TCP peer and
+the scheme is the one the connection used.
 
 Once Cloudflare proxies the API domain (#793), the address Railway's edge sees
 is a Cloudflare one. Only then is `CF-Connecting-IP` read, because only a
@@ -18,6 +24,8 @@ place that rewrites the request's client and scheme.
 """
 
 import ipaddress
+import logging
+import os
 
 from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -25,6 +33,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 RAILWAY_CLIENT_HEADER = "x-real-ip"
 CLOUDFLARE_CLIENT_HEADER = "cf-connecting-ip"
 FORWARDED_PROTO_HEADER = "x-forwarded-proto"
+RAILWAY_DEPLOYMENT_VARIABLE = "RAILWAY_SERVICE_ID"
+RAILWAY_TCP_PROXY_VARIABLE = "RAILWAY_TCP_PROXY_PORT"
+
+logger = logging.getLogger(__name__)
 
 CLOUDFLARE_NETWORKS = tuple(
     ipaddress.ip_network(cidr)
@@ -73,13 +85,23 @@ def is_cloudflare(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> boo
     return any(address in network for network in CLOUDFLARE_NETWORKS)
 
 
-def resolve_client_address(headers: dict[str, str], peer: str | None) -> str | None:
+def proxy_headers_trusted() -> bool:
+    """Whether this process only receives requests through Railway's HTTP edge."""
+    return bool(os.environ.get(RAILWAY_DEPLOYMENT_VARIABLE)) and not os.environ.get(
+        RAILWAY_TCP_PROXY_VARIABLE
+    )
+
+
+def resolve_client_address(headers: dict[str, str], peer: str | None, trusted: bool) -> str | None:
     """The client address from lower-cased request headers and the TCP peer.
 
-    Railway's `X-Real-IP` wins over the peer; Cloudflare's `CF-Connecting-IP`
-    wins over Railway's only when Railway saw a Cloudflare address. A missing or
+    Untrusted ingress always gets the peer. On trusted ingress, Railway's
+    `X-Real-IP` wins over the peer, and Cloudflare's `CF-Connecting-IP` wins
+    over Railway's only when Railway saw a Cloudflare address. A missing or
     malformed header falls back one hop, never forward to a caller's header.
     """
+    if not trusted:
+        return peer
     edge = _parse(headers.get(RAILWAY_CLIENT_HEADER))
     if edge is None:
         return peer
@@ -100,27 +122,37 @@ def _scope_headers(scope: Scope) -> dict[str, str]:
 def client_address(request: Request) -> str:
     """The trusted client address of a request, the key anonymous rate limits use."""
     peer = request.client.host if request.client else None
-    return resolve_client_address(_scope_headers(request.scope), peer) or "127.0.0.1"
+    headers = _scope_headers(request.scope)
+    return resolve_client_address(headers, peer, proxy_headers_trusted()) or "127.0.0.1"
 
 
 class TrustedClientMiddleware:
     """Set the request's client and scheme from the trusted proxy only.
 
-    The client becomes `resolve_client_address`'s answer. The scheme follows
-    Railway's `X-Forwarded-Proto`, which only ever changes how the API writes
-    its own URLs, such as a trailing-slash redirect.
+    The client becomes `resolve_client_address`'s answer. On trusted ingress
+    the scheme follows Railway's `X-Forwarded-Proto`, which only ever changes
+    how the API writes its own URLs, such as a trailing-slash redirect.
     """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        if os.environ.get(RAILWAY_DEPLOYMENT_VARIABLE) and not proxy_headers_trusted():
+            logger.error(
+                "A TCP proxy reaches this Railway service: proxy headers are ignored, "
+                "so every client is keyed on the TCP peer (#776)."
+            )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in ("http", "websocket"):
+            trusted = proxy_headers_trusted()
             headers = _scope_headers(scope)
             peer = scope.get("client")
-            address = resolve_client_address(headers, peer[0] if peer else None)
+            address = resolve_client_address(headers, peer[0] if peer else None, trusted)
             if address is not None:
                 scope["client"] = (address, peer[1] if peer else 0)
+            if not trusted:
+                await self.app(scope, receive, send)
+                return
             proto = headers.get(FORWARDED_PROTO_HEADER, "").strip().lower()
             if scope["type"] == "http" and proto in ("http", "https"):
                 scope["scheme"] = proto
