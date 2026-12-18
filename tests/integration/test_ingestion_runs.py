@@ -20,7 +20,11 @@ from api.agenda_visibility import visible_agenda_predicate as new_predicate
 from api.routers.agenda import _AGENDA_QUERY
 from api.routers.lois import SQL_ACTES
 from scripts import ingest_agenda
-from scripts._runs import LAST_RUNS_SQL
+from scripts._runs import (
+    INGESTION_LOCK_KEY,
+    LAST_RUNS_SQL,
+    IngestionLockBusy,
+)
 from scripts.run_ingestion_prod import main
 
 MIGRATION = Path(__file__).resolve().parents[2] / "data" / "migrations" / "025_ingestion_runs.sql"
@@ -195,6 +199,57 @@ def test_a_feed_given_a_run_id_writes_no_run_of_its_own(db_conn, _cleanup_alone)
         assert cur.fetchone()["last_seen_run_id"] == run_id
 
 
+def _max_run_id(db_conn) -> int:
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT COALESCE(MAX(run_id), 0) AS run_id FROM ingestion_runs")
+        return cur.fetchone()["run_id"]
+
+
+@pytest.mark.integration
+def test_a_feed_on_its_own_waits_its_turn_while_the_pipeline_runs(db_conn, _cleanup_alone):
+    """A second session holding the lock, as the pipeline does, keeps the feed out."""
+    before = _max_run_id(db_conn)
+    pipeline = psycopg2.connect(os.environ["DATABASE_URL"])
+    try:
+        with pipeline.cursor() as cur:
+            cur.execute("SELECT pg_advisory_lock(%s)", (INGESTION_LOCK_KEY,))
+        with pytest.raises(IngestionLockBusy):
+            _agenda_main([])
+    finally:
+        pipeline.close()
+
+    assert _max_run_id(db_conn) == before
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM agenda_items WHERE point_uid = 'IT-RUNS-ALONE'")
+        assert cur.fetchone() is None
+
+
+@pytest.mark.integration
+def test_the_pipeline_leaves_a_live_feed_run_alone(db_conn, _cleanup_alone):
+    """The pipeline started while a feed runs on its own exits without touching its run."""
+    seen: dict = {}
+
+    def upsert_while_the_pipeline_starts(records, run_id):
+        with pytest.raises(SystemExit) as exited:
+            _run_pipeline()
+        seen["exit_code"] = exited.value.code
+        with db_conn.cursor() as cur:
+            cur.execute("SELECT status FROM ingestion_runs WHERE run_id = %s", (run_id,))
+            seen["status_meanwhile"] = cur.fetchone()["status"]
+        seen["latest_meanwhile"] = _max_run_id(db_conn)
+        seen["run_id"] = run_id
+
+    with patch.object(
+        ingest_agenda, "upsert_agenda_items", side_effect=upsert_while_the_pipeline_starts
+    ):
+        _agenda_main([])
+
+    assert seen["exit_code"] == 0
+    assert seen["status_meanwhile"] == "running"
+    assert seen["latest_meanwhile"] == seen["run_id"]
+    assert _last_runs(db_conn, 1)[0]["status"] == "succeeded"
+
+
 _NOW = datetime(2031, 6, 2, 9, 0, tzinfo=timezone.utc)
 _LEGACY_ITEMS = [
     ("IT-LEGACY-SEEN-1", "Confirmé", None, _NOW),
@@ -212,6 +267,7 @@ _LEGACY_ACTES = [
 
 def _seed_legacy(cur) -> None:
     cur.execute("DELETE FROM agenda_items")
+    cur.execute("DELETE FROM ingestion_run_steps")
     cur.execute("DELETE FROM ingestion_runs WHERE run_id = 0")
     for uid, reunion_etat, point_etat, seen in _LEGACY_ITEMS:
         cur.execute(
@@ -246,7 +302,8 @@ def test_the_migration_shows_what_the_timestamp_rule_showed(db_conn):
     """GET /agenda and the bill parcours show the same rows before and after 025.
 
     Rows written before migration 025 carry no run id. Its backfill gives the
-    ones the timestamp rule showed the legacy run 0. The test runs in one
+    ones the timestamp rule showed the legacy run 0, the only run on record at
+    that point, which the test reproduces by emptying the step history. The test runs in one
     transaction on its own connection and rolls back, so it can empty the agenda
     and replay the migration without disturbing any other test.
     """

@@ -90,7 +90,8 @@ The last three runs, with their steps:
 ```sql
 SELECT r.run_id, r.started_at, r.finished_at, r.status, r.cache_scope_summary,
        json_agg(json_build_object('step', s.step, 'status', s.status,
-                                  'critical', s.critical, 'duration_s', s.duration_s)
+                                  'critical', s.critical, 'duration_s', s.duration_s,
+                                  'rows_seen', s.rows_seen)
                 ORDER BY s.finished_at) AS steps
 FROM (SELECT * FROM ingestion_runs ORDER BY run_id DESC LIMIT 3) r
 LEFT JOIN ingestion_run_steps s ON s.run_id = r.run_id
@@ -99,6 +100,8 @@ ORDER BY r.run_id DESC;
 ```
 
 A run reads `partial` when a non-critical step failed and `failed` when a critical one did or the process stopped; a run still `running` with no process behind it is closed `failed` by the next run.
+`rows_seen` on the agenda and dossiers steps is how many rows that run saw; `GET /agenda` shows what the latest succeeded agenda step with `rows_seen` above zero saw, or a later run.
+Every run holds the ingestion advisory lock while it is open, so a feed started on its own (`python scripts/ingest_agenda.py`) while the daily job runs refuses to start with "another ingestion run holds the lock"; run it again once the job ends.
 The same query is `LAST_RUNS_SQL` in `scripts/_runs.py`.
 
 ### Summary backfill generating nothing (GH #384)

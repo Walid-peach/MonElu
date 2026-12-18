@@ -212,11 +212,14 @@ AGENDA_STEP = "ingest_agenda"
 DOSSIERS_STEP = "ingest_dossiers"
 
 
-def ingestion_run(cur, *succeeded_steps: str) -> int:
+def ingestion_run(cur, *succeeded_steps: str, rows_seen: int = 1) -> int:
     """Write a finished ingestion run whose named steps succeeded. Returns its id.
 
-    Rows a test stamps with this id are what that run saw; the latest run with a
-    succeeded `ingest_agenda` step that saw an item decides what GET /agenda shows.
+    Rows a test stamps with this id are what that run saw. Each step is written
+    as having seen `rows_seen` rows, so with the default the run counts as one
+    that saw items; the latest such `ingest_agenda` run decides what GET /agenda
+    shows. A test that writes the rows first and counts them for real uses
+    `scripts._runs.record_step` instead.
     """
     cur.execute(
         "INSERT INTO ingestion_runs (status, finished_at) "
@@ -226,9 +229,9 @@ def ingestion_run(cur, *succeeded_steps: str) -> int:
     run_id = row["run_id"] if isinstance(row, dict) else row[0]
     for step in succeeded_steps:
         cur.execute(
-            "INSERT INTO ingestion_run_steps (run_id, step, status, critical) "
-            "VALUES (%s, %s, 'succeeded', FALSE)",
-            (run_id, step),
+            "INSERT INTO ingestion_run_steps (run_id, step, status, critical, rows_seen) "
+            "VALUES (%s, %s, 'succeeded', FALSE, %s)",
+            (run_id, step, rows_seen),
         )
     return run_id
 

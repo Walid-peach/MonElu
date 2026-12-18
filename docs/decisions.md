@@ -865,15 +865,16 @@ A summary is regenerated when `objet_hash` changes.
 Decided by ADR-054 §7, which needs a record of every ingestion run before B3 publication (#796).
 
 **What changes.**
-Every pipeline run is now a row of `ingestion_runs` (`run_id`, `started_at`, `finished_at`, `status` in `running | succeeded | partial | failed`, the `since` window, and the cache scope it published), and every step it ran is a row of `ingestion_run_steps` (`run_id`, `step`, `status`, `critical`, `duration_s`), both from `data/migrations/025_ingestion_runs.sql`, RLS on and no policy.
+Every pipeline run is now a row of `ingestion_runs` (`run_id`, `started_at`, `finished_at`, `status` in `running | succeeded | partial | failed`, the `since` window, and the cache scope it published), and every step it ran is a row of `ingestion_run_steps` (`run_id`, `step`, `status`, `critical`, `duration_s`, `rows_seen`), both from `data/migrations/025_ingestion_runs.sql`, RLS on and no policy.
 A step is named after its script: `ingest_agenda`, `ingest_dossiers`, `update_party`.
 `scripts/run_ingestion_prod.py` opens the run, writes each step's outcome as it ends, and closes the run `partial` when a non-critical step failed, `failed` when a critical one did.
 A feed run on its own (`python scripts/ingest_agenda.py`) is a run of its own.
-A run left `running` by a process that died is closed `failed` by the next run, which holds the ingestion lock.
+Every run that opens a ledger row holds the ingestion advisory lock while it is open, the pipeline and a feed on its own alike, so runs never overlap and run ids stamped on rows only grow; a feed that finds the lock taken refuses to start, and a feed given a pipeline's `--run-id` is covered by its parent's lock.
+A run left `running` by a process that died is closed `failed` by the next run to take the lock.
 
 `agenda_items`, `dossiers` and `dossier_actes` carry `last_seen_run_id`, the run that last saw them, and §2's "seen in the most recent completed ingestion run" now reads it:
 
-- an agenda item is shown when its `last_seen_run_id` is at least that of the latest run whose `ingest_agenda` step succeeded and wrote at least one item (`api/agenda_visibility.py`);
+- an agenda item is shown when its `last_seen_run_id` is at least that of the latest run whose `ingest_agenda` step succeeded with `rows_seen` above zero (`api/agenda_visibility.py`);
 - an acte is shown when the run that last saw its dossier saw it too, `a.last_seen_run_id >= d.last_seen_run_id` (`api/routers/lois.py`).
 
 **Why.**
@@ -882,13 +883,15 @@ A run id is the same on every batch, so that dependency is gone.
 The single transactions stay, for what a reader sees while a run is being written.
 "The latest completed run" now means a step that succeeded: rows from a run still in progress, or from one whose step failed after its upsert committed, are shown, and nothing they would replace is hidden until a later step succeeds.
 A completed run that wrote no item moves nothing, as before; `check_agenda_yield` is what fails a run whose feed stopped parsing.
+`rows_seen` counts the rows stamped with the run's id when its step ends, under the lock, and never changes afterwards.
+The cutoff is read from it rather than from the rows, because a later run restamps rows: once every item run 2 saw has been restamped by run 3, nothing carries run 2's id, and a cutoff read from the rows would fall back to run 1 and bring back what run 2 withdrew.
 
 **What does not change.**
 `last_seen_at` is still stamped on every run for one more release, then goes; the dbt tests on the acte tree still read it until then.
 `ingested_at`, `changed_at` and dbt's source freshness are untouched here, as rule 24 requires: they move to `ingestion_runs` and `releases` only in the B3 cutover (ADR-054 §7, #796).
 
 **Migration.**
-Rows from before the migration get the legacy run 0, written only when the tables hold data: the agenda items stamped with the latest `last_seen_at`, every dossier, and each acte stamped at least as late as its dossier.
+Rows from before the migration get the legacy run 0, written only when the tables hold data, with its steps' `rows_seen`: the agenda items stamped with the latest `last_seen_at`, every dossier, and each acte stamped at least as late as its dossier.
 Every other row keeps a NULL run id and stays hidden, so `GET /agenda` and every bill page show exactly what they showed before (`tests/integration/test_ingestion_runs.py`).
 
 ---

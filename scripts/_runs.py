@@ -10,8 +10,18 @@ Every write commits at once: the orchestrator's connection stays open for the
 whole pipeline, and a ledger row that waited for the end would be lost with a
 crashed run.
 
-A run still marked `running` when the next one takes the ingestion lock died
-without closing; `abandon_unfinished_runs` marks it `failed`.
+Every run that opens a ledger row holds the ingestion advisory lock while it is
+open, the pipeline and a feed run on its own alike, so runs never overlap and
+row run ids only ever grow. A feed given the `--run-id` of a pipeline run is
+covered by its parent's lock. A run still marked `running` when the next one
+takes the lock died without closing; `abandon_unfinished_runs` marks it
+`failed`.
+
+A feed step that stamps `last_seen_run_id` also records `rows_seen`, how many
+rows carried its run id when the step ended. It is counted under the lock, so
+no later run has restamped any of them yet, and it never changes afterwards:
+readers pick "the latest completed run that saw rows" from it, not from rows a
+later run may have restamped since.
 """
 
 from __future__ import annotations
@@ -22,8 +32,36 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from psycopg2 import sql
+
 RUN_STATUSES = ("running", "succeeded", "partial", "failed")
 STEP_STATUSES = ("succeeded", "failed")
+
+INGESTION_LOCK_KEY = 7_391_204
+
+SEEN_TABLES = {
+    "ingest_agenda": "agenda_items",
+    "ingest_dossiers": "dossiers",
+}
+
+
+class IngestionLockBusy(RuntimeError):
+    """Another ingestion run holds the lock."""
+
+
+def try_acquire_ingestion_lock(conn) -> bool:
+    """Take the session-level ingestion lock on `conn` if it is free."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_try_advisory_lock(%s)", (INGESTION_LOCK_KEY,))
+        acquired = cur.fetchone()[0]
+    conn.commit()
+    return acquired
+
+
+def release_ingestion_lock(conn) -> None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_unlock(%s)", (INGESTION_LOCK_KEY,))
+    conn.commit()
 
 
 def step_name(script: str) -> str:
@@ -67,20 +105,33 @@ def record_step(
     critical: bool,
     duration_s: float | None,
 ) -> None:
+    """Write a step's outcome, with `rows_seen` for a step in `SEEN_TABLES`."""
+    table = SEEN_TABLES.get(step)
+    rows_seen = (
+        sql.SQL("(SELECT COUNT(*) FROM {} WHERE last_seen_run_id = %(run_id)s)").format(
+            sql.Identifier(table)
+        )
+        if table
+        else sql.SQL("NULL")
+    )
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO ingestion_run_steps (run_id, step, status, critical, duration_s) "
-            "VALUES (%s, %s, %s, %s, %s) "
-            "ON CONFLICT (run_id, step) DO UPDATE SET "
-            "status = EXCLUDED.status, critical = EXCLUDED.critical, "
-            "duration_s = EXCLUDED.duration_s, finished_at = clock_timestamp()",
-            (
-                run_id,
-                step,
-                "succeeded" if succeeded else "failed",
-                critical,
-                None if duration_s is None else round(duration_s, 1),
-            ),
+            sql.SQL(
+                "INSERT INTO ingestion_run_steps "
+                "(run_id, step, status, critical, duration_s, rows_seen) "
+                "VALUES (%(run_id)s, %(step)s, %(status)s, %(critical)s, %(duration_s)s, {}) "
+                "ON CONFLICT (run_id, step) DO UPDATE SET "
+                "status = EXCLUDED.status, critical = EXCLUDED.critical, "
+                "duration_s = EXCLUDED.duration_s, rows_seen = EXCLUDED.rows_seen, "
+                "finished_at = clock_timestamp()"
+            ).format(rows_seen),
+            {
+                "run_id": run_id,
+                "step": step,
+                "status": "succeeded" if succeeded else "failed",
+                "critical": critical,
+                "duration_s": None if duration_s is None else round(duration_s, 1),
+            },
         )
     conn.commit()
 
@@ -131,42 +182,52 @@ class Run:
 def run_alone(conn, script: str, since: str | None, work: Callable[[int], None]) -> int:
     """Run one feed outside the pipeline, as a run of its own. Returns its run id.
 
+    The run takes the ingestion lock before it opens, as the pipeline does, and
+    raises `IngestionLockBusy` without opening when another run holds it.
     `work` receives the run id and writes the feed. The step and the run close
     `failed` when it raises or exits, and the exception goes on.
     """
-    run_id = open_run(conn, since)
-    step = step_name(script)
-    started = time.perf_counter()
+    if not try_acquire_ingestion_lock(conn):
+        raise IngestionLockBusy("another ingestion run holds the lock; try again when it ends")
     try:
-        work(run_id)
-    except BaseException:
+        abandon_unfinished_runs(conn)
+        run_id = open_run(conn, since)
+        step = step_name(script)
+        started = time.perf_counter()
+        try:
+            work(run_id)
+        except BaseException:
+            conn.rollback()
+            record_step(
+                conn,
+                run_id,
+                step,
+                succeeded=False,
+                critical=True,
+                duration_s=time.perf_counter() - started,
+            )
+            close_run(conn, run_id, "failed")
+            raise
         record_step(
             conn,
             run_id,
             step,
-            succeeded=False,
+            succeeded=True,
             critical=True,
             duration_s=time.perf_counter() - started,
         )
-        close_run(conn, run_id, "failed")
-        raise
-    record_step(
-        conn,
-        run_id,
-        step,
-        succeeded=True,
-        critical=True,
-        duration_s=time.perf_counter() - started,
-    )
-    close_run(conn, run_id, "succeeded")
-    return run_id
+        close_run(conn, run_id, "succeeded")
+        return run_id
+    finally:
+        release_ingestion_lock(conn)
 
 
 LAST_RUNS_SQL = """
 SELECT r.run_id, r.started_at, r.finished_at, r.status, r.cache_scope_summary,
        COALESCE(
            json_agg(json_build_object('step', s.step, 'status', s.status,
-                                      'critical', s.critical, 'duration_s', s.duration_s)
+                                      'critical', s.critical, 'duration_s', s.duration_s,
+                                      'rows_seen', s.rows_seen)
                     ORDER BY s.finished_at) FILTER (WHERE s.step IS NOT NULL),
            '[]'
        ) AS steps

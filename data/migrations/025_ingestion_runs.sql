@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS ingestion_run_steps (
     status      TEXT NOT NULL CHECK (status IN ('succeeded', 'failed')),
     critical    BOOLEAN NOT NULL,
     duration_s  NUMERIC(10, 1),
+    rows_seen   INTEGER,
     finished_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (run_id, step)
 );
@@ -43,14 +44,15 @@ FROM (
 WHERE legacy.seen IS NOT NULL
 ON CONFLICT (run_id) DO NOTHING;
 
-INSERT INTO ingestion_run_steps (run_id, step, status, critical, finished_at)
-SELECT 0, 'ingest_agenda', 'succeeded', FALSE, MAX(last_seen_at)
+INSERT INTO ingestion_run_steps (run_id, step, status, critical, finished_at, rows_seen)
+SELECT 0, 'ingest_agenda', 'succeeded', FALSE, MAX(last_seen_at),
+       COUNT(*) FILTER (WHERE last_seen_at = (SELECT MAX(last_seen_at) FROM agenda_items))
 FROM agenda_items
 HAVING COUNT(*) > 0
 ON CONFLICT (run_id, step) DO NOTHING;
 
-INSERT INTO ingestion_run_steps (run_id, step, status, critical, finished_at)
-SELECT 0, 'ingest_dossiers', 'succeeded', FALSE, MAX(last_seen_at)
+INSERT INTO ingestion_run_steps (run_id, step, status, critical, finished_at, rows_seen)
+SELECT 0, 'ingest_dossiers', 'succeeded', FALSE, MAX(last_seen_at), COUNT(*)
 FROM dossiers
 HAVING COUNT(*) > 0
 ON CONFLICT (run_id, step) DO NOTHING;

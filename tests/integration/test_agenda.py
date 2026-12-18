@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from api.routers.agenda import _AGENDA_QUERY
+from scripts._runs import record_step
 from scripts.ingest_agenda import upsert_agenda_items
 from scripts.run_ingestion_prod import visible_agenda_count
 from tests.integration.conftest import AGENDA_STEP, ingestion_run
@@ -269,12 +270,8 @@ def _sitting() -> datetime:
     return datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
-def _agenda_step_succeeded(cur, run_id: int) -> None:
-    cur.execute(
-        "INSERT INTO ingestion_run_steps (run_id, step, status, critical) "
-        "VALUES (%s, %s, 'succeeded', FALSE)",
-        (run_id, AGENDA_STEP),
-    )
+def _agenda_step_ended(db_conn, run_id: int, succeeded: bool = True) -> None:
+    record_step(db_conn, run_id, AGENDA_STEP, succeeded=succeeded, critical=False, duration_s=None)
 
 
 @pytest.mark.integration
@@ -302,8 +299,7 @@ def test_a_run_committed_in_two_transactions_shows_both_batches(agenda_api, db_c
     upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_B], run_id)
     assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
 
-    with db_conn.cursor() as cur:
-        _agenda_step_succeeded(cur, run_id)
+    _agenda_step_ended(db_conn, run_id)
     assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
 
 
@@ -320,8 +316,7 @@ def test_a_dropped_item_leaves_once_the_next_run_completes(agenda_api, db_conn):
     upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A], second)
     assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
 
-    with db_conn.cursor() as cur:
-        _agenda_step_succeeded(cur, second)
+    _agenda_step_ended(db_conn, second)
     shown = _shown(agenda_api, sitting.date())
     assert set(_BATCH_A) <= shown
     assert shown.isdisjoint(_BATCH_B)
@@ -356,9 +351,40 @@ def test_a_completed_run_that_wrote_nothing_changes_nothing(agenda_api, db_conn)
     upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A], run_id)
 
     with db_conn.cursor() as cur:
-        ingestion_run(cur, AGENDA_STEP)
+        empty = ingestion_run(cur)
+    _agenda_step_ended(db_conn, empty)
 
     assert set(_BATCH_A) <= _shown(agenda_api, sitting.date())
+
+
+@pytest.mark.parametrize("third_run_ends", ["in progress", "failed"])
+@pytest.mark.integration
+def test_a_withdrawn_item_stays_gone_when_a_later_run_restamps_the_rest(
+    agenda_api, db_conn, third_run_ends
+):
+    """Run 2 withdrew B; run 3 restamps A and has not succeeded: B stays hidden.
+
+    No item carries run 2's id any more, so a cutoff read from the items would
+    fall back to run 1 and bring B back. The cutoff is read from run 2's
+    `rows_seen`, written when its step ended and never changed since.
+    """
+    sitting = _sitting()
+    a, b = _BATCH_A[0], _BATCH_B[0]
+    for uids in ((a, b), (a,)):
+        with db_conn.cursor() as cur:
+            run_id = ingestion_run(cur)
+        upsert_agenda_items([_agenda_record(uid, sitting) for uid in uids], run_id)
+        _agenda_step_ended(db_conn, run_id)
+
+    with db_conn.cursor() as cur:
+        third = ingestion_run(cur)
+    upsert_agenda_items([_agenda_record(a, sitting)], third)
+    if third_run_ends == "failed":
+        _agenda_step_ended(db_conn, third, succeeded=False)
+
+    shown = _shown(agenda_api, sitting.date())
+    assert a in shown
+    assert b not in shown
 
 
 @pytest.mark.integration

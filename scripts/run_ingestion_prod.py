@@ -26,11 +26,25 @@ from psycopg2 import sql
 try:
     from scripts._cache_scope import CacheScope, changed_ids, publish_scope, read_changed_ids
     from scripts._http import download_with_retry
-    from scripts._runs import Run, abandon_unfinished_runs, close_run, open_run
+    from scripts._runs import (
+        INGESTION_LOCK_KEY,
+        Run,
+        abandon_unfinished_runs,
+        close_run,
+        open_run,
+        try_acquire_ingestion_lock,
+    )
 except ImportError:  # running as a plain file: python scripts/run_ingestion_prod.py
     from _cache_scope import CacheScope, changed_ids, publish_scope, read_changed_ids
     from _http import download_with_retry
-    from _runs import Run, abandon_unfinished_runs, close_run, open_run
+    from _runs import (
+        INGESTION_LOCK_KEY,
+        Run,
+        abandon_unfinished_runs,
+        close_run,
+        open_run,
+        try_acquire_ingestion_lock,
+    )
 
 # The repository root, so `api` imports when this runs as a plain file, which is
 # how ingest_prod.yml runs it.
@@ -49,7 +63,7 @@ log = logging.getLogger(__name__)
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Arbitrary app-specific key — must be unique across all pg_advisory_lock callers in this DB.
-_INGESTION_LOCK_KEY = 7_391_204
+_INGESTION_LOCK_KEY = INGESTION_LOCK_KEY
 
 _ALLOWED_TABLES = {"deputies", "votes", "vote_positions", "document_chunks"}
 
@@ -82,9 +96,7 @@ def _download_zips(tmp_dir: str) -> tuple[str, str]:
 
 
 def _try_acquire_lock(conn) -> bool:
-    with conn.cursor() as cur:
-        cur.execute("SELECT pg_try_advisory_lock(%s)", (_INGESTION_LOCK_KEY,))
-        return cur.fetchone()[0]
+    return try_acquire_ingestion_lock(conn)
 
 
 def row_count(conn, table: str) -> int:
