@@ -775,6 +775,8 @@ The `themes` summary added for the MON-203 share card is therefore stripped from
 - Do NOT block the donations page or the Supabase backfill spend on grant outcomes — grants are a parallel, opportunistic track with no dependency in either direction.
 - Do NOT run the Supabase upgrade or `make ingest-prod --since 2024-07-07` backfill until donation (or other) income actually covers the higher tier — this ADR sets the spend target, it does not authorize the spend itself.
 
+**Amended by ADR-054 (2026-12-18):** the backfill measured about 436 MB on the billing-period average, inside Supabase Free, so it no longer waits on income; Pro is bought on ADR-054 §6's storage trigger, inside the $55 ceiling, not on donations. The rest of this ADR stands.
+
 **Trigger to revisit:** first paying commercial API customer (build the minimal billing hook then, not before); Supabase free tier hit (500 MB, ADR-003's existing migration trigger) or donation income sufficient to upgrade voluntarily; a grant application actually being awarded (would likely fund the backfill directly, making the donation-funded path moot for that specific spend).
 
 ---
@@ -2503,14 +2505,17 @@ V is MonÉlu's target architecture: the ten layer verdicts assembled as one desi
 1. **iOS (layer 1): a persistent page store.**
    Every public civic screen a reader opens stays readable offline for at least 7 days, dated, with missing sections named; an incomplete refresh never replaces a complete page.
    Chat, account and location screens are not stored.
-2. **Edge and domain (layer 2): MonÉlu's own domain, on Cloudflare DNS.**
-   The Cloudflare proxy and edge caching are separate later steps, each behind the trusted forwarded-address fix; see §17 for the open question phase 5 raised.
+2. **Edge and domain (layer 2): MonÉlu's own domain on Cloudflare, with the proxy and a public edge cache as launch requirements.**
+   Phase 3 put the proxy and the cache behind a trigger; phase 5 fired it twice (§17).
+   They are turned on in this order: trusted client-address handling first, then an explicit allowlist of cacheable public responses, then the proxy and the edge cache, then a rehearsal of origin failure, stale serving and private-response isolation.
 3. **Accounts (layer 3): optional, from day one, on Supabase Auth.**
    Sign in with Apple beside email codes, keyed on a MonÉlu id independent of the provider; sign-in mail through a pay-per-use SMTP provider (Amazon SES preferred, Resend free on standby), Turnstile in front, and Supabase's hourly email limit raised before launch.
    Accounts carry cross-platform bookmarks, selected preferences and recovery; follows are not account data (§10).
    No billing, subscription or entitlement infrastructure.
 4. **API (layer 4): one FastAPI process on Railway, fixed in place.**
-   A connection pool that waits instead of failing, GZip, an API key for the website, `/v1` on the new API hostname beside today's paths, and operational endpoints unversioned.
+   A connection pool that waits instead of failing, GZip, `/v1` on the new API hostname beside today's paths, and operational endpoints unversioned.
+   Rate limits stop treating one network address as one reader (§17).
+   A key shipped inside the static site or the app is public: it labels traffic and is never a credential, so it grants no higher limit and no access; only a key held by a trusted server may carry a `rate_limit_multiplier` (MON-98).
 5. **Slow work (layer 5): chat and verify run in the request**, behind a cap that answers "try later" with `Retry-After`.
    No queue and no broker.
 6. **Database (layer 6): Supabase, the whole legislature.**
@@ -2551,9 +2556,9 @@ Gates 2 to 7 must pass before launch, each at the threshold the phase 5 record s
 | 2. Storage: billing average and disk peak inside §6's margins | Waits on Walid reading disk and billing figures |
 | 3. D-cookie on real Supabase, Safari, Sign in with Apple, refresh races, logout | Blocked on a throwaway project, Safari automation and the domain |
 | 4. Cloudflare static deployment within the file limit, with rollback | Failed: at least 54,687 files against 20,000 |
-| 5. iPhone first open on 4G | Blocked on a recording on a real iPhone |
-| 6. Capacity at a political-event load, shared carrier addresses included | Failed: per-address limits refuse the 11th reader on one screen; a fixed pool of 10 answers 500 |
-| 7. Budget from measured consumption, $10 AI ceiling enforced | Waits on the ledger in code and its kill test |
+| 5. iPhone on 4G: a cold first open at p95 under 1 s, measured apart from a cached open at p95 under 300 ms | Blocked on a recording on a real iPhone |
+| 6. Capacity: 13 requests a second held for three hours, with zero 5xx and zero 429 to readers, shared carrier addresses included | Failed: per-address limits refuse the 11th reader on one screen; a fixed pool of 10 answers 500 |
+| 7. Budget from measured consumption: at most $30 a month on Supabase Free and $55 on Pro, with the absolute $10 AI ceiling in either case, enforced in code | Waits on the ledger in code and its kill test |
 
 Gate 4 adds four criteria to any way back under the file limit: under 16,000 files, every vote URL shareable with a link preview, crawler traffic served from cache without using readers' rate limits, and pages that render with the API off.
 The launch rehearsal with the origin off checks three cases: a prerendered page is complete with its metadata; a public API response cached before the cut is served stale, with its date, inside the permitted window; a response never cached answers "unavailable for now", never a broken page.
@@ -2576,9 +2581,20 @@ Until then V narrows that gap with prerendered pages served by Cloudflare and, o
 
 ### 17. Open at the time of writing
 
-Layer 2 puts the Cloudflare proxy and edge cache behind triggers, while gates 4 and 6 now ask for crawler traffic served from cache and for stale serving when the origin fails.
-Whether that trigger has fired, and the cache becomes launch work, is Walid's call; until then this record does not turn the proxy on.
-ADR-029's rate-limit-only rule gets its own replacing ADR, as decided on 2026-12-15; this record does not replace it.
+**The edge cache trigger has fired (decided 2026-12-18).**
+Two independent requirements need it: crawlers must read cached public content without using up readers' rate limits (gate 4), and public civic responses already cached must survive an origin failure (Q6).
+Cloudflare on DNS only meets neither, so the proxy and the public edge cache are launch requirements, in the order §2 gives.
+
+**Rate limits.**
+The rule in force is `api/limiter.py`: a keyed request is limited per API key, times its `rate_limit_multiplier` (MON-98, ADR-029), and an anonymous request per network address; `/account/*` is limited per verified account (ADR-041 §6).
+Phase 5 showed the per-address bucket refuses readers who share a carrier address, so ADR-054 changes it: anonymous public reads are absorbed by the edge cache first, and what reaches the origin is limited per client address only once that address comes from the trusted proxy, with buckets wide enough for gate 6.
+The per-key multiplier stays as ADR-029 set it, for keys held by trusted servers only (§4).
+
+**ADR-029 and the storage trigger.**
+ADR-029 named the full-legislature backfill as the first spend and said not to upgrade Supabase or run the backfill until income covers it.
+Phase 5 measured the backfilled database at about 436 MB on the billing-period average, inside Free, so the backfill no longer needs a spend and ADR-054 lifts that condition on it.
+Supabase Pro is bought on the storage trigger of §6, inside the $55 ceiling Walid set in phase 2, not on donation income.
+The rest of ADR-029 (donations first, the manual supporter tier, grants) stands; Walid's 2026-12-15 strategy (identity, membership, ownership and entitlements kept apart, for later organisations) revisits it in its own ADR, which this record does not write.
 
 ### Rejected
 
@@ -2586,18 +2602,20 @@ ADR-029's rate-limit-only rule gets its own replacing ADR, as decided on 2026-12
 - **E, V on the existing Hetzner VPS (72):** about $5 a month cheaper, but it reopens layer 4 and makes one maintainer the operator of a server.
 - **D, the 10k to 100k target (69):** about $126 a month at 10,000 readers, over the $55 ceiling, and it brings push, which rule 6 holds.
 - **B, edge-first and local-first (62):** ships a dataset to the device and syncs follows to an account, against rules 26 and 28 and the "connected civic app" experience chosen on 2026-12-15.
-- **A, radical simplification (59):** stays on Free without the backfill and turns the proxy on now; audit set 2's variant also pauses accounts and replaces dbt.
+- **A, radical simplification (59):** stays on Free without the backfill and turns the proxy on before the trusted-address fix; audit set 2's variant also pauses accounts and replaces dbt.
 - **C, high-scale and modular (58):** an outbox, projector, BFFs and queues before any measured trigger, against principle 14 and layers 4 and 5.
 
 ### Consequences
 
-- The superseded parts are marked where they stand: ADR-040 §3 and §4, ADR-042 §2, and Decisions 7 and 8 of ADR-053.
-- The work after this record is ordered by the phase 6 issue list, domain and accounts first, with the launch gates in their own tracker.
+- The superseded parts are marked where they stand: ADR-029's spend condition on the backfill, ADR-040 §3 and §4, ADR-042 §2, and Decisions 7 and 8 of ADR-053.
+- The work after this record runs in five groups: foundations (domain, trusted client addresses, rate limits, waiting pool, `/v1` and the shared contract), reliability (cache allowlist, proxy, edge cache, external checker), publication (B3, release ids, freshness, storage check, backfill), product (iOS page store with fallback discovery, accounts, static web, local follows) and launch (AI ledger, staging rehearsals, gate evidence, Walid's go).
+- Apple sign-in, SES production access and the Supabase email limit start as soon as the domain exists: they wait on outside parties, not on code.
+- The launch gates have their own issues and checklist, closed only by a recorded run of each gate's test.
 - Production stays as it is until each change lands through its own PR; this record changes no code.
 
 ### Would reopen this
 
-- F becomes the choice before launch if first open on 4G misses p95 1 s after caching, the origin fails the capacity rehearsal after the layer 4 fixes, or MonÉlu takes a customer whose contract needs first-time reads during an outage.
+- F becomes the choice before launch if a cold first open on 4G misses p95 1 s with the edge cache on, the origin fails the capacity rehearsal after the layer 4 fixes, or MonÉlu takes a customer whose contract needs first-time reads during an outage.
 - F becomes the next step after launch if a measured outage refuses first-time readers during a parliamentary event.
 - A failed gate reopens only the layer it names; layer 9 falls back to Next.js on Railway if no way under the file limit meets gate 4's criteria.
 - The product strategy changes (Vision B, 2026-12-15), the reader target changes, or a phase 1 fact is shown wrong.
@@ -2642,6 +2660,6 @@ ADR-029's rate-limit-only rule gets its own replacing ADR, as decided on 2026-12
 34. The 2027 tab is a record, never a recommendation (ADR-049, #718) - it shows what the Assemblée voted from `GET /election/2027`, invents no election date (`APP_ELECTION_2027_FIRST_ROUND` sets it), takes group majorities from the one formula of ADR-034, and never names a candidate or a programme
 35. Code carries no comments (ADR-050, #727) - a decision goes to this file, an excuse becomes an issue, a tautology is deleted; directives and docstrings are not comments; never raise an allowance in `comment-baseline.json`, and lower it in the change that deletes comments (`python scripts/comments.py update`)
 36. The API image is `Dockerfile` (ADR-052) - a file the API reads at runtime must be copied there and allowed in `.dockerignore`, the start command stays in `/bin/sh -c` and equal to `CMD`, and never add a cache mount or a source `COPY` before the dependency install
-37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before the trusted forwarded-address fix and Walid's call on ADR-054 §17
+37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before trusted client-address handling and the public cache allowlist (ADR-054 §2); a key shipped in the site or the app is public and carries no `rate_limit_multiplier`
 38. B3 publication is the only way data reaches readers (ADR-054 §7) - ingestion writes to the candidate only, publication writes changed rows only in one transaction with its release row, every removal goes to `release_deletions`, release membership is never inferred from `changed_at`, and one request reads one snapshot
 39. The AI ledger is the $10 ceiling (ADR-054 §8) - reserve before every model call, never release an abandoned reservation by age (settle it at its maximum until the provider's usage record shows less), and never call a model on a path that bypasses the ledger

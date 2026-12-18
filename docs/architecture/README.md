@@ -1,5 +1,8 @@
 # Architecture maps and audits
 
+The target these reviews led to is [`target-v.md`](target-v.md), recorded as ADR-054 in `docs/decisions.md` on 2026-12-18.
+Where the maps, audits or wins below disagree with ADR-054, ADR-054 governs: for example, the static site no longer has a server to hold a secret API key.
+
 Two independent reviews of MonÉlu's architecture, each with a map and an audit.
 Both were made on 2026-12-09 from a read-only review of `master@9a845207`, by two separate sessions.
 They agree on the direction but not on every number, so they are kept side by side as inputs to the architecture challenge rather than as a verdict.
