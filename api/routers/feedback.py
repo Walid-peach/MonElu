@@ -100,6 +100,8 @@ def submit_error_report(request: Request, body: ErrorReportRequest):
                     ("report", Json(payload)),
                 )
             conn.commit()
+    except DatabaseBusy:
+        raise
     except Exception:
         logger.exception("Failed to persist error report")
         raise HTTPException(

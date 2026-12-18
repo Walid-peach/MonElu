@@ -118,13 +118,22 @@ def test_route_answers_503_with_retry_after_when_the_pool_stays_full(client, exh
     assert resp.json()["error"] == "Service Unavailable"
 
 
-def test_write_route_that_catches_errors_still_answers_503(client, exhausted_public_pool):
-    resp = client.post(
-        "/feedback/chat",
-        json={"vote": "up", "question": "Q", "answer": "A", "sources": []},
-    )
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/feedback/chat", {"vote": "up", "question": "Q", "answer": "A", "sources": []}),
+        ("/feedback/report", {"entity_type": "vote", "message": "Wrong tally"}),
+        ("/install-events", {"event": "app_installed"}),
+        ("/search/share", {"question": "Q", "answer": "A"}),
+    ],
+)
+def test_write_route_that_catches_errors_still_answers_503(
+    client, exhausted_public_pool, path, body
+):
+    resp = client.post(path, json=body)
 
     assert resp.status_code == 503
+    assert resp.headers["Retry-After"] == "2"
 
 
 def test_large_responses_are_gzipped(client):
