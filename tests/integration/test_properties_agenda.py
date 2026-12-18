@@ -14,6 +14,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from api.routers.agenda import _AGENDA_QUERY
+from tests.integration.conftest import AGENDA_STEP, ingestion_run
 
 pytestmark = pytest.mark.integration
 
@@ -21,9 +22,9 @@ DAY = datetime(2031, 3, 12, tzinfo=timezone.utc)
 
 _POINT = """
 INSERT INTO agenda_items (point_uid, reunion_uid, sitting_start, objet, dossier_id,
-                          reunion_etat, point_etat, last_seen_at)
+                          reunion_etat, point_etat, last_seen_at, last_seen_run_id)
 VALUES ('IT-PROP-AGENDA', 'RU-PROP-AGENDA', %(start)s, 'Vote solennel', 'DLR-PROP-AGENDA',
-        'Confirmé', NULL, NOW() + INTERVAL '100 years')
+        'Confirmé', NULL, NOW(), %(run_id)s)
 """
 
 _VOTE = """
@@ -53,7 +54,7 @@ def test_a_sitting_links_to_the_first_scrutin_on_or_after_its_date(db_conn, sitt
     ]
     try:
         with db_conn.cursor() as cur:
-            cur.execute(_POINT, {"start": start})
+            cur.execute(_POINT, {"start": start, "run_id": ingestion_run(cur, AGENDA_STEP)})
             for vote_id, voted_at in votes:
                 cur.execute(_VOTE, {"vote_id": vote_id, "voted_at": voted_at})
             cur.execute("SET TIME ZONE 'UTC'")

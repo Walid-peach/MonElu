@@ -1,20 +1,21 @@
 """
-Each soft-state upsert must stay one transaction (#684).
+Each soft-state upsert stays one transaction (#684).
 
-Visibility on the agenda and on bill pages compares `last_seen_at` stamps, and
-the upserts stamp them with NOW(), the transaction's start time:
+Visibility no longer hangs on it: every row carries the id of the run that saw
+it (`last_seen_run_id`), so a run committed in several transactions still shows
+whole once its step succeeds (tests/integration/test_agenda.py and
+test_dossiers.py). The single transaction stays for what readers see while a run
+is being written:
 
-* `GET /agenda` shows an item when its stamp equals the table's latest
-  (api/agenda_visibility.py), so `upsert_agenda_items()` must write a whole run
-  in one transaction or every batch but the last disappears;
-* `GET /lois/{uid}` shows an acte when its stamp is at least its dossier's
-  (api/routers/lois.py), so `upsert_dossiers()` must write the dossiers and
-  their actes together, dossiers first.
+* `upsert_agenda_items()` writes a whole run at once, so the feed never mixes
+  one run's corrections with the previous run's text;
+* `upsert_dossiers()` writes the dossiers and their actes together, dossiers
+  first: a half-written parcours renders as a bill that skipped a stage
+  (scripts/ingest_dossiers.py).
 
-The integration tests in tests/integration/test_agenda.py and
-test_dossiers.py show what breaks when that is not so. This file reads the
-source, in the style of tests/unit/test_http_retry.py, so a change that splits
-either upsert into several commits fails here without a database.
+This file reads the source, in the style of tests/unit/test_http_retry.py, so a
+change that splits either upsert into several commits fails here without a
+database.
 """
 
 import ast

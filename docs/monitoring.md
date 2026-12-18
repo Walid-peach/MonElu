@@ -82,6 +82,25 @@ families, and the number of scrutins and deputies named. A run whose scope reads
 weekday, not a fault. A run that reports a full purge did not manage to publish
 a scope, which is the safe fallback but is worth looking at if it repeats.
 
+### Reading past runs (#684)
+
+Every run of `run_ingestion_prod.py` is a row of `ingestion_runs`, and every step it ran a row of `ingestion_run_steps`, so "the agenda step has failed three days running" is a query rather than an archaeology of workflow logs.
+The last three runs, with their steps:
+
+```sql
+SELECT r.run_id, r.started_at, r.finished_at, r.status, r.cache_scope_summary,
+       json_agg(json_build_object('step', s.step, 'status', s.status,
+                                  'critical', s.critical, 'duration_s', s.duration_s)
+                ORDER BY s.finished_at) AS steps
+FROM (SELECT * FROM ingestion_runs ORDER BY run_id DESC LIMIT 3) r
+LEFT JOIN ingestion_run_steps s ON s.run_id = r.run_id
+GROUP BY r.run_id, r.started_at, r.finished_at, r.status, r.cache_scope_summary
+ORDER BY r.run_id DESC;
+```
+
+A run reads `partial` when a non-critical step failed and `failed` when a critical one did or the process stopped; a run still `running` with no process behind it is closed `failed` by the next run.
+The same query is `LAST_RUNS_SQL` in `scripts/_runs.py`.
+
 ### Summary backfill generating nothing (GH #384)
 
 `summarize_backfill.yml` used to report success every day while generating zero

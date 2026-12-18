@@ -7,15 +7,16 @@ and upserts each séance publique ODJ point into the agenda_items table
 Only réunions of @xsi:type "seance_type" (séance publique) are ingested;
 commission réunions are skipped by design (ADR-030 decision 3).
 
-Refresh is soft-state: every touched row is upserted with last_seen_at
-stamped, nothing is ever deleted. A réunion that becomes Annulé/Supprimé
-still has its rows upserted with the new état — the API (MON-212) is
+Refresh is soft-state: every touched row is upserted with last_seen_at and
+last_seen_run_id stamped, nothing is ever deleted. A réunion that becomes
+Annulé/Supprimé still has its rows upserted with the new état - the API (MON-212) is
 responsible for hiding cancelled/stale items, not this script.
 
 Usage:
     python scripts/ingest_agenda.py                       # default: rolling 90 days
     python scripts/ingest_agenda.py --since 2026-01-01     # current year only
     python scripts/ingest_agenda.py --zip-path /tmp/Agenda.json.zip
+    python scripts/ingest_agenda.py --run-id 42                # as a step of run 42
 """
 
 from __future__ import annotations
@@ -35,8 +36,10 @@ from dotenv import load_dotenv
 
 try:
     from scripts._http import SKIP_RATE_THRESHOLD, connect_with_retry, download_with_retry
+    from scripts._runs import run_alone
 except ImportError:  # running as a plain file: python scripts/ingest_agenda.py
     from _http import SKIP_RATE_THRESHOLD, connect_with_retry, download_with_retry
+    from _runs import run_alone
 
 load_dotenv()
 
@@ -227,10 +230,10 @@ def parse_reunions(reunions: list[dict], since: str | None = None) -> list[dict]
 def check_agenda_yield(parsed: int, points_seen: int, past_seance_in_window: int) -> None:
     """Exit 1 when in-window séance points exist but do not survive parsing (MON-249).
 
-    An empty record list is a silent no-op downstream: ``upsert_agenda_items([])``
-    writes nothing, ``last_seen_at`` never advances, and ``GET /agenda`` keeps
-    serving the previous run's rows forever because its visibility filter is
-    ``last_seen_at = (SELECT MAX(last_seen_at) ...)``. Nothing in the run log or
+    An empty record list is a silent no-op downstream: ``upsert_agenda_items([], run_id)``
+    writes nothing, no item carries the new run id, and ``GET /agenda`` keeps
+    serving the previous run's rows forever because its visibility filter only
+    moves to a completed run that wrote items (api/agenda_visibility.py). Nothing in the run log or
     the API says the feed stopped parsing.
 
     Three shapes are separated, because ``points_seen == 0`` alone is ambiguous:
@@ -288,12 +291,12 @@ INSERT INTO agenda_items (
     point_uid, reunion_uid, sitting_start, sitting_end,
     objet, point_type, travaux_nature, procedure_label, dossier_id,
     reunion_etat, point_etat, published_at, cancelled_at, objet_hash,
-    last_seen_at, ingested_at, changed_at
+    last_seen_at, last_seen_run_id, ingested_at, changed_at
 ) VALUES (
     %(point_uid)s, %(reunion_uid)s, %(sitting_start)s, %(sitting_end)s,
     %(objet)s, %(point_type)s, %(travaux_nature)s, %(procedure_label)s, %(dossier_id)s,
     %(reunion_etat)s, %(point_etat)s, %(published_at)s, %(cancelled_at)s, %(objet_hash)s,
-    NOW(), NOW(), NOW()
+    NOW(), %(run_id)s, NOW(), NOW()
 )
 ON CONFLICT (point_uid) DO UPDATE SET
     reunion_uid     = EXCLUDED.reunion_uid,
@@ -326,6 +329,7 @@ ON CONFLICT (point_uid) DO UPDATE SET
                         WHEN agenda_items.objet_hash IS DISTINCT FROM EXCLUDED.objet_hash
                         THEN NULL ELSE agenda_items.theme END,
     last_seen_at    = NOW(),
+    last_seen_run_id = EXCLUDED.last_seen_run_id,
     -- `ingested_at` stays insert-only here, as it always was, and `changed_at`
     -- carries the change signal (GH #353, migration 011). This table already
     -- had the two-meanings split that the other three needed adding:
@@ -350,12 +354,14 @@ ON CONFLICT (point_uid) DO UPDATE SET
 """
 
 
-def upsert_agenda_items(records: list[dict]) -> None:
+def upsert_agenda_items(records: list[dict], run_id: int) -> None:
+    """Upsert one run's items, each stamped with the id of the run that saw it."""
+    rows = [{**record, "run_id": run_id} for record in records]
     conn = connect_with_retry(DATABASE_URL)
     try:
         with conn:
             with conn.cursor() as cur:
-                psycopg2.extras.execute_batch(cur, UPSERT_SQL, records, page_size=500)
+                psycopg2.extras.execute_batch(cur, UPSERT_SQL, rows, page_size=500)
         log.info("Upsert complete — %d agenda items written.", len(records))
     finally:
         conn.close()
@@ -382,16 +388,32 @@ def main() -> None:
         default=None,
         help="Path to an already-downloaded Agenda.json.zip (skips the download).",
     )
+    parser.add_argument(
+        "--run-id",
+        type=int,
+        default=None,
+        help="The ingestion run this step belongs to. Without it the step is a run of its own.",
+    )
     args = parser.parse_args()
 
     if not DATABASE_URL:
         raise EnvironmentError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
 
-    log.info("=== Starting agenda ingestion (since %s) ===", args.since)
-    reunions = fetch_all_reunions(zip_path=args.zip_path)
-    records = parse_reunions(reunions, since=args.since)
-    upsert_agenda_items(records)
-    log.info("=== Agenda ingestion finished ===")
+    def ingest(run_id: int) -> None:
+        log.info("=== Starting agenda ingestion (since %s, run %d) ===", args.since, run_id)
+        reunions = fetch_all_reunions(zip_path=args.zip_path)
+        records = parse_reunions(reunions, since=args.since)
+        upsert_agenda_items(records, run_id)
+        log.info("=== Agenda ingestion finished ===")
+
+    if args.run_id is not None:
+        ingest(args.run_id)
+        return
+    conn = connect_with_retry(DATABASE_URL)
+    try:
+        run_alone(conn, __file__, args.since, ingest)
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":
