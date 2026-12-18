@@ -775,7 +775,7 @@ The `themes` summary added for the MON-203 share card is therefore stripped from
 - Do NOT block the donations page or the Supabase backfill spend on grant outcomes — grants are a parallel, opportunistic track with no dependency in either direction.
 - Do NOT run the Supabase upgrade or `make ingest-prod --since 2024-07-07` backfill until donation (or other) income actually covers the higher tier — this ADR sets the spend target, it does not authorize the spend itself.
 
-**Amended by ADR-054 (2026-12-18):** the backfill measured about 436 MB on the billing-period average, inside Supabase Free, so it no longer waits on income; Pro is bought on ADR-054 §6's storage trigger, inside the $55 ceiling, not on donations. The rest of this ADR stands.
+**Amended by ADR-054 (2026-12-18):** phase 5's backfill rehearsal projects the billing-period average at about 436 MB, inside Supabase Free (to be confirmed in production by ADR-054's gate 2), so it no longer waits on income; Pro is bought on ADR-054 §6's storage trigger, inside the $55 ceiling, not on donations. The rest of this ADR stands.
 
 **Trigger to revisit:** first paying commercial API customer (build the minimal billing hook then, not before); Supabase free tier hit (500 MB, ADR-003's existing migration trigger) or donation income sufficient to upgrade voluntarily; a grant application actually being awarded (would likely fund the backfill directly, making the donation-funded path moot for that specific spend).
 
@@ -1463,6 +1463,11 @@ A summary generator that dies mid-sweep may have committed summaries it never re
 
 **Trigger to revisit:** a second fetch added to the root layout (it inherits the site-wide blast radius and needs the same treatment), a change to `loaded_at_field` in `sources.yml` (the two columns' meanings are a contract between this ADR and dbt), or a measured window where the remaining volume is still over the allowance.
 
+**Amended by ADR-054 (2026-12-18) for B3 publication.**
+Everything above holds for ingestion into the B3 candidate, which keeps re-upserting and stamping `ingested_at` on every run.
+Published rows are written only when they change, so at the B3 cutover `loaded_at_field` moves off `ingested_at`: run freshness reads `ingestion_runs`, publication freshness reads `releases`, and the marts' `updated_at` becomes the publication time of the release that last wrote them (ADR-054 §7).
+`changed_at` keeps its meaning here and stays the cache-invalidation signal.
+
 ---
 
 ## ADR-040 - Accounts are Supabase Auth with email codes, a server-side session, and a restricted DB role (#411)
@@ -1747,6 +1752,10 @@ What does not change: FastAPI still verifies every token itself (the trust bound
 What does change: `/account/*` requests stop arriving only from the Next server, so they are rate-limited **per verified account** rather than per IP; an IP bucket would throttle every signed-in user together behind Next, and every phone together behind a carrier's shared address.
 Email codes are not a third-party social login, so App Store guideline 4.8 (Sign in with Apple) does not apply; adding a social provider later would bring it in, and needs an ADR-040 amendment anyway.
 In-app account deletion is required by guideline 5.1.1(v) and is built on the existing `/account/*` endpoints.
+
+**Amended by ADR-054 (2026-12-18) for the static website.**
+`allow_credentials=False` stays the rule for public reads.
+The website's session and account routes accept credentialed requests from exact approved origins only, for the D-cookie session (ADR-040 §4 as amended); native clients keep the bearer token and are unaffected.
 
 ### 7. Push is out of v1
 
@@ -2510,12 +2519,13 @@ V is MonÉlu's target architecture: the ten layer verdicts assembled as one desi
    They are turned on in this order: trusted client-address handling first, then an explicit allowlist of cacheable public responses, then the proxy and the edge cache, then a rehearsal of origin failure, stale serving and private-response isolation.
 3. **Accounts (layer 3): optional, from day one, on Supabase Auth.**
    Sign in with Apple beside email codes, keyed on a MonÉlu id independent of the provider; sign-in mail through a pay-per-use SMTP provider (Amazon SES preferred, Resend free on standby), Turnstile in front, and Supabase's hourly email limit raised before launch.
-   Accounts carry cross-platform bookmarks, selected preferences and recovery; follows are not account data (§10).
+   Accounts carry cross-platform bookmarks, selected preferences and recovery; follows are not account data (§11).
    No billing, subscription or entitlement infrastructure.
 4. **API (layer 4): one FastAPI process on Railway, fixed in place.**
    A connection pool that waits instead of failing, GZip, `/v1` on the new API hostname beside today's paths, and operational endpoints unversioned.
    Rate limits stop treating one network address as one reader (§17).
-   A key shipped inside the static site or the app is public: it labels traffic and is never a credential, so it grants no higher limit and no access; only a key held by a trusted server may carry a `rate_limit_multiplier` (MON-98).
+   An identifier shipped inside the static site or the app is public: it labels traffic for metrics and is never a credential, so it grants no access and never selects a rate-limit bucket; only a key held by a trusted server selects its own bucket, with its `rate_limit_multiplier` (MON-98).
+   CORS stays without credentials for public reads; the website's session and account routes accept credentialed requests from exact approved origins only, and native clients keep bearer tokens (ADR-041 §6, amended).
 5. **Slow work (layer 5): chat and verify run in the request**, behind a cap that answers "try later" with `Retry-After`.
    No queue and no broker.
 6. **Database (layer 6): Supabase, the whole legislature.**
@@ -2528,6 +2538,11 @@ V is MonÉlu's target architecture: the ten layer verdicts assembled as one desi
    Release membership is explicit, never inferred from `changed_at`, which stays a cache-invalidation signal (ADR-039).
    A request reads one release: its queries share one read-only snapshot.
    The RAG index publishes on its own, after the candidate is dropped, and never blocks civic publication (ADR-037).
+   **Freshness moves with the cutover.**
+   Inside the candidate, ingestion keeps rule 24: every run re-upserts and stamps `ingested_at`.
+   Published rows change only when their data does, so their `ingested_at` stops being a run signal, and the B3 cutover moves freshness off it in the same change: run freshness (the "cron silently died" detector) reads the last successful row of `ingestion_runs`, publication freshness reads the last row of `releases`, dbt's source freshness is repointed to those two tables, and the marts' `updated_at` becomes the publication time of the release that last wrote them.
+   `changed_at` keeps its ADR-039 meaning and stays the cache-invalidation signal.
+   The cutover PR proves it with a successful run that changes nothing: every freshness check stays green and no release row is written.
 8. **AI (layer 8): Groq, with hard spend protection in code.**
    Each call reserves its maximum cost in a durable monthly ledger before it is made; a database constraint keeps reserved plus spent at or under $10; the call settles its real cost after.
    A reservation abandoned by a dead process is settled at its maximum until the provider's usage record for its request id shows less: it is never released by age.
@@ -2589,10 +2604,12 @@ Cloudflare on DNS only meets neither, so the proxy and the public edge cache are
 The rule in force is `api/limiter.py`: a keyed request is limited per API key, times its `rate_limit_multiplier` (MON-98, ADR-029), and an anonymous request per network address; `/account/*` is limited per verified account (ADR-041 §6).
 Phase 5 showed the per-address bucket refuses readers who share a carrier address, so ADR-054 changes it: anonymous public reads are absorbed by the edge cache first, and what reaches the origin is limited per client address only once that address comes from the trusted proxy, with buckets wide enough for gate 6.
 The per-key multiplier stays as ADR-029 set it, for keys held by trusted servers only (§4).
+Today `rate_limit_key` puts every request that carries a recognised key into that key's bucket, even at a multiplier of one, so a key shipped to every install would make all installs share one quota and exhaust it for each other.
+An identifier bundled in a client is therefore never stored as an `api_keys` row the limiter recognises: requests carrying it are limited exactly as if it were absent.
 
 **ADR-029 and the storage trigger.**
 ADR-029 named the full-legislature backfill as the first spend and said not to upgrade Supabase or run the backfill until income covers it.
-Phase 5 measured the backfilled database at about 436 MB on the billing-period average, inside Free, so the backfill no longer needs a spend and ADR-054 lifts that condition on it.
+Phase 5's backfill rehearsal projects the billing-period average at about 436 MB, inside Free (gate 2 confirms it in production), so the backfill no longer needs a spend and ADR-054 lifts that condition on it.
 Supabase Pro is bought on the storage trigger of §6, inside the $55 ceiling Walid set in phase 2, not on donation income.
 The rest of ADR-029 (donations first, the manual supporter tier, grants) stands; Walid's 2026-12-15 strategy (identity, membership, ownership and entitlements kept apart, for later organisations) revisits it in its own ADR, which this record does not write.
 
@@ -2647,10 +2664,10 @@ The rest of ADR-029 (donations first, the manual supporter tier, grants) stands;
 21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end, copying unchanged vectors from a live index tagged with the current model (ADR-037 and its #757 amendment, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
 22. gpt-oss keeps the prompts written for Llama, and `keyword_score` is a smoke test rather than a quality score (ADR-038, #386/#351) - the 2026-09-13 sweep found no regression (routing 0.824 to 1.000, retrieval similarity 0.642), so do not retune prompts or fixtures on the strength of an eval average; read the per-question breakdown first, and populate the dbt marts before running the eval or the router suite will misroute `party_alignment` and look like a model fault
 23. Cache invalidation is scoped, and over-purges on doubt (ADR-039, #353) - `/api/revalidate` with no body is the full purge and must stay the fallback for anything unrecognised; never make a workflow send `{}` or `{"families":[]}` when it failed to build a scope, and never attach the `health` tag to a family other than `votes` (the root layout reads `/health`, so it purges the whole site)
-24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess
+24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess. With B3 (ADR-054 §7) this holds inside the candidate; published rows change only when their data does, so the cutover itself moves run freshness to `ingestion_runs`, publication freshness to `releases` and the marts' `updated_at` to the release time, and proves it with a no-change run that stays green - never ship changed-row publication before that move
 25. Accounts are Supabase Auth with email codes and Sign in with Apple, and a restricted DB role (ADR-040, #411/#365, as amended by ADR-054) - never store a password or add another social sign-in without amending that ADR, never let page scripts read the access token (the static website's session is the API-set `__Host-` HttpOnly cookie of ADR-054 §9, with Origin and CSRF checks; FastAPI verifies the JWT itself rather than trusting an asserted user id), never use the owner connection or a session-scoped `SET` on an account route (PgBouncer transaction pooling leaks it to the next caller - `SET LOCAL` inside an explicit transaction is the only safe form), and never put a public read behind sign-in: reading deputies, votes and every other public surface stays anonymous permanently
 26. The iPhone app is SwiftUI in `ios/`, and the API is its source of truth (ADR-041, #429) - never put business logic in the app that the API already computes, never rename, retype or remove an API field, route or operationId the app reads without ADR-041 §5's add-first sequence and a raised minimum version in `GET /app/config`, never ship a public App Store build that talks to a Railway hostname, and keep `railway.json`'s `!/ios/**` watch pattern and `deploy.yml`'s `ios/**` ignore so iOS-only commits never redeploy the API or re-run dbt against production
-27. Native clients keep the Supabase session in the Keychain and call FastAPI with the bearer token directly (ADR-041 §6, amending ADR-040 §4) - the browser rule in rule 25 is unchanged; `/account/*` is rate-limited per verified account, never per IP, and CORS stays `allow_credentials=False`
+27. Native clients keep the Supabase session in the Keychain and call FastAPI with the bearer token directly (ADR-041 §6, amending ADR-040 §4) - the browser rule in rule 25 is unchanged; `/account/*` is rate-limited per verified account, never per IP, and CORS stays `allow_credentials=False` for public reads; only the website's session and account routes accept credentialed requests, from exact approved origins (ADR-054 §4)
 28. The app's Accueil feed and weekly recap are computed by the API (`GET /feed`, `GET /feed/week`) from scrutins, positions and agenda items only (ADR-042, #560) - follows stay on the phone and travel as `deputies`/`theme` query parameters (`deputy_id` kept for installed builds; at most 10 deputies, all equal, recap never summed across them - ADR-042 amendment, #582), never in the account tables; the noise rule (full cards for `ensemble`/`motion`, others only within 20 votes, the rest rolled up) lives in the router, not the app; never add a card that needs data MonÉlu does not ingest (amendment authors, interventions), and never add likes, reactions, streaks or notifications to it
 29. An amendment summary comes from `vote_amendments` or does not exist (ADR-043, #630) - never send an amendment title to the model as its source, never pick a candidate when a vote matches more than one amendment, and never remove a `rejection_reason()` guard to raise the yield
 30. An article summary comes from `vote_articles` or does not exist (ADR-044, #642) - never send an article title to the model as its source, and never fall back to an older reading when the newest examined text shows the article deleted
@@ -2660,6 +2677,6 @@ The rest of ADR-029 (donations first, the manual supporter tier, grants) stands;
 34. The 2027 tab is a record, never a recommendation (ADR-049, #718) - it shows what the Assemblée voted from `GET /election/2027`, invents no election date (`APP_ELECTION_2027_FIRST_ROUND` sets it), takes group majorities from the one formula of ADR-034, and never names a candidate or a programme
 35. Code carries no comments (ADR-050, #727) - a decision goes to this file, an excuse becomes an issue, a tautology is deleted; directives and docstrings are not comments; never raise an allowance in `comment-baseline.json`, and lower it in the change that deletes comments (`python scripts/comments.py update`)
 36. The API image is `Dockerfile` (ADR-052) - a file the API reads at runtime must be copied there and allowed in `.dockerignore`, the start command stays in `/bin/sh -c` and equal to `CMD`, and never add a cache mount or a source `COPY` before the dependency install
-37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before trusted client-address handling and the public cache allowlist (ADR-054 §2); a key shipped in the site or the app is public and carries no `rate_limit_multiplier`
+37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before trusted client-address handling and the public cache allowlist (ADR-054 §2); an identifier shipped in the site or the app is public, labels traffic only and never selects a rate-limit bucket or a `rate_limit_multiplier`
 38. B3 publication is the only way data reaches readers (ADR-054 §7) - ingestion writes to the candidate only, publication writes changed rows only in one transaction with its release row, every removal goes to `release_deletions`, release membership is never inferred from `changed_at`, and one request reads one snapshot
 39. The AI ledger is the $10 ceiling (ADR-054 §8) - reserve before every model call, never release an abandoned reservation by age (settle it at its maximum until the provider's usage record shows less), and never call a model on a path that bypasses the ledger

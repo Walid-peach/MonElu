@@ -47,10 +47,10 @@ The only way data reaches readers is the daily batch publishing one validated re
 | 1 iOS | Persistent page store; screens already opened stay readable offline 7 days, dated |
 | 2 Edge and domain | Own domain on Cloudflare; proxy and public edge cache are launch requirements, after trusted client addresses and the cache allowlist |
 | 3 Accounts | Optional; Supabase Auth with Sign in with Apple and email codes; SES preferred; Turnstile; follows stay on the device |
-| 4 API | One FastAPI on Railway; waiting pool; GZip; `/v1`; rate limits that do not treat one address as one reader; keys shipped to clients are public |
+| 4 API | One FastAPI on Railway; waiting pool; GZip; `/v1`; rate limits that do not treat one address as one reader; an identifier shipped to clients labels traffic and never selects a rate-limit bucket; credentialed CORS only on the website's session and account routes |
 | 5 Slow work | Chat and verify in the request, capped with `Retry-After`; no queue |
 | 6 Database | Supabase, whole legislature; Pro when the billing average nears 450 MB or a disk peak nears 70% |
-| 7 Ingestion | B3 publication with releases, `last_release_id` and `release_deletions`; dbt kept; RAG published apart |
+| 7 Ingestion | B3 publication with releases, `last_release_id` and `release_deletions`; freshness read from `ingestion_runs` and `releases` after the cutover; dbt kept; RAG published apart |
 | 8 AI | Groq behind a durable ledger that keeps reserved plus spent at or under $10 a month |
 | 9 Web | Static site on Cloudflare from one bulk export after publication |
 | 10 Monitoring | External checker and a freshness address with three signals |
