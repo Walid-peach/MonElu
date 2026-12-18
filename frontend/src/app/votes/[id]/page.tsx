@@ -60,9 +60,12 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
   const vote = await api.votes.get(id).catch(nullIfMissing)
   if (!vote) notFound()
 
-  const pourPct   = Math.round(vote.votes_for     / (vote.total_voters || 1) * 100)
-  const contrePct = Math.round(vote.votes_against / (vote.total_voters || 1) * 100)
-  const abstPct   = Math.round(vote.abstentions   / (vote.total_voters || 1) * 100)
+  const votesFor = vote.votes_for ?? 0
+  const votesAgainst = vote.votes_against ?? 0
+  const abstentions = vote.abstentions ?? 0
+  const pourPct   = Math.round(votesFor     / (vote.total_voters || 1) * 100)
+  const contrePct = Math.round(votesAgainst / (vote.total_voters || 1) * 100)
+  const abstPct   = Math.round(abstentions  / (vote.total_voters || 1) * 100)
 
   // Each group's turnout, keyed the way groupVotesByParty keys its rows (#627).
   const membersByParty: Record<string, number> = {}
@@ -124,14 +127,14 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
   }
 
   // Related votes (same theme)
-  let related: { vote_id: string; vote_title: string; voted_at: string; result: string }[] = []
+  let related: { vote_id: string; vote_title: string; voted_at: string | null; result: string | null }[] = []
   if (vote.theme) {
     try {
       const rel = await api.votes.list({ theme: vote.theme, limit: 4 })
       related = rel.items
         .filter(v => v.vote_id !== vote.vote_id)
         .slice(0, 3)
-        .map(v => ({ vote_id: v.vote_id, vote_title: v.vote_title, voted_at: v.voted_at, result: v.result }))
+        .map(v => ({ vote_id: v.vote_id, vote_title: v.vote_title, voted_at: v.voted_at ?? null, result: v.result ?? null }))
     } catch { /* skip */ }
   }
 
@@ -170,7 +173,7 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
       // suggestion list visually consistent regardless of whether the deputy
       // voted on this scrutin.
       party: pos?.party_short || partyShort(d.party),
-      department: d.department,
+      department: d.department ?? null,
       position: pos?.position ?? null,
     }
   })
@@ -187,16 +190,16 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
         <VoteDetailClient
           voteId={vote.vote_id}
           voteTitle={vote.vote_title}
-          result={vote.result}
-          votedAt={vote.voted_at}
+          result={vote.result ?? null}
+          votedAt={vote.voted_at ?? null}
           summary={vote.summary_plain ?? null}
           summaryBasis={vote.summary_basis ?? null}
           dossierId={vote.dossier_id ?? null}
           dossier={vote.dossier ?? null}
           theme={vote.theme ?? null}
-          votesFor={vote.votes_for}
-          votesAgainst={vote.votes_against}
-          abstentions={vote.abstentions}
+          votesFor={votesFor}
+          votesAgainst={votesAgainst}
+          abstentions={abstentions}
           majorityRequired={vote.majority_required ?? null}
           participation={vote.participation ?? null}
           voteType={vote.vote_type ?? null}

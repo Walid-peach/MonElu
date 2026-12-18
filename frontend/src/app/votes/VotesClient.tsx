@@ -34,7 +34,8 @@ const THEMES = [
 
 export const PAGE_SIZE = 50
 
-function shortDate(dateStr: string): string {
+function shortDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return ''
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
@@ -263,8 +264,8 @@ export function VotesClient({ initial, heroStats }: { initial: VoteList; heroSta
             ) : (
               votes.map((vote) => {
                 const total_v = vote.total_voters || 1
-                const forPct  = Math.round(vote.votes_for     / total_v * 100)
-                const agtPct  = Math.round(vote.votes_against / total_v * 100)
+                const forPct  = Math.round((vote.votes_for ?? 0)     / total_v * 100)
+                const agtPct  = Math.round((vote.votes_against ?? 0) / total_v * 100)
                 const tc = themeColors(vote.theme ?? null)
                 const adopted = vote.result === 'adopté'
                 return (

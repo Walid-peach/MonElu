@@ -67,6 +67,7 @@ const vote: VoteDetail = {
   summary_plain: 'Le texte a été adopté malgré son opposition.',
   theme: 'Finances',
   dossier_id: 'DLR5L17N53980',
+  positions: [],
 }
 
 describe('buildDeputyMarkdown (MON-271)', () => {

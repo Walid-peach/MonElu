@@ -23,9 +23,9 @@ export default async function EmbedVotePage({ params }: { params: Promise<{ id: 
   if (!vote) notFound()
 
   const denom = vote.total_voters || 1
-  const pourPct = Math.round(vote.votes_for / denom * 100)
-  const contrePct = Math.round(vote.votes_against / denom * 100)
-  const abstPct = Math.round(vote.abstentions / denom * 100)
+  const pourPct = Math.round((vote.votes_for ?? 0) / denom * 100)
+  const contrePct = Math.round((vote.votes_against ?? 0) / denom * 100)
+  const abstPct = Math.round((vote.abstentions ?? 0) / denom * 100)
   const adopted = vote.result === 'adopté'
   const voteUrl = `${SITE_URL}/votes/${id}`
 
@@ -44,7 +44,7 @@ export default async function EmbedVotePage({ params }: { params: Promise<{ id: 
           {adopted ? 'Adopté' : 'Rejeté'}
         </span>
         <span style={{ fontSize: 12, color: 'var(--dp-text-muted)' }}>
-          {new Date(vote.voted_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+          {vote.voted_at && new Date(vote.voted_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
         </span>
       </div>
 

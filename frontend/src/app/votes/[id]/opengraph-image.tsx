@@ -14,9 +14,9 @@ export default async function OGImage({ params }: { params: Promise<{ id: string
 
   const adopted = vote?.result === 'adopté'
   const denom = vote?.total_voters || 1
-  const pourPct = vote ? Math.round(vote.votes_for / denom * 100) : 0
-  const contrePct = vote ? Math.round(vote.votes_against / denom * 100) : 0
-  const abstPct = vote ? Math.round(vote.abstentions / denom * 100) : 0
+  const pourPct = Math.round((vote?.votes_for ?? 0) / denom * 100)
+  const contrePct = Math.round((vote?.votes_against ?? 0) / denom * 100)
+  const abstPct = Math.round((vote?.abstentions ?? 0) / denom * 100)
   const title = vote ? (vote.vote_title.length > 90 ? vote.vote_title.slice(0, 90) + '…' : vote.vote_title) : 'Scrutin introuvable'
 
   return new ImageResponse(

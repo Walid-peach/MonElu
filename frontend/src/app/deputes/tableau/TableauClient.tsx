@@ -44,8 +44,8 @@ function formatPct(value: number | null | undefined): string {
 }
 
 function cellValue(row: ScorecardRow, key: ColumnKey): string | number | null {
-  if (key === 'party') return row.party
-  if (key === 'department') return row.department
+  if (key === 'party') return row.party ?? null
+  if (key === 'department') return row.department ?? null
   return row[key]
 }
 

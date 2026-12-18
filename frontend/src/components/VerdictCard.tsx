@@ -18,7 +18,7 @@ const CONFIDENCE_LABELS: Record<VerifyResult['confidence'], string> = {
   'FAIBLE': 'Confiance faible',
 }
 
-function formatDate(iso: string | null): string | null {
+function formatDate(iso: string | null | undefined): string | null {
   if (!iso) return null
   // Date-only strings parse as UTC midnight — anchor to noon so viewers west
   // of UTC don't see the previous day.

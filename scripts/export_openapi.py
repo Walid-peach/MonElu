@@ -10,6 +10,12 @@ tests/unit/test_openapi_snapshot.py fails when the committed copy differs from
 `api.main:app.openapi()`, so an API change without a refreshed snapshot fails
 CI on every PR, iOS workflow or not.
 
+The website's TypeScript types are generated from the same snapshot (#779,
+ADR-054 rule 37): `npm run generate:api-types` in `frontend/` writes
+`frontend/src/lib/api-schema.generated.ts`, and `npm run check:api-types`, run
+by `make check` and CI, fails when it is stale. Refresh the snapshot first,
+then the web types.
+
 The spec is built in-process from the FastAPI app: no server, no network, no
 database.
 
@@ -129,7 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         if drifted(args.out):
             print(
                 f"{args.out} drifted from api.main:app.openapi(). "
-                "Run `python scripts/export_openapi.py` and commit the result."
+                "Run `python scripts/export_openapi.py`, then "
+                "`npm run generate:api-types` in frontend/, and commit both."
             )
             return 1
         print("OpenAPI snapshot is current.")

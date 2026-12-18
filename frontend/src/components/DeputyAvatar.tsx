@@ -6,7 +6,7 @@ import { portraitSrc } from '@/lib/portraits'
 
 type Props = {
   name: string
-  photoUrl: string | null
+  photoUrl?: string | null
   size?: 'sm' | 'lg' | 'xl' | '2xl'
   priority?: boolean
   /** Set when the deputy's name is already rendered as visible text next to the

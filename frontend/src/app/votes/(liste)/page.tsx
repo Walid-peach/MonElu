@@ -28,7 +28,7 @@ export default async function VotesPage() {
     ? Math.round(adoptedCount / sample.items.length * 100)
     : 0
   const avgParticipation = sample.items.length > 0
-    ? Math.round(sample.items.reduce((s, v) => s + (v.total_voters / 577), 0) / sample.items.length * 100)
+    ? Math.round(sample.items.reduce((s, v) => s + ((v.total_voters ?? 0) / 577), 0) / sample.items.length * 100)
     : 0
 
   const heroStats = [

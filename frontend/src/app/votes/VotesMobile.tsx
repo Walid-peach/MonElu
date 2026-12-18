@@ -7,7 +7,8 @@ import { Pill, PhonePageHeader, ResultBadge, SplitBar, cardClass } from '@/compo
 import { SummaryTag } from '@/components/SummaryLabel'
 import { BillLink } from '@/components/BillLink'
 
-function shortDate(dateStr: string): string {
+function shortDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return ''
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
@@ -120,7 +121,7 @@ export function VotesMobile({
                     </span>
                   )}
                   <span className="text-xs text-[color:var(--dp-text-secondary)]">Scrutin n°{v.vote_id}</span>
-                  <SplitBar pour={v.votes_for} contre={v.votes_against} abstention={v.abstentions} height={8} />
+                  <SplitBar pour={v.votes_for ?? 0} contre={v.votes_against ?? 0} abstention={v.abstentions ?? 0} height={8} />
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[color:var(--dp-text-secondary)]">
                     <ResultBadge result={v.result} />
                     <span>{v.votes_for} pour · {v.votes_against} contre</span>

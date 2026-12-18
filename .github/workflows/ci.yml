@@ -157,6 +157,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: API types match the OpenAPI snapshot (#779)
+        run: npm run check:api-types
+
       - name: Lint
         run: npm run lint
 

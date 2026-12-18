@@ -12,7 +12,8 @@ import { SummaryDisclosure } from '@/components/SummaryLabel'
 // VoteDetailClient; these replace only what does not fit a phone: the hero
 // with its side result card, and the six-column group table.
 
-function longDate(dateStr: string): string {
+function longDate(dateStr: string | null): string {
+  if (!dateStr) return 'date non renseignée'
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
@@ -41,8 +42,8 @@ export function VoteHeroMobile({
   headline: string
   summary: string | null
   summaryBasis: string | null
-  result: string
-  votedAt: string
+  result: string | null
+  votedAt: string | null
   theme: string | null
   votesFor: number
   votesAgainst: number

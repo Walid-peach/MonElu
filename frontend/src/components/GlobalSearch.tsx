@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { api, type Deputy, type Vote } from '@/lib/api'
+import { api, type DeputyListItem, type Vote } from '@/lib/api'
 import { getInitials, partyHex } from '@/lib/utils'
 
 type ResultRow =
@@ -19,7 +19,7 @@ function looksLikeQuestion(q: string): boolean {
   return INTERROGATIVES.includes(first ?? '')
 }
 
-type Results = { query: string; deputies: Deputy[]; votes: Vote[] }
+type Results = { query: string; deputies: DeputyListItem[]; votes: Vote[] }
 
 const EMPTY_RESULTS: Results = { query: '', deputies: [], votes: [] }
 
@@ -83,7 +83,7 @@ export function GlobalSearch({ hideTrigger = false }: { hideTrigger?: boolean })
     if (q.length < 2) return
     let cancelled = false
     Promise.all([
-      api.deputies.list({ search: q, limit: 5 }).catch(() => ({ items: [] as Deputy[] })),
+      api.deputies.list({ search: q, limit: 5 }).catch(() => ({ items: [] as DeputyListItem[] })),
       api.votes.list({ search: q, limit: 5 }).catch(() => ({ items: [] as Vote[] })),
     ]).then(([d, v]) => {
       if (!cancelled) { setResults({ query: q, deputies: d.items, votes: v.items }); setActiveIndex(0) }
@@ -100,7 +100,7 @@ export function GlobalSearch({ hideTrigger = false }: { hideTrigger?: boolean })
   const isQuestion = query.trim().length > 2 && looksLikeQuestion(query)
 
   const rows: ResultRow[] = [
-    ...deputies.map(d => ({ type: 'deputy' as const, key: `d-${d.deputy_id}`, id: d.deputy_id, label: d.full_name, sub: d.party })),
+    ...deputies.map(d => ({ type: 'deputy' as const, key: `d-${d.deputy_id}`, id: d.deputy_id, label: d.full_name, sub: d.party ?? null })),
     ...votes.map(v => ({ type: 'vote' as const, key: `v-${v.vote_id}`, id: v.vote_id, label: v.vote_title, adopted: v.result === 'adopté' })),
     ...(isQuestion ? [{ type: 'ai' as const, key: 'ai', query: query.trim() }] : []),
   ]

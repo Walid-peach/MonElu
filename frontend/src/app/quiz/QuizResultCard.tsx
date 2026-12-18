@@ -194,8 +194,8 @@ function Themes({ themes }: { themes: NonNullable<QuizMatchResponse['themes']> }
   )
 }
 
-function DotMeter({ value, hex }: { value: number | null; hex: string }) {
-  const filled = value === null ? 0 : Math.round(value / 20)
+function DotMeter({ value, hex }: { value?: number | null; hex: string }) {
+  const filled = value == null ? 0 : Math.round(value / 20)
   return (
     <span style={{ display: 'inline-flex', gap: 3 }} aria-hidden="true">
       {[0, 1, 2, 3, 4].map(i => (

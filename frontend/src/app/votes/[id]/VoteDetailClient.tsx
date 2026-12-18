@@ -64,15 +64,15 @@ interface Dissident {
 interface RelatedVote {
   vote_id: string
   vote_title: string
-  voted_at: string
-  result: string
+  voted_at: string | null
+  result: string | null
 }
 
 interface Props {
   voteId: string
   voteTitle: string
-  result: string
-  votedAt: string
+  result: string | null
+  votedAt: string | null
   summary: string | null
   summaryBasis: string | null
   dossierId: string | null
@@ -115,7 +115,8 @@ function ShareCell({ pct, count, color }: { pct: number; count: number; color: s
   )
 }
 
-function shortDate(dateStr: string): string {
+function shortDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return ''
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
@@ -618,7 +619,7 @@ export function VoteDetailClient(props: Props) {
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 7 }}>
                           <span suppressHydrationWarning className="font-mono" style={{ fontSize: 11, color: 'var(--dp-text-muted)' }}>
-                            {new Date(r.voted_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            {shortDate(r.voted_at)}
                           </span>
                           <span style={{ fontSize: 11.5, fontWeight: 600, padding: '3px 9px', borderRadius: 999, color: rAdopted ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)', background: rAdopted ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)' }}>
                             {rAdopted ? 'Adopté' : 'Rejeté'}

@@ -73,13 +73,16 @@ export default async function GroupPage(
     api.deputies.stats().catch(() => null),
   ])
   if (!data) notFound()
+  const dividedVotes = data.divided_votes ?? []
+  const mostDissidentMembers = data.most_dissident_members ?? []
+  const recentScrutins = data.recent_scrutins ?? []
 
   const hex = partyHex(data.name)
   const avgPresencePct = pct(data.avg_presence_rate)
   const nationalPresencePct = pct(nationalStats?.avg_presence_rate)
   const avgDissidentPct = pct(data.avg_dissident_rate)
   const cohesionPct = avgDissidentPct === null ? null : 100 - avgDissidentPct
-  const topDissident = data.most_dissident_members[0]
+  const topDissident = mostDissidentMembers[0]
 
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: 'Accueil', url: SITE_URL },
@@ -222,7 +225,7 @@ export default async function GroupPage(
           </section>
 
           {/* Most dissident */}
-          {data.most_dissident_members.length > 0 && (
+          {mostDissidentMembers.length > 0 && (
             <section>
               <div style={{ fontWeight: 700, fontSize: 12, letterSpacing: '0.18em', textTransform: 'uppercase', color: RED }}>
                 Les frondeurs
@@ -234,14 +237,14 @@ export default async function GroupPage(
                 background: CARD, border: `1px solid ${LINE}`, borderRadius: 12,
                 overflow: 'hidden', boxShadow: '0 1px 3px var(--dp-shadow-sm)',
               }}>
-                {data.most_dissident_members.map((m, i) => (
+                {mostDissidentMembers.map((m, i) => (
                   <Link
                     key={m.deputy_id}
                     href={`/deputes/${m.deputy_id}`}
                     style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                       padding: '14px 22px', textDecoration: 'none', gap: 16,
-                      borderBottom: i < data.most_dissident_members.length - 1 ? '1px solid var(--dp-border-subtle)' : 'none',
+                      borderBottom: i < mostDissidentMembers.length - 1 ? '1px solid var(--dp-border-subtle)' : 'none',
                     }}
                   >
                     <span style={{ fontWeight: 600, fontSize: 14.5, color: NAVY }}>{m.full_name}</span>
@@ -253,7 +256,7 @@ export default async function GroupPage(
           )}
 
           {/* Divided votes */}
-          {data.divided_votes.length > 0 && (
+          {dividedVotes.length > 0 && (
             <section>
               <div style={{ fontWeight: 700, fontSize: 12, letterSpacing: '0.18em', textTransform: 'uppercase', color: RED }}>
                 Là où ils se divisent
@@ -264,12 +267,12 @@ export default async function GroupPage(
               <p style={{ margin: '0 0 22px', fontSize: 14.5, color: 'var(--dp-text-secondary)', maxWidth: 640 }}>
                 Scrutins où le groupe s&apos;est le plus partagé entre pour et contre.
               </p>
-              <VoteBreakdownList votes={data.divided_votes} />
+              <VoteBreakdownList votes={dividedVotes} />
             </section>
           )}
 
           {/* Recent scrutins */}
-          {data.recent_scrutins.length > 0 && (
+          {recentScrutins.length > 0 && (
             <section>
               <div style={{ fontWeight: 700, fontSize: 12, letterSpacing: '0.18em', textTransform: 'uppercase', color: RED }}>
                 Votes récents
@@ -277,7 +280,7 @@ export default async function GroupPage(
               <h2 className="font-newsreader text-section-sm" style={{ fontWeight: 600, color: NAVY, margin: '12px 0 22px', letterSpacing: '-0.01em' }}>
                 Comment le groupe a voté récemment
               </h2>
-              <VoteBreakdownList votes={data.recent_scrutins} />
+              <VoteBreakdownList votes={recentScrutins} />
             </section>
           )}
 

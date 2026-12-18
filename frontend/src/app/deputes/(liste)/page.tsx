@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import { DeputiesClient } from '../DeputiesClient'
 import { api } from '@/lib/api'
-import type { Deputy } from '@/lib/api'
+import type { DeputyListItem } from '@/lib/api'
 import { canonicalUrl } from '@/lib/site'
 
 // The `(liste)` route group exists only to scope this page's `loading.tsx`
@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic'
 async function fetchAllDeputies() {
   const first = await api.deputies.list({ limit: 200, offset: 0 })
   const total = first.total
-  const items: Deputy[] = [...first.items]
+  const items: DeputyListItem[] = [...first.items]
   if (total > 200) {
     const pages = Math.ceil((total - 200) / 200)
     const rest = await Promise.all(

@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next'
-import { api, type Deputy, type LoiListItem, type Vote } from '@/lib/api'
+import { api, type DeputyListItem, type LoiListItem, type Vote } from '@/lib/api'
 import { departmentCode } from '@/lib/departments'
 import { THEME_ENTRIES } from '@/lib/themes'
 import { GROUP_ENTRIES } from '@/lib/groups'
@@ -10,10 +10,10 @@ const OFFSET_CAP = 2000 // api.votes.list() rejects offset beyond this — see a
 
 export const revalidate = 86400
 
-function toDeputyUrl(d: Deputy): MetadataRoute.Sitemap[number] {
+function toDeputyUrl(d: DeputyListItem): MetadataRoute.Sitemap[number] {
   return {
     url: `${SITE_URL}/deputes/${d.deputy_id}`,
-    lastModified: new Date(d.mandate_end ?? d.mandate_start ?? Date.now()),
+    lastModified: new Date(),
     changeFrequency: 'daily',
     priority: 0.7,
   }

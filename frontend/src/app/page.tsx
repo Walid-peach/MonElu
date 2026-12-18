@@ -24,7 +24,7 @@ export type DeputyInfo = {
   name: string
   party: string
   department: string
-  photoUrl: string | null
+  photoUrl?: string | null
   deputyId: string
   totalVotes: number
   solennelParticipationRate: number
@@ -46,8 +46,8 @@ async function getStats() {
     // Pick the vote with the most voters (most significant/representative scrutin)
     const votes = (voteList?.items ?? []) as Vote[]
     const featuredVote = votes.reduce<Vote | null>((best, v) => {
-      const total = v.total_voters || v.votes_for + v.votes_against + v.abstentions
-      const bestTotal = best ? (best.total_voters || best.votes_for + best.votes_against + best.abstentions) : 0
+      const total = v.total_voters || (v.votes_for ?? 0) + (v.votes_against ?? 0) + (v.abstentions ?? 0)
+      const bestTotal = best ? (best.total_voters || (best.votes_for ?? 0) + (best.votes_against ?? 0) + (best.abstentions ?? 0)) : 0
       return total > bestTotal ? v : best
     }, null) ?? votes[0] ?? null
 
@@ -167,7 +167,7 @@ export default async function Home() {
     lastUpdated,
   }
 
-  const resultLabel = (r: string) => r === 'adopté' ? 'Adopté' : 'Rejeté'
+  const resultLabel = (r: string | null | undefined) => r === 'adopté' ? 'Adopté' : 'Rejeté'
 
   const pulseVote = {
     title: featuredVote?.vote_title || 'Vote solennel',
