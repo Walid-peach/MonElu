@@ -15,6 +15,7 @@ import sentry_sdk
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from slowapi.errors import RateLimitExceeded
@@ -99,6 +100,8 @@ from api import groq_health  # noqa: E402
 from api.auth import API_KEY_HEADER, record_usage, resolve_api_key  # noqa: E402
 from api.cache_headers import add_public_cache_control  # noqa: E402
 from api.db import (  # noqa: E402
+    POOL_WAIT_SECONDS,
+    DatabaseBusy,
     close_account_pool,
     close_pool,
     get_conn,
@@ -350,6 +353,22 @@ async def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONR
 app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
 
 
+async def _database_busy_handler(request: Request, exc: DatabaseBusy) -> JSONResponse:
+    """Answer 503 with `Retry-After` when no database connection came free in time (#775)."""
+    logger.warning("Database pool busy on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": "Service Unavailable",
+            "detail": "Service temporairement indisponible. Réessayez dans quelques secondes.",
+        },
+        headers={"Retry-After": str(max(1, round(POOL_WAIT_SECONDS)))},
+    )
+
+
+app.add_exception_handler(DatabaseBusy, _database_busy_handler)
+
+
 async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.error(
         "Unhandled exception on %s %s\n%s",
@@ -395,6 +414,8 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from api.routers import (  # noqa: E402
     account,

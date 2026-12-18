@@ -9,7 +9,7 @@ from psycopg2.extras import Json
 from pydantic import BaseModel, Field, field_validator
 
 from api.config import frontend_base_url
-from api.db import get_conn
+from api.db import DatabaseBusy, get_conn
 from api.limiter import limiter, tiered_limit
 from rag.chain.rag_chain import ask
 
@@ -205,6 +205,8 @@ def share_answer(request: Request, body: ShareRequest):
                 )
                 row = cur.fetchone()
             conn.commit()
+    except DatabaseBusy:
+        raise
     except Exception:
         logger.exception("Failed to persist chat share")
         raise HTTPException(

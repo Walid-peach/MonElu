@@ -522,7 +522,7 @@ def test_startup_opens_no_account_connection(monkeypatch):
     monkeypatch.setenv("ACCOUNT_DATABASE_URL", "postgresql://monelu_app_user@nowhere:1/x")
     with (
         patch.object(_db, "_account_pool", None),
-        patch.object(psycopg2.pool, "ThreadedConnectionPool") as ctor,
+        patch.object(_db, "_WaitingPool") as ctor,
     ):
         _db.init_account_pool()
         assert _db._account_pool is None
@@ -536,7 +536,7 @@ def test_pool_is_created_on_first_use_and_keeps_idle_connections(monkeypatch):
     pool, _conn, _cursor = _mock_pool()
     with (
         patch.object(_db, "_account_pool", None),
-        patch.object(psycopg2.pool, "ThreadedConnectionPool", return_value=pool) as ctor,
+        patch.object(_db, "_WaitingPool", return_value=pool) as ctor,
     ):
         with _db.account_transaction(PROFILE_ID):
             pass
@@ -556,7 +556,7 @@ def test_failed_pool_creation_is_retried_by_the_next_request(monkeypatch):
     down = psycopg2.OperationalError("role is not permitted to log in")
     with (
         patch.object(_db, "_account_pool", None),
-        patch.object(psycopg2.pool, "ThreadedConnectionPool", side_effect=[down, down, down, pool]),
+        patch.object(_db, "_WaitingPool", side_effect=[down, down, down, pool]),
     ):
         with pytest.raises(_db.AccountStoreUnavailable):
             with _db.account_transaction(PROFILE_ID):

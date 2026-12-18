@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from psycopg2.extras import Json
 from pydantic import BaseModel, Field
 
-from api.db import get_conn
+from api.db import DatabaseBusy, get_conn
 from api.limiter import limiter, tiered_limit
 from api.routers.search import ShareSourceItem
 
@@ -59,6 +59,8 @@ def submit_chat_feedback(request: Request, body: ChatFeedbackRequest):
                     ("chat", Json(payload)),
                 )
             conn.commit()
+    except DatabaseBusy:
+        raise
     except Exception:
         logger.exception("Failed to persist chat feedback")
         raise HTTPException(
