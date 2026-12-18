@@ -1516,6 +1516,8 @@ This makes a domain MonÉlu controls a **hard prerequisite**: SPF and DKIM canno
 Acquiring it is therefore its own issue and blocks the sign-in work, not something to discover halfway through.
 The same purchase also lets the API move to a subdomain of the site later, which is the real fix for the cross-site problem §4 works around.
 
+**Amended by ADR-054 (2026-12-18):** the mail provider is a choice, not Resend by name: pay-per-use SMTP, Amazon SES preferred, Resend free on standby.
+
 **Relationship to ADR-002, which forbade email dispatch:** this ADR **amends** ADR-002 rather than superseding it.
 ADR-002 deferred *scheduled bulk dispatch* - a cron, a digest assembled per subscription, curated content, a send volume proportional to the subscriber list.
 Transactional auth mail is a different machine on the same pipe: user-triggered, single-recipient, no scheduler, no content pipeline, volume proportional to sign-ins.
@@ -1550,6 +1552,11 @@ No other auth dependency is warranted.
 **Amended by ADR-041 (2026-09-28) for native clients.** Everything above still governs the browser.
 A native app has no cookie jar shared with the site and no XSS surface of that kind, so the iOS app holds its Supabase session in the Keychain and sends the access token straight to FastAPI, which already verifies it.
 See ADR-041 §6 for what that changes on the API (a per-account rate limit) and what it does not (CORS, the trust boundary).
+
+**Amended by ADR-054 (2026-12-18) for the static website.**
+The website moves off Next.js to a static site, so no server is left to hold the session.
+On the signed-in web surface only, the API sets an HttpOnly, Secure `__Host-` cookie for exact approved origins, with Origin and CSRF checks and no shared caching (D-cookie); page scripts still never read a token.
+Public API CORS stays without credentials, and Sign in with Apple joins email codes (ADR-054 §3).
 
 ### 5. A private schema and a restricted role, because RLS as used today is theatre
 
@@ -1787,6 +1794,8 @@ Following needs no account: reading stays anonymous permanently (ADR-040 §6, ru
 The app keeps one followed deputy (already the case) and any number of followed themes in `UserDefaults`, and sends them as `deputy_id` and repeated `theme` parameters (theme slugs from `api/themes_data.py`).
 Nothing about a follow is stored server-side.
 The `app_private.followed_*` tables can sync follows later for signed-in users (#434); the feed endpoint never reads them.
+
+**Amended by ADR-054 (2026-12-18):** follows are not account data, so the `app_private.followed_*` tables do not sync them; they are retired once a recount before removal shows them still empty (0 rows on 2026-12-18). Synchronisation through the reader's own iCloud is permitted, not built.
 
 Validation: an unknown `deputy_id` is a 404 and an unknown theme slug a 422, never a silently empty feed.
 
@@ -2469,6 +2478,130 @@ Railway stops honouring `railway.json` (config as code is announced to end on 20
 
 **Correction horizon:** that guarantee only holds inside whatever `--since` window the run actually uses, and four different windows exist. The production cron (`ingest_prod.yml`) computes `--since` as today minus 30 days - the narrowest of the four. `make ingest-prod` passes a 90-day window (matching the "last 3 months" in the Common Commands table above). The scripts' own argparse defaults (`run_ingestion_prod.py`, `ingest_agenda.py`, `ingest_votes.py`, `generate_vote_summaries.py`) fall back to 365 days when `--since` is omitted entirely, which only happens for manual/local runs. In practice this means: an upstream correction to a vote or agenda record older than 30 days is never picked up by the daily cron. Catching it requires a manual `make ingest-prod` (90 days) or an explicit `--since` further back - the upsert logic is idempotent either way, so re-running with a wider window is always safe. Why the cron uses 30 days rather than the 90-day Makefile window is undocumented; it is not because corrections are assumed to stop after 30 days.
 
+**Amended by ADR-054 (2026-12-18):** Decision 7's horizon ends with the backfill of the whole legislature (ADR-054 §7), and Decision 8's "no `DELETE`" holds for ingestion into the candidate only: B3 publication removes rows that a validated release no longer contains and records each removal (ADR-054 §8).
+
+---
+
+## ADR-054 - Target architecture V: agreed layer verdicts, with F as its compatible successor
+
+**Status:** Accepted as the architecture on 2026-12-18.
+Launch is not approved: it waits on the launch gates in §15, tracked apart from this record.
+
+### Context
+
+From 2026-12-09 to 2026-12-18 an architecture challenge reviewed MonÉlu end to end, in six phases kept in Claude Docs: facts, frame, layer verdicts, candidates, pre-mortem with gates, and this record.
+Phase 1 measured what two independent audits had guessed: $5 a month of spend, about 10 readers, 90% of API requests from crawlers, a production database at 72% of Supabase Free's 500 MB, and 21 web and iOS type mismatches that can break a page.
+Phase 2 locked a frame before any option was scored: ten weighted criteria with a threshold each, ten scenarios with pass conditions, a target of 10,000 monthly readers, a $30 monthly ceiling everything included ($55 once Supabase Pro is bought), a $10 absolute monthly AI ceiling, and 10 chat questions a day per iPhone install.
+Phase 3 agreed one verdict per layer, ten in all.
+Phase 4 assembled seven complete candidates and scored them: V 81, F 80, E 72, D 69, B 62, A 59, C 58.
+Phase 5 assumed V had failed by 2027, wrote why, and ran seven gates locally and read-only against production.
+
+### Decision
+
+V is MonÉlu's target architecture: the ten layer verdicts assembled as one design.
+
+1. **iOS (layer 1): a persistent page store.**
+   Every public civic screen a reader opens stays readable offline for at least 7 days, dated, with missing sections named; an incomplete refresh never replaces a complete page.
+   Chat, account and location screens are not stored.
+2. **Edge and domain (layer 2): MonÉlu's own domain, on Cloudflare DNS.**
+   The Cloudflare proxy and edge caching are separate later steps, each behind the trusted forwarded-address fix; see §17 for the open question phase 5 raised.
+3. **Accounts (layer 3): optional, from day one, on Supabase Auth.**
+   Sign in with Apple beside email codes, keyed on a MonÉlu id independent of the provider; sign-in mail through a pay-per-use SMTP provider (Amazon SES preferred, Resend free on standby), Turnstile in front, and Supabase's hourly email limit raised before launch.
+   Accounts carry cross-platform bookmarks, selected preferences and recovery; follows are not account data (§10).
+   No billing, subscription or entitlement infrastructure.
+4. **API (layer 4): one FastAPI process on Railway, fixed in place.**
+   A connection pool that waits instead of failing, GZip, an API key for the website, `/v1` on the new API hostname beside today's paths, and operational endpoints unversioned.
+5. **Slow work (layer 5): chat and verify run in the request**, behind a cap that answers "try later" with `Retry-After`.
+   No queue and no broker.
+6. **Database (layer 6): Supabase, the whole legislature.**
+   Pro is bought when either margin measured in phase 5 is about to be crossed: the billing-period average database size near 450 MB, or a run's disk peak near 70% of the disk.
+   Supabase's 500 MB quota is a billing quota on that average and leads to refused requests; read-only mode comes from disk, at 95% of Free's fixed 2 GB.
+7. **Ingestion (layer 7): B3 publication.**
+   dbt stays.
+   Ingestion commits into an isolated candidate; the complete candidate is validated, corrections and deletions included; base data, marts and release metadata are published in one transaction, writing only the rows that changed.
+   `ingestion_runs` records every run and `releases` only published ones; published tables carry `last_release_id` (0 for rows older than provenance) and removals go to `release_deletions`.
+   Release membership is explicit, never inferred from `changed_at`, which stays a cache-invalidation signal (ADR-039).
+   A request reads one release: its queries share one read-only snapshot.
+   The RAG index publishes on its own, after the candidate is dropped, and never blocks civic publication (ADR-037).
+8. **AI (layer 8): Groq, with hard spend protection in code.**
+   Each call reserves its maximum cost in a durable monthly ledger before it is made; a database constraint keeps reserved plus spent at or under $10; the call settles its real cost after.
+   A reservation abandoned by a dead process is settled at its maximum until the provider's usage record for its request id shows less: it is never released by age.
+   A daily cap per install, and 95% of legitimate questions within quota answered as a monitored objective.
+9. **Web (layer 9): a static site on Cloudflare**, built from one bulk export after the publication gate.
+   Prerendered pages carry their data and never fetch it on open.
+   The signed-in web surface holds its session in an API-set cookie (D-cookie, amending ADR-040 §4).
+10. **Monitoring (layer 10): an independent external checker** watches API availability, website availability and a freshness address that reports three signals with their own thresholds: the last finished pipeline run, the last approved publication, the latest parliamentary vote.
+
+These verdicts stand on principles the challenge settled along the way:
+
+11. **Follows stay on the device.**
+    MonÉlu does not keep readers' follow lists on its servers, nor in logs or monitoring; synchronisation through the reader's own iCloud is permitted, not built.
+12. **Public civic reading is anonymous and never gated**, by an account or by AI availability.
+13. **Provenance.** Published parliamentary information is traceable to its official source and to the release it came from.
+14. **Infrastructure is built when a measured trigger fires**, not for a hypothetical customer.
+
+### 15. Architecture approval is not launch approval
+
+Phase 5 ran seven gates.
+Gate 1 (B3 publication on the full legislature, concurrent readers, an interrupted publication and a rollback) passed.
+Gates 2 to 7 must pass before launch, each at the threshold the phase 5 record states:
+
+| Gate | State on 2026-12-18 |
+|------|---------------------|
+| 2. Storage: billing average and disk peak inside §6's margins | Waits on Walid reading disk and billing figures |
+| 3. D-cookie on real Supabase, Safari, Sign in with Apple, refresh races, logout | Blocked on a throwaway project, Safari automation and the domain |
+| 4. Cloudflare static deployment within the file limit, with rollback | Failed: at least 54,687 files against 20,000 |
+| 5. iPhone first open on 4G | Blocked on a recording on a real iPhone |
+| 6. Capacity at a political-event load, shared carrier addresses included | Failed: per-address limits refuse the 11th reader on one screen; a fixed pool of 10 answers 500 |
+| 7. Budget from measured consumption, $10 AI ceiling enforced | Waits on the ledger in code and its kill test |
+
+Gate 4 adds four criteria to any way back under the file limit: under 16,000 files, every vote URL shareable with a link preview, crawler traffic served from cache without using readers' rate limits, and pages that render with the API off.
+The launch rehearsal with the origin off checks three cases: a prerendered page is complete with its metadata; a public API response cached before the cut is served stale, with its date, inside the permitted window; a response never cached answers "unavailable for now", never a broken page.
+Private responses are never cached and never served stale.
+These gates are tracked as their own issues and a launch checklist; merging implementation work does not close them.
+
+### 16. F stays reachable, by rule
+
+F adds immutable read models, published by the batch to R2 behind Cloudflare, that survive an outage of the API, the database, or both.
+V keeps that step an addition rather than a rebuild by holding, from day one:
+
+- one contract: published reads are the API's own response models, never a second schema;
+- a release identifier on every published read;
+- the read origin set by configuration in every client, never hard-coded;
+- a way for a first-time client to discover a fallback origin without calling the API.
+
+Availability, as answered on 2026-12-18 (phase 5, Q6): screens already opened stay readable offline, and civic reads survive a failure of sign-in or AI; both are launch requirements.
+A screen never opened, read during a database or API outage, is desirable and deferred to F.
+Until then V narrows that gap with prerendered pages served by Cloudflare and, once the public cache exists, `stale-if-error` on allowlisted public responses.
+
+### 17. Open at the time of writing
+
+Layer 2 puts the Cloudflare proxy and edge cache behind triggers, while gates 4 and 6 now ask for crawler traffic served from cache and for stale serving when the origin fails.
+Whether that trigger has fired, and the cache becomes launch work, is Walid's call; until then this record does not turn the proxy on.
+ADR-029's rate-limit-only rule gets its own replacing ADR, as decided on 2026-12-15; this record does not replace it.
+
+### Rejected
+
+- **F, publication-first (80):** tied with V on score; its reliability costs a second publication target and a second place where a release can be half-written, for one maintainer with no on-call. It is V's named successor (§16, triggers below).
+- **E, V on the existing Hetzner VPS (72):** about $5 a month cheaper, but it reopens layer 4 and makes one maintainer the operator of a server.
+- **D, the 10k to 100k target (69):** about $126 a month at 10,000 readers, over the $55 ceiling, and it brings push, which rule 6 holds.
+- **B, edge-first and local-first (62):** ships a dataset to the device and syncs follows to an account, against rules 26 and 28 and the "connected civic app" experience chosen on 2026-12-15.
+- **A, radical simplification (59):** stays on Free without the backfill and turns the proxy on now; audit set 2's variant also pauses accounts and replaces dbt.
+- **C, high-scale and modular (58):** an outbox, projector, BFFs and queues before any measured trigger, against principle 14 and layers 4 and 5.
+
+### Consequences
+
+- The superseded parts are marked where they stand: ADR-040 §3 and §4, ADR-042 §2, and Decisions 7 and 8 of ADR-053.
+- The work after this record is ordered by the phase 6 issue list, domain and accounts first, with the launch gates in their own tracker.
+- Production stays as it is until each change lands through its own PR; this record changes no code.
+
+### Would reopen this
+
+- F becomes the choice before launch if first open on 4G misses p95 1 s after caching, the origin fails the capacity rehearsal after the layer 4 fixes, or MonÉlu takes a customer whose contract needs first-time reads during an outage.
+- F becomes the next step after launch if a measured outage refuses first-time readers during a parliamentary event.
+- A failed gate reopens only the layer it names; layer 9 falls back to Next.js on Railway if no way under the file limit meets gate 4's criteria.
+- The product strategy changes (Vision B, 2026-12-15), the reader target changes, or a phase 1 fact is shown wrong.
+
 ---
 
 ## Rules for future development sessions
@@ -2497,7 +2630,7 @@ Railway stops honouring `railway.json` (config as code is announced to end on 20
 22. gpt-oss keeps the prompts written for Llama, and `keyword_score` is a smoke test rather than a quality score (ADR-038, #386/#351) - the 2026-09-13 sweep found no regression (routing 0.824 to 1.000, retrieval similarity 0.642), so do not retune prompts or fixtures on the strength of an eval average; read the per-question breakdown first, and populate the dbt marts before running the eval or the router suite will misroute `party_alignment` and look like a model fault
 23. Cache invalidation is scoped, and over-purges on doubt (ADR-039, #353) - `/api/revalidate` with no body is the full purge and must stay the fallback for anything unrecognised; never make a workflow send `{}` or `{"families":[]}` when it failed to build a scope, and never attach the `health` tag to a family other than `votes` (the root layout reads `/health`, so it purges the whole site)
 24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess
-25. Accounts are Supabase Auth with email codes, a Next-held session and a restricted DB role (ADR-040, #411/#365) - never store a password or add a social sign-in without amending that ADR, never let the browser hold the access token (Next route handlers read the session server-side and forward it; FastAPI verifies the JWT itself rather than trusting an asserted user id), never use the owner connection or a session-scoped `SET` on an account route (PgBouncer transaction pooling leaks it to the next caller - `SET LOCAL` inside an explicit transaction is the only safe form), and never put a public read behind sign-in: reading deputies, votes and every other public surface stays anonymous permanently
+25. Accounts are Supabase Auth with email codes and Sign in with Apple, and a restricted DB role (ADR-040, #411/#365, as amended by ADR-054) - never store a password or add another social sign-in without amending that ADR, never let page scripts read the access token (the static website's session is the API-set `__Host-` HttpOnly cookie of ADR-054 §9, with Origin and CSRF checks; FastAPI verifies the JWT itself rather than trusting an asserted user id), never use the owner connection or a session-scoped `SET` on an account route (PgBouncer transaction pooling leaks it to the next caller - `SET LOCAL` inside an explicit transaction is the only safe form), and never put a public read behind sign-in: reading deputies, votes and every other public surface stays anonymous permanently
 26. The iPhone app is SwiftUI in `ios/`, and the API is its source of truth (ADR-041, #429) - never put business logic in the app that the API already computes, never rename, retype or remove an API field, route or operationId the app reads without ADR-041 §5's add-first sequence and a raised minimum version in `GET /app/config`, never ship a public App Store build that talks to a Railway hostname, and keep `railway.json`'s `!/ios/**` watch pattern and `deploy.yml`'s `ios/**` ignore so iOS-only commits never redeploy the API or re-run dbt against production
 27. Native clients keep the Supabase session in the Keychain and call FastAPI with the bearer token directly (ADR-041 §6, amending ADR-040 §4) - the browser rule in rule 25 is unchanged; `/account/*` is rate-limited per verified account, never per IP, and CORS stays `allow_credentials=False`
 28. The app's Accueil feed and weekly recap are computed by the API (`GET /feed`, `GET /feed/week`) from scrutins, positions and agenda items only (ADR-042, #560) - follows stay on the phone and travel as `deputies`/`theme` query parameters (`deputy_id` kept for installed builds; at most 10 deputies, all equal, recap never summed across them - ADR-042 amendment, #582), never in the account tables; the noise rule (full cards for `ensemble`/`motion`, others only within 20 votes, the rest rolled up) lives in the router, not the app; never add a card that needs data MonÉlu does not ingest (amendment authors, interventions), and never add likes, reactions, streaks or notifications to it
@@ -2509,3 +2642,6 @@ Railway stops honouring `railway.json` (config as code is announced to end on 20
 34. The 2027 tab is a record, never a recommendation (ADR-049, #718) - it shows what the Assemblée voted from `GET /election/2027`, invents no election date (`APP_ELECTION_2027_FIRST_ROUND` sets it), takes group majorities from the one formula of ADR-034, and never names a candidate or a programme
 35. Code carries no comments (ADR-050, #727) - a decision goes to this file, an excuse becomes an issue, a tautology is deleted; directives and docstrings are not comments; never raise an allowance in `comment-baseline.json`, and lower it in the change that deletes comments (`python scripts/comments.py update`)
 36. The API image is `Dockerfile` (ADR-052) - a file the API reads at runtime must be copied there and allowed in `.dockerignore`, the start command stays in `/bin/sh -c` and equal to `CMD`, and never add a cache mount or a source `COPY` before the dependency install
+37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before the trusted forwarded-address fix and Walid's call on ADR-054 §17
+38. B3 publication is the only way data reaches readers (ADR-054 §7) - ingestion writes to the candidate only, publication writes changed rows only in one transaction with its release row, every removal goes to `release_deletions`, release membership is never inferred from `changed_at`, and one request reads one snapshot
+39. The AI ledger is the $10 ceiling (ADR-054 §8) - reserve before every model call, never release an abandoned reservation by age (settle it at its maximum until the provider's usage record shows less), and never call a model on a path that bypasses the ledger
