@@ -466,7 +466,9 @@ python -m rag.ai_ledger reconcile usage.jsonl
 `reconcile` lowers calls charged at their maximum to what the provider billed.
 Each line of the file is one request from the provider's usage record: `{"request_id": "...", "prompt_tokens": 0, "completion_tokens": 0}`.
 `request_id` is either MonÉlu's call id, which every request sends as `X-Client-Request-Id`, or the provider's own request id.
-A call with no record stays charged at its maximum.
+Both counts must be present, integers and not negative; an embeddings call needs only `prompt_tokens`.
+A record that misses one is rejected and reported, and its call keeps its maximum, as does a call with no record at all.
+A call reconciles once: a second record for it changes nothing.
 
 When the ceiling is reached, chat and verify answer 503 with `Retry-After` until the next month, the summary jobs stop early, and every civic read keeps working.
 The refusals behind the 95% objective, per day and purpose:

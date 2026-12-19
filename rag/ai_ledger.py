@@ -18,10 +18,12 @@ A call is one row of `ai_spend_calls` (migration 027):
    `usage`, and the reservation is released. A request the provider refused
    before running it (401, 403, 404, 413, 429) settles at zero. Any other
    failure, a timeout included, may have been billed, so it is charged at its
-   maximum (`charged_max`).
+   maximum (`charged_max`), and so is a response whose usage is missing or
+   incomplete: an unknown cost never counts as zero.
 3. A reservation whose process died stays counted at its maximum. It is never
    released by age: `sweep` moves it to `charged_max` at its maximum, and only
-   `reconcile`, from the provider's usage record for its request id, lowers it.
+   `reconcile`, from a complete provider usage record for its request id,
+   lowers it.
 
 The maximum is a strict upper bound. Groq and OpenAI tokenizers are byte-level
 BPE, so a prompt never has more tokens than its UTF-8 bytes; the bound adds the
@@ -78,10 +80,15 @@ UNAVAILABLE = "unavailable"
 
 @dataclass(frozen=True)
 class Price:
-    """Dollars per million tokens, which is micro-dollars per token."""
+    """Dollars per million tokens, which is micro-dollars per token.
+
+    `has_output` is False for an embeddings model, whose usage reports no
+    completion tokens.
+    """
 
     input_per_million: Decimal
     output_per_million: Decimal
+    has_output: bool = True
 
     def micros(self, input_tokens: int, output_tokens: int) -> int:
         total = (
@@ -94,8 +101,33 @@ class Price:
 PRICES: dict[tuple[str, str], Price] = {
     ("groq", "openai/gpt-oss-120b"): Price(Decimal("0.33"), Decimal("0.71")),
     ("groq", "openai/gpt-oss-20b"): Price(Decimal("0.17"), Decimal("0.36")),
-    ("openai", "text-embedding-3-small"): Price(Decimal("0.02"), Decimal("0")),
+    ("openai", "text-embedding-3-small"): Price(Decimal("0.02"), Decimal("0"), has_output=False),
 }
+
+
+def _token_count(value) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def billed_tokens(price: Price, prompt_tokens, completion_tokens) -> tuple[int, int] | None:
+    """The prompt and completion tokens a usage report proves were billed, or None.
+
+    Only a complete report is evidence: every count present, an integer and not
+    negative. A chat model needs both counts; an embeddings model needs the
+    prompt count and may omit the completion count. Anything else is None, and
+    the call keeps its maximum.
+    """
+    prompt = _token_count(prompt_tokens)
+    if prompt is None:
+        return None
+    if completion_tokens is None and not price.has_output:
+        return prompt, 0
+    completion = _token_count(completion_tokens)
+    if completion is None:
+        return None
+    return prompt, completion
 
 
 class AISpendRefused(Exception):
@@ -398,38 +430,63 @@ def sweep(older_than_seconds: float = ABANDONED_AFTER_SECONDS) -> int:
     return rows[0][0] if rows else 0
 
 
-def reconcile(records: Iterable[dict]) -> int:
+@dataclass
+class ReconcileReport:
+    """What `reconcile` did with each usage record it was given."""
+
+    reconciled: int = 0
+    rejected: int = 0
+    unmatched: int = 0
+    not_charged: int = 0
+
+
+def reconcile(records: Iterable[dict]) -> ReconcileReport:
     """Lower `charged_max` calls to the cost their provider usage records show.
 
     A record names the `request_id` (MonÉlu's call id, which every request
     carries as `X-Client-Request-Id`, or the provider's own request id) and the
-    `prompt_tokens` and `completion_tokens` the provider billed. Returns how many
-    calls were reconciled.
+    `prompt_tokens` and `completion_tokens` the provider billed. A record that
+    does not prove its usage, a count missing, null, negative or not an integer
+    (`billed_tokens`), is rejected and its call keeps its maximum, so the
+    month's remaining budget never grows without evidence. A call reconciles at
+    most once: only a call still `charged_max` is lowered, under a row lock.
     """
-    reconciled = 0
+    report = ReconcileReport()
     for record in records:
-        request_id = str(record["request_id"])
+        request_id = record.get("request_id") if isinstance(record, dict) else None
+        if not isinstance(request_id, str) or not request_id:
+            log.warning("usage record without a request id rejected: %r", record)
+            report.rejected += 1
+            continue
         found = _store.execute(_SQL_FIND_CALL, {"request_id": request_id})
         if not found:
             log.warning("usage record %s matches no AI ledger call", request_id)
+            report.unmatched += 1
             continue
         call_id, provider, model, state = found[0]
-        if state != "charged_max":
+        price = price_for(provider, model)
+        tokens = billed_tokens(price, record.get("prompt_tokens"), record.get("completion_tokens"))
+        if tokens is None:
+            log.warning("usage record %s is incomplete; its call keeps its maximum", request_id)
+            report.rejected += 1
             continue
-        prompt_tokens = int(record.get("prompt_tokens") or 0)
-        completion_tokens = int(record.get("completion_tokens") or 0)
-        micros = price_for(provider, model).micros(prompt_tokens, completion_tokens)
+        if state != "charged_max":
+            report.not_charged += 1
+            continue
+        prompt_tokens, completion_tokens = tokens
         if _store.execute(
             _SQL_RECONCILE,
             {
                 "call_id": call_id,
-                "micros": micros,
+                "micros": price.micros(prompt_tokens, completion_tokens),
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
             },
         ):
-            reconciled += 1
-    return reconciled
+            report.reconciled += 1
+        else:
+            report.not_charged += 1
+    return report
 
 
 def month_status(month: date | None = None) -> dict | None:
@@ -555,11 +612,20 @@ class _Meter:
                 raise
             request_id = raw.headers.get("x-request-id") or getattr(response, "id", None)
             usage = getattr(response, "usage", None)
-            if usage is None:
+            tokens = (
+                billed_tokens(
+                    price,
+                    getattr(usage, "prompt_tokens", None),
+                    getattr(usage, "completion_tokens", None),
+                )
+                if usage is not None
+                else None
+            )
+            if tokens is None:
+                log.warning("AI call %s reported incomplete usage; charged at maximum", call_id)
                 _quietly(charge_max, call_id, request_id)
                 return response
-            prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-            completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+            prompt_tokens, completion_tokens = tokens
             micros = price.micros(prompt_tokens, completion_tokens)
             if micros > max_micros:
                 log.error(
@@ -653,7 +719,11 @@ def main(argv: list[str] | None = None) -> int:
         records = [json.loads(line) for line in usage_file if line.strip()]
     swept = sweep()
     print(f"Charged {swept} abandoned reservations at their maximum.")
-    print(f"Reconciled {reconcile(records)} of {len(records)} usage records.")
+    report = reconcile(records)
+    print(f"Reconciled {report.reconciled} of {len(records)} usage records.")
+    print(f"Rejected as incomplete: {report.rejected}")
+    print(f"Matching no call: {report.unmatched}")
+    print(f"Matching a call not charged at its maximum: {report.not_charged}")
     return 0
 
 

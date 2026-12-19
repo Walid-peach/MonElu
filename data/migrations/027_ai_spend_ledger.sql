@@ -17,12 +17,13 @@ CREATE TABLE IF NOT EXISTS ai_spend_calls (
                         CHECK (state IN ('reserved', 'settled', 'charged_max', 'reconciled')),
     settled_micros      BIGINT CHECK (settled_micros >= 0 AND settled_micros <= max_micros),
     provider_request_id TEXT,
-    prompt_tokens       INTEGER,
-    completion_tokens   INTEGER,
+    prompt_tokens       INTEGER CHECK (prompt_tokens >= 0),
+    completion_tokens   INTEGER CHECK (completion_tokens >= 0),
     reserved_at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     settled_at          TIMESTAMPTZ,
     CHECK ((state = 'reserved') = (settled_micros IS NULL)),
-    CHECK ((state = 'reserved') = (settled_at IS NULL))
+    CHECK ((state = 'reserved') = (settled_at IS NULL)),
+    CHECK (state <> 'reconciled' OR (prompt_tokens IS NOT NULL AND completion_tokens IS NOT NULL))
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_spend_calls_open ON ai_spend_calls (reserved_at) WHERE state = 'reserved';

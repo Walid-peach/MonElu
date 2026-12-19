@@ -25,6 +25,7 @@ from rag.ai_ledger import (
     AISpendRefused,
     MeteredGroq,
     MeteredOpenAI,
+    billed_tokens,
     chat_token_bounds,
     embedding_token_bounds,
     price_for,
@@ -224,6 +225,69 @@ class TestMeteredCall:
     def test_a_call_may_not_outlast_the_sweep(self):
         with pytest.raises(ValueError, match="at most"):
             MeteredGroq("summary", timeout=ai_ledger.ABANDONED_AFTER_SECONDS)
+
+
+CHAT_PRICE = price_for("groq", "openai/gpt-oss-120b")
+EMBEDDING_PRICE = price_for("openai", "text-embedding-3-small")
+
+INCOMPLETE_CHAT_USAGE = [
+    None,
+    SimpleNamespace(),
+    SimpleNamespace(prompt_tokens=None, completion_tokens=None),
+    SimpleNamespace(prompt_tokens=100),
+    SimpleNamespace(completion_tokens=50),
+    SimpleNamespace(prompt_tokens=100, completion_tokens=None),
+    SimpleNamespace(prompt_tokens=-1, completion_tokens=50),
+    SimpleNamespace(prompt_tokens=100, completion_tokens=-5),
+    SimpleNamespace(prompt_tokens="100", completion_tokens=50),
+    SimpleNamespace(prompt_tokens=100.0, completion_tokens=50),
+    SimpleNamespace(prompt_tokens=True, completion_tokens=50),
+]
+
+
+class TestUsageEvidence:
+    def test_a_complete_chat_report_is_evidence(self):
+        assert billed_tokens(CHAT_PRICE, 100, 50) == (100, 50)
+        assert billed_tokens(CHAT_PRICE, 0, 0) == (0, 0)
+
+    @pytest.mark.parametrize(
+        ("prompt", "completion"),
+        [
+            (None, None),
+            (100, None),
+            (None, 50),
+            (-1, 50),
+            (100, -1),
+            ("100", 50),
+            (100, 50.0),
+            (True, 50),
+            (100, False),
+        ],
+    )
+    def test_an_incomplete_chat_report_is_not(self, prompt, completion):
+        assert billed_tokens(CHAT_PRICE, prompt, completion) is None
+
+    def test_an_embedding_report_needs_only_its_prompt_count(self):
+        assert billed_tokens(EMBEDDING_PRICE, 7, None) == (7, 0)
+        assert billed_tokens(EMBEDDING_PRICE, None, None) is None
+        assert billed_tokens(EMBEDDING_PRICE, 7, -1) is None
+
+
+class TestIncompleteUsage:
+    @pytest.mark.parametrize("usage", INCOMPLETE_CHAT_USAGE)
+    def test_a_call_with_incomplete_usage_keeps_its_maximum(self, ledger, usage):
+        response = SimpleNamespace(id="chatcmpl-1", usage=usage, choices=[])
+        client, _ = metered_groq([response])
+        assert client.chat.completions.create(**CHAT) is response
+        assert [entry[0] for entry in ledger] == ["reserve", "charge_max"]
+        assert ledger[1][1] == ledger[0][1]
+
+    def test_an_embedding_without_its_prompt_count_keeps_its_maximum(self, ledger):
+        endpoint = FakeEndpoint([SimpleNamespace(usage=SimpleNamespace(total_tokens=7))])
+        client = MeteredOpenAI("retrieval", timeout=5.0)
+        client._sdk_client = SimpleNamespace(embeddings=endpoint)
+        client.embeddings.create(input=["question"], model="text-embedding-3-small")
+        assert [entry[0] for entry in ledger] == ["reserve", "charge_max"]
 
 
 class TestUnreachableLedger:

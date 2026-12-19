@@ -197,14 +197,14 @@ class TestAbandonedReservations:
         call_id = ai_ledger.reserve("chat", "groq", MODEL, MAX_MICROS)
         ai_ledger.charge_max(call_id)
         record = {"request_id": str(call_id), "prompt_tokens": 10**9, "completion_tokens": 10**9}
-        assert ai_ledger.reconcile([record]) == 1
+        assert ai_ledger.reconcile([record]).reconciled == 1
         assert month_row(ledger)["spent_micros"] == MAX_MICROS
 
     def test_a_usage_record_matches_the_provider_request_id_too(self, ledger):
         call_id = ai_ledger.reserve("chat", "groq", MODEL, MAX_MICROS)
         ai_ledger.charge_max(call_id, "req_provider_42")
         record = {"request_id": "req_provider_42", "prompt_tokens": 10, "completion_tokens": 5}
-        assert ai_ledger.reconcile([record]) == 1
+        assert ai_ledger.reconcile([record]).reconciled == 1
         assert month_row(ledger)["spent_micros"] == PRICE.micros(10, 5)
 
     def test_the_kill_test(self, ledger):
@@ -266,14 +266,164 @@ class TestAbandonedReservations:
             "prompt_tokens": 120,
             "completion_tokens": 40,
         }
-        assert ai_ledger.reconcile([usage_record]) == 1
+        assert ai_ledger.reconcile([usage_record]).reconciled == 1
         (call,) = calls(ledger)
         assert call["state"] == "reconciled"
         assert call["settled_micros"] == PRICE.micros(120, 40)
         assert month_row(ledger)["spent_micros"] == PRICE.micros(120, 40)
 
-        assert ai_ledger.reconcile([usage_record]) == 0
+        assert ai_ledger.reconcile([usage_record]).reconciled == 0
         assert month_row(ledger)["spent_micros"] == PRICE.micros(120, 40)
+
+
+def remaining_budget(conn) -> int:
+    row = month_row(conn)
+    return row["ceiling_micros"] - row["reserved_micros"] - row["spent_micros"]
+
+
+def charged_call(conn, request_id: str | None = None) -> str:
+    call_id = ai_ledger.reserve("chat", "groq", MODEL, MAX_MICROS)
+    ai_ledger.charge_max(call_id, request_id)
+    return str(call_id)
+
+
+INCOMPLETE_RECORDS = [
+    {},
+    {"prompt_tokens": None, "completion_tokens": None},
+    {"prompt_tokens": 120},
+    {"completion_tokens": 40},
+    {"prompt_tokens": 120, "completion_tokens": None},
+    {"prompt_tokens": -1, "completion_tokens": 40},
+    {"prompt_tokens": 120, "completion_tokens": -1},
+    {"prompt_tokens": "120", "completion_tokens": 40},
+    {"prompt_tokens": 120.5, "completion_tokens": 40},
+    {"prompt_tokens": True, "completion_tokens": 40},
+]
+
+
+@pytest.mark.integration
+class TestReconciliationNeedsEvidence:
+    def test_the_review_reproduction_no_longer_refunds(self, ledger):
+        seed_spent(ledger, 11)
+        call_id = charged_call(ledger)
+        spent = month_row(ledger)["spent_micros"]
+        assert spent == 11 + MAX_MICROS
+        report = ai_ledger.reconcile([{"request_id": call_id}])
+        assert (report.reconciled, report.rejected) == (0, 1)
+        assert month_row(ledger)["spent_micros"] == spent
+
+    @pytest.mark.parametrize("usage", INCOMPLETE_RECORDS)
+    def test_an_incomplete_record_is_rejected_then_a_complete_one_reconciles_once(
+        self, ledger, usage
+    ):
+        call_id = charged_call(ledger)
+        budget = remaining_budget(ledger)
+
+        report = ai_ledger.reconcile([{"request_id": call_id, **usage}])
+        assert (report.reconciled, report.rejected) == (0, 1)
+        assert remaining_budget(ledger) == budget
+        (call,) = calls(ledger)
+        assert (call["state"], call["settled_micros"]) == ("charged_max", MAX_MICROS)
+
+        complete = {"request_id": call_id, "prompt_tokens": 120, "completion_tokens": 40}
+        assert ai_ledger.reconcile([complete]).reconciled == 1
+        assert month_row(ledger)["spent_micros"] == PRICE.micros(120, 40)
+        second = ai_ledger.reconcile([complete])
+        assert (second.reconciled, second.not_charged) == (0, 1)
+        assert month_row(ledger)["spent_micros"] == PRICE.micros(120, 40)
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            {"prompt_tokens": 1, "completion_tokens": 1},
+            {"request_id": "", "prompt_tokens": 1, "completion_tokens": 1},
+            {"request_id": None, "prompt_tokens": 1, "completion_tokens": 1},
+            {"request_id": 42, "prompt_tokens": 1, "completion_tokens": 1},
+        ],
+    )
+    def test_a_record_without_a_request_id_is_rejected(self, ledger, record):
+        charged_call(ledger)
+        budget = remaining_budget(ledger)
+        assert ai_ledger.reconcile([record]).rejected == 1
+        assert remaining_budget(ledger) == budget
+
+    def test_a_record_for_a_settled_call_changes_nothing(self, ledger):
+        metered(FakeEndpoint(prompt_tokens=80, completion_tokens=40)).chat.completions.create(
+            **CHAT
+        )
+        (call,) = calls(ledger)
+        spent = month_row(ledger)["spent_micros"]
+        record = {"request_id": str(call["call_id"]), "prompt_tokens": 0, "completion_tokens": 0}
+        assert ai_ledger.reconcile([record]).not_charged == 1
+        assert month_row(ledger)["spent_micros"] == spent
+
+    def test_the_database_refuses_a_reconciled_call_without_its_counts(self, ledger):
+        call_id = charged_call(ledger)
+        with pytest.raises(psycopg2.errors.CheckViolation):
+            with ledger.cursor() as cur:
+                cur.execute(
+                    "UPDATE ai_spend_calls SET state = 'reconciled' WHERE call_id = %s",
+                    (call_id,),
+                )
+
+    def test_concurrent_reconciliations_of_one_call_refund_it_once(self, ledger):
+        call_id = charged_call(ledger)
+        complete = {"request_id": call_id, "prompt_tokens": 120, "completion_tokens": 40}
+        workers = 8
+        barrier = threading.Barrier(workers)
+        reports = []
+        lock = threading.Lock()
+
+        def attempt():
+            barrier.wait()
+            report = ai_ledger.reconcile([complete])
+            with lock:
+                reports.append(report)
+
+        threads = [threading.Thread(target=attempt) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sum(report.reconciled for report in reports) == 1
+        assert sum(report.not_charged for report in reports) == workers - 1
+        assert month_row(ledger)["spent_micros"] == PRICE.micros(120, 40)
+
+    def test_concurrent_calls_with_incomplete_usage_all_keep_their_maximum(self, ledger):
+        workers = 8
+        barrier = threading.Barrier(workers)
+        errors = []
+
+        class NoUsage(FakeEndpoint):
+            def create(self, **request):
+                barrier.wait()
+                response = SimpleNamespace(id="chatcmpl-fake", usage=None, choices=[])
+                return SimpleNamespace(headers={}, parse=lambda: response)
+
+        def attempt():
+            try:
+                metered(NoUsage()).chat.completions.create(**CHAT)
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=attempt) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert errors == []
+        row = month_row(ledger)
+        assert (row["reserved_micros"], row["spent_micros"]) == (0, workers * MAX_MICROS)
+        assert {call["state"] for call in calls(ledger)} == {"charged_max"}
+
+        budget = remaining_budget(ledger)
+        partial = [
+            {"request_id": str(call["call_id"]), "prompt_tokens": 1} for call in calls(ledger)
+        ]
+        assert ai_ledger.reconcile(partial).rejected == workers
+        assert remaining_budget(ledger) == budget
 
 
 @pytest.mark.integration
