@@ -18,6 +18,10 @@ Three rules this router exists to enforce:
   (ADR-035 §4 - one dossier has 395 of them).
 - The derived `status` always travels with the raw AN `status_label`
   (ADR-035 §5).
+
+An acte is shown only when the run that last saw its dossier also saw it
+(`last_seen_run_id`, #684): an acte the export dropped keeps an older run id
+and leaves the parcours.
 """
 
 from datetime import date, datetime
@@ -72,7 +76,7 @@ SQL_ACTES = f"""
     FROM dossier_actes a
     JOIN dossiers d ON d.dossier_uid = a.dossier_uid
     WHERE a.dossier_uid = %(dossier_uid)s
-      AND a.last_seen_at >= d.last_seen_at
+      AND a.last_seen_run_id >= d.last_seen_run_id
     ORDER BY a.ordinal
 """
 

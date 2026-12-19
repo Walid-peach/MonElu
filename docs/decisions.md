@@ -860,6 +860,40 @@ A summary is regenerated when `objet_hash` changes.
 
 **Trigger to revisit:** commission agenda demand (the parser already supports it, so this is a product call, not an engineering one); the AN publishing a real REST agenda API, which would supersede ADR-010's ZIP-only constraint; or observed phantom items surviving on the page, which would mean `last_seen_at` is being stamped incorrectly rather than that the model is wrong.
 
+### Amendment (2026-12-19, #684): visibility follows the run that saw the row, not a timestamp
+
+Decided by ADR-054 §7, which needs a record of every ingestion run before B3 publication (#796).
+
+**What changes.**
+Every pipeline run is now a row of `ingestion_runs` (`run_id`, `started_at`, `finished_at`, `status` in `running | succeeded | partial | failed`, the `since` window, and the cache scope it published), and every step it ran is a row of `ingestion_run_steps` (`run_id`, `step`, `status`, `critical`, `duration_s`, `rows_seen`), both from `data/migrations/025_ingestion_runs.sql`, RLS on and no policy.
+A step is named after its script: `ingest_agenda`, `ingest_dossiers`, `update_party`.
+`scripts/run_ingestion_prod.py` opens the run, writes each step's outcome as it ends, and closes the run `partial` when a non-critical step failed, `failed` when a critical one did.
+A feed run on its own (`python scripts/ingest_agenda.py`) is a run of its own.
+Every run that opens a ledger row holds the ingestion advisory lock while it is open, the pipeline and a feed on its own alike, so runs never overlap and run ids stamped on rows only grow; a feed that finds the lock taken refuses to start, and a feed given a pipeline's `--run-id` is covered by its parent's lock.
+A run left `running` by a process that died is closed `failed` by the next run to take the lock.
+
+`agenda_items`, `dossiers` and `dossier_actes` carry `last_seen_run_id`, the run that last saw them, and §2's "seen in the most recent completed ingestion run" now reads it:
+
+- an agenda item is shown when its `last_seen_run_id` is at least that of the latest run whose `ingest_agenda` step succeeded with `rows_seen` above zero (`api/agenda_visibility.py`);
+- an acte is shown when the run that last saw its dossier saw it too, `a.last_seen_run_id >= d.last_seen_run_id` (`api/routers/lois.py`).
+
+**Why.**
+The timestamp rule held only because each feed wrote a run in one transaction, so that `NOW()` gave every row of the run the same stamp; a run committed in batches would have shown only its last batch, with no failing test.
+A run id is the same on every batch, so that dependency is gone.
+The single transactions stay, for what a reader sees while a run is being written.
+"The latest completed run" now means a step that succeeded: rows from a run still in progress, or from one whose step failed after its upsert committed, are shown, and nothing they would replace is hidden until a later step succeeds.
+A completed run that wrote no item moves nothing, as before; `check_agenda_yield` is what fails a run whose feed stopped parsing.
+`rows_seen` counts the rows stamped with the run's id when its step ends, under the lock, and never changes afterwards.
+The cutoff is read from it rather than from the rows, because a later run restamps rows: once every item run 2 saw has been restamped by run 3, nothing carries run 2's id, and a cutoff read from the rows would fall back to run 1 and bring back what run 2 withdrew.
+
+**What does not change.**
+`last_seen_at` is still stamped on every run for one more release, then goes; the dbt tests on the acte tree still read it until then.
+`ingested_at`, `changed_at` and dbt's source freshness are untouched here, as rule 24 requires: they move to `ingestion_runs` and `releases` only in the B3 cutover (ADR-054 §7, #796).
+
+**Migration.**
+Rows from before the migration get the legacy run 0, written only when the tables hold data, with its steps' `rows_seen`: the agenda items stamped with the latest `last_seen_at`, every dossier, and each acte stamped at least as late as its dossier.
+Every other row keeps a NULL run id and stays hidden, so `GET /agenda` and every bill page show exactly what they showed before (`tests/integration/test_ingestion_runs.py`).
+
 ---
 
 ## ADR-031 - Null voted_at is a warn-only anomaly, not a hard test failure (MON-232)
@@ -1082,6 +1116,7 @@ The read is page-shaped, not analytical, and a mart would add a build step betwe
 **Upsert-only, as everywhere else.** Both tables are keyed on the AN's own uids, upserted with `ON CONFLICT DO UPDATE`, and stamped with `last_seen_at` on every run.
 Nothing is deleted, so ADR-053 decision 8 holds unchanged.
 `dossier_actes` rows that vanish from the export keep their stale `last_seen_at` and are filtered out on read, exactly as ADR-030 §2 does for agenda items.
+Since #684 the comparison reads `last_seen_run_id`, the run that last saw the row, rather than the timestamp (ADR-030's 2026-12-19 amendment).
 
 ### 4. The timeline is headline-first; amendment scrutins collapse
 
@@ -2350,7 +2385,7 @@ Each entry names the symbol, so a grep for it lands here.
 - `COLLAPSED_KINDS` are counted, not listed (ADR-035 §4); `ensemble`, `motion`, `autre` and a NULL kind are headline scrutins.
 - `SCRUTIN_COVERAGE_START = 2026-03-26`: one stray tagged scrutin on 2026-01-29, then every scrutin from that date (ADR-035 §1's "March 2026").
 - `_BINDABLE_ACTE_PATTERN` is the AN's own séance and decision actes, since a date-only rule attaches a vote to a Sénat deposit on a navette day.
-- `SQL_DOSSIER` hides actes whose `last_seen_at` is stale (ADR-035 §3); ingestion stamps a dossier and its actes in one transaction.
+- `SQL_ACTES` hides actes the run that last saw their dossier did not see, by `last_seen_run_id` since #684 (ADR-035 §3, ADR-030's 2026-12-19 amendment); ingestion still writes a dossier and its actes in one transaction.
 - `_LISTED_CTE`'s `theme` is the most frequent theme of the dossier's scrutins, amendments included, ties alphabetical, because dossiers have no theme and seven have no headline scrutin.
 - The bill page reads no mart: its headline scrutins come from raw `votes`, like the collapsed ones (#723), so it answers before `dbt run` finishes.
 - `DOSSIER_STAGES` leaves out AN20 and AN21 (a debate, not a reading), and clients show no stage strip for them.

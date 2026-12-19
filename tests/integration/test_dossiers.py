@@ -18,6 +18,7 @@ from scripts.ingest_dossiers import (
     UPSERT_DOSSIER_SQL,
     upsert_dossiers,
 )
+from tests.integration.conftest import DOSSIERS_STEP, ingestion_run
 
 DOSSIER_A = "IT-DOSSIER-A"
 DOSSIER_B = "IT-DOSSIER-B"
@@ -38,6 +39,7 @@ def _dossier(uid: str, status: str = "en_navette", **overrides) -> dict:
         "current_stage": "AN1",
         "parcours_start": "2025-03-11",
         "parcours_end": "2025-05-27",
+        "run_id": None,
     }
     row.update(overrides)
     return row
@@ -56,6 +58,7 @@ def _acte(dossier_uid: str, acte_uid: str, code_acte: str, **overrides) -> dict:
         "date_acte": "2025-06-10",
         "statut_label": None,
         "organe_ref": "PO838901",
+        "run_id": None,
     }
     row.update(overrides)
     return row
@@ -196,12 +199,13 @@ def test_acte_rows_cascade_when_a_dossier_is_deleted(db_conn, _cleanup_dossiers)
         assert cur.fetchone()["n"] == 0
 
 
-# --- The single-transaction rule (#684) ------------------------------------
+# --- Visibility by run (#684) ----------------------------------------------
 #
-# GET /lois/{uid} shows an acte when `a.last_seen_at >= d.last_seen_at`, and
-# both stamps are NOW(), the transaction's start time. That holds only because
-# upsert_dossiers() writes a dossier and its actes in one transaction: a dossier
-# committed on its own, ahead of its actes, hides its whole parcours.
+# GET /lois/{uid} shows an acte when the run that last saw its dossier saw it
+# too (`a.last_seen_run_id >= d.last_seen_run_id`). upsert_dossiers() still
+# writes a dossier and its actes in one transaction, because a half-written
+# parcours renders as a bill that skipped a stage, but visibility no longer
+# hangs on it.
 
 
 def _visible_actes(cur, dossier_uid: str) -> list[str]:
@@ -209,23 +213,48 @@ def _visible_actes(cur, dossier_uid: str) -> list[str]:
     return [r["acte_uid"] for r in cur.fetchall()]
 
 
+def _run(db_conn) -> int:
+    with db_conn.cursor() as cur:
+        return ingestion_run(cur, DOSSIERS_STEP)
+
+
 @pytest.mark.integration
 def test_one_transaction_run_keeps_the_parcours_visible(db_conn, _cleanup_dossiers):
     with patch("scripts.ingest_dossiers.DATABASE_URL", os.environ["DATABASE_URL"]):
-        upsert_dossiers([_dossier(DOSSIER_A)], [_acte(DOSSIER_A, "IT-ACTE-RUN", "AN1")])
-        # A second run, as the daily cron makes it: still one transaction.
-        upsert_dossiers([_dossier(DOSSIER_A)], [_acte(DOSSIER_A, "IT-ACTE-RUN", "AN1")])
+        upsert_dossiers(
+            [_dossier(DOSSIER_A)], [_acte(DOSSIER_A, "IT-ACTE-RUN", "AN1")], _run(db_conn)
+        )
+        upsert_dossiers(
+            [_dossier(DOSSIER_A)], [_acte(DOSSIER_A, "IT-ACTE-RUN", "AN1")], _run(db_conn)
+        )
     with db_conn.cursor() as cur:
         assert _visible_actes(cur, DOSSIER_A) == ["IT-ACTE-RUN"]
 
 
 @pytest.mark.integration
-def test_a_dossier_committed_apart_from_its_actes_hides_the_parcours(db_conn, _cleanup_dossiers):
-    """Why ingest_dossiers.py must keep a dossier and its actes in one transaction."""
-    with patch("scripts.ingest_dossiers.DATABASE_URL", os.environ["DATABASE_URL"]):
-        upsert_dossiers([_dossier(DOSSIER_A)], [_acte(DOSSIER_A, "IT-ACTE-RUN", "AN1")])
+def test_a_dossier_committed_apart_from_its_actes_keeps_the_parcours(db_conn, _cleanup_dossiers):
+    """A dossier and its actes written by one run in separate commits stay shown.
+
+    Under the timestamp rule the dossier's later NOW() hid its whole parcours.
+    """
+    run_id = _run(db_conn)
     with db_conn.cursor() as cur:
-        # The next run's dossier write commits on its own (db_conn autocommits),
-        # and its actes never land, as when a split upsert fails half way.
-        cur.execute(UPSERT_DOSSIER_SQL, _dossier(DOSSIER_A))
-        assert _visible_actes(cur, DOSSIER_A) == []
+        cur.execute(UPSERT_DOSSIER_SQL, _dossier(DOSSIER_A, run_id=run_id))
+        cur.execute(UPSERT_ACTE_SQL, _acte(DOSSIER_A, "IT-ACTE-RUN", "AN1", run_id=run_id))
+        cur.execute(UPSERT_DOSSIER_SQL, _dossier(DOSSIER_A, run_id=run_id))
+        assert _visible_actes(cur, DOSSIER_A) == ["IT-ACTE-RUN"]
+
+
+@pytest.mark.integration
+def test_an_acte_the_next_run_missed_leaves_the_parcours(db_conn, _cleanup_dossiers):
+    with patch("scripts.ingest_dossiers.DATABASE_URL", os.environ["DATABASE_URL"]):
+        upsert_dossiers(
+            [_dossier(DOSSIER_A)],
+            [_acte(DOSSIER_A, "IT-ACTE-KEPT", "AN1"), _acte(DOSSIER_A, "IT-ACTE-GONE", "AN2")],
+            _run(db_conn),
+        )
+        upsert_dossiers(
+            [_dossier(DOSSIER_A)], [_acte(DOSSIER_A, "IT-ACTE-KEPT", "AN1")], _run(db_conn)
+        )
+    with db_conn.cursor() as cur:
+        assert _visible_actes(cur, DOSSIER_A) == ["IT-ACTE-KEPT"]

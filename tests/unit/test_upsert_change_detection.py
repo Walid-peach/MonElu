@@ -16,7 +16,7 @@ import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
-RUN_STAMPS = {"ingested_at", "last_listed_at", "last_seen_at", "changed_at"}
+RUN_STAMPS = {"ingested_at", "last_listed_at", "last_seen_at", "last_seen_run_id", "changed_at"}
 
 NOT_COMPARED = {
     ("votes", "scrutin_kind"): "a pure function of vote_title, which is compared",

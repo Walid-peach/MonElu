@@ -26,6 +26,7 @@ from scripts.ingest_agenda import UPSERT_SQL as AGENDA_UPSERT_SQL
 from scripts.ingest_deputies import UPSERT_SQL as DEPUTY_UPSERT_SQL
 from scripts.ingest_positions import UPSERT_SQL as POSITION_UPSERT_SQL
 from scripts.ingest_votes import UPSERT_SQL as VOTE_UPSERT_SQL
+from tests.integration.conftest import ingestion_run
 
 pytestmark = pytest.mark.integration
 
@@ -192,11 +193,13 @@ def test_position_change_tracking(cur):
 def test_agenda_change_tracking_keeps_last_seen_at_and_the_mon_211_clearing(cur):
     """The agenda statement carries three behaviours that must not interfere.
 
-    `last_seen_at` is stamped on every run (visibility depends on it, ADR-030),
-    `summary_plain` is cleared only when `objet_hash` moves (MON-211), and
-    `changed_at` moves only on a real change (GH #353).
+    `last_seen_at` and `last_seen_run_id` are stamped on every run (visibility
+    depends on the run id, ADR-030 as amended by #684), `summary_plain` is
+    cleared only when `objet_hash` moves (MON-211), and `changed_at` moves only
+    on a real change (GH #353).
     """
-    cur.execute(AGENDA_UPSERT_SQL, AGENDA)
+    first_run, second_run, third_run = (ingestion_run(cur) for _ in range(3))
+    cur.execute(AGENDA_UPSERT_SQL, {**AGENDA, "run_id": first_run})
     cur.execute(
         "UPDATE agenda_items SET summary_plain = 'résumé', theme = 'Économie' "
         "WHERE point_uid = 'PT_CHG'"
@@ -205,19 +208,25 @@ def test_agenda_change_tracking_keeps_last_seen_at_and_the_mon_211_clearing(cur)
     row = cur.fetchone()
     seen_1, changed_1 = row["last_seen_at"], row["changed_at"]
 
-    cur.execute(AGENDA_UPSERT_SQL, AGENDA)
+    cur.execute(AGENDA_UPSERT_SQL, {**AGENDA, "run_id": second_run})
     cur.execute(
-        "SELECT last_seen_at, changed_at, summary_plain FROM agenda_items "
+        "SELECT last_seen_at, last_seen_run_id, changed_at, summary_plain FROM agenda_items "
         "WHERE point_uid = 'PT_CHG'"
     )
     row = cur.fetchone()
     assert row["changed_at"] == changed_1, "an unchanged ODJ point must not report as changed"
-    assert row["last_seen_at"] > seen_1, "last_seen_at drives visibility and must always move"
+    assert row["last_seen_at"] > seen_1, "last_seen_at is stamped on every run"
+    assert row["last_seen_run_id"] == second_run, "the run id drives visibility and must move"
     assert row["summary_plain"] == "résumé", "MON-211 cleared a summary that was still current"
 
     cur.execute(
         AGENDA_UPSERT_SQL,
-        {**AGENDA, "objet": "Un tout autre objet, réécrit en amont", "objet_hash": "hash-b"},
+        {
+            **AGENDA,
+            "objet": "Un tout autre objet, réécrit en amont",
+            "objet_hash": "hash-b",
+            "run_id": third_run,
+        },
     )
     cur.execute("SELECT changed_at, summary_plain FROM agenda_items WHERE point_uid = 'PT_CHG'")
     row = cur.fetchone()

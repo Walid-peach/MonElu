@@ -15,22 +15,25 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from api.routers.agenda import _AGENDA_QUERY
+from scripts._runs import record_step
 from scripts.ingest_agenda import upsert_agenda_items
 from scripts.run_ingestion_prod import visible_agenda_count
+from tests.integration.conftest import AGENDA_STEP, ingestion_run
 
 _AGENDA_UPSERT = """
 INSERT INTO agenda_items (
     point_uid, reunion_uid, sitting_start, objet, dossier_id,
-    reunion_etat, point_etat, last_seen_at
+    reunion_etat, point_etat, last_seen_at, last_seen_run_id
 ) VALUES (
     %(point_uid)s, %(reunion_uid)s, %(sitting_start)s, %(objet)s, %(dossier_id)s,
-    %(reunion_etat)s, %(point_etat)s, %(last_seen_at)s
+    %(reunion_etat)s, %(point_etat)s, NOW(), %(run_id)s
 )
 ON CONFLICT (point_uid) DO UPDATE SET
-    sitting_start = EXCLUDED.sitting_start,
-    reunion_etat  = EXCLUDED.reunion_etat,
-    point_etat    = EXCLUDED.point_etat,
-    last_seen_at  = EXCLUDED.last_seen_at
+    sitting_start    = EXCLUDED.sitting_start,
+    reunion_etat     = EXCLUDED.reunion_etat,
+    point_etat       = EXCLUDED.point_etat,
+    last_seen_at     = EXCLUDED.last_seen_at,
+    last_seen_run_id = EXCLUDED.last_seen_run_id
 """
 
 _VOTE_UPSERT = """
@@ -64,6 +67,7 @@ def test_dossier_links_to_earlier_same_day_scrutin(db_conn, _cleanup_agenda):
     """A same-day scrutin still links (ADR-030 §4: 'sitting date', not sitting time)."""
     now = datetime.now(timezone.utc)
     with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
         cur.execute(
             _AGENDA_UPSERT,
             {
@@ -74,7 +78,7 @@ def test_dossier_links_to_earlier_same_day_scrutin(db_conn, _cleanup_agenda):
                 "dossier_id": "DLR-AGENDA-1",
                 "reunion_etat": "Confirmé",
                 "point_etat": None,
-                "last_seen_at": now,
+                "run_id": run_id,
             },
         )
         cur.execute(
@@ -96,6 +100,7 @@ def test_dossier_does_not_link_to_earlier_day_scrutin(db_conn, _cleanup_agenda):
     """A scrutin from a strictly earlier day must not link (an unrelated earlier reading)."""
     now = datetime.now(timezone.utc)
     with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
         cur.execute(
             _AGENDA_UPSERT,
             {
@@ -106,7 +111,7 @@ def test_dossier_does_not_link_to_earlier_day_scrutin(db_conn, _cleanup_agenda):
                 "dossier_id": "DLR-AGENDA-2",
                 "reunion_etat": "Confirmé",
                 "point_etat": None,
-                "last_seen_at": now,
+                "run_id": run_id,
             },
         )
         cur.execute(
@@ -126,6 +131,7 @@ def test_dossier_does_not_link_to_earlier_day_scrutin(db_conn, _cleanup_agenda):
 def test_cancelled_reunion_excluded(db_conn, _cleanup_agenda):
     now = datetime.now(timezone.utc)
     with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
         cur.execute(
             _AGENDA_UPSERT,
             {
@@ -136,7 +142,7 @@ def test_cancelled_reunion_excluded(db_conn, _cleanup_agenda):
                 "dossier_id": None,
                 "reunion_etat": "Annulé",
                 "point_etat": None,
-                "last_seen_at": now,
+                "run_id": run_id,
             },
         )
         rows = _run_query(cur, now.date(), now.date())
@@ -145,10 +151,12 @@ def test_cancelled_reunion_excluded(db_conn, _cleanup_agenda):
 
 @pytest.mark.integration
 def test_stale_item_excluded(db_conn, _cleanup_agenda):
-    """An item not seen in the most recent run must be invisible regardless of etat (ADR-030 §2)."""
+    """An item the latest completed run did not see is invisible regardless of etat (ADR-030 §2)."""
     now = datetime.now(timezone.utc)
     with db_conn.cursor() as cur:
-        # A fresher row establishes the "most recent run" watermark.
+        stale_run = ingestion_run(cur, AGENDA_STEP)
+        run_id = ingestion_run(cur, AGENDA_STEP)
+        # The later run saw the fresh row only, so the stale one was dropped.
         cur.execute(
             _AGENDA_UPSERT,
             {
@@ -159,7 +167,7 @@ def test_stale_item_excluded(db_conn, _cleanup_agenda):
                 "dossier_id": None,
                 "reunion_etat": "Confirmé",
                 "point_etat": None,
-                "last_seen_at": now,
+                "run_id": run_id,
             },
         )
         cur.execute(
@@ -172,7 +180,7 @@ def test_stale_item_excluded(db_conn, _cleanup_agenda):
                 "dossier_id": None,
                 "reunion_etat": "Confirmé",
                 "point_etat": None,
-                "last_seen_at": now - timedelta(days=1),
+                "run_id": stale_run,
             },
         )
         rows = _run_query(cur, now.date(), now.date())
@@ -184,6 +192,7 @@ def test_item_carries_its_dossier_title(db_conn, _cleanup_agenda):
     """The bill's short title comes from `dossiers` (#525); no dossier row, no title."""
     now = datetime.now(timezone.utc)
     with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
         cur.execute(
             "INSERT INTO dossiers (dossier_uid, titre, status, last_seen_at) "
             "VALUES ('DLR-AGENDA-TITLE', 'Fraudes sociales et fiscales', 'en_cours', %s)",
@@ -203,7 +212,7 @@ def test_item_carries_its_dossier_title(db_conn, _cleanup_agenda):
                     "dossier_id": dossier,
                     "reunion_etat": "Confirmé",
                     "point_etat": None,
-                    "last_seen_at": now,
+                    "run_id": run_id,
                 },
             )
         rows = {r["point_uid"]: r for r in _run_query(cur, now.date(), now.date())}
@@ -211,13 +220,11 @@ def test_item_carries_its_dossier_title(db_conn, _cleanup_agenda):
         assert rows["IT-AGENDA-NOTITLE"]["dossier_title"] is None
 
 
-# --- The single-transaction rule (#684) ------------------------------------
+# --- Visibility by run (#684) ----------------------------------------------
 #
-# Visibility is "last_seen_at equals the table's max", and ingest_agenda.py
-# stamps last_seen_at with NOW(), the transaction's start time. The rule
-# therefore holds only while one run's upsert is one transaction. These two
-# tests run the real upsert through the real endpoint, once as it is and once
-# split in two commits, so that dependency is pinned rather than implied.
+# An item is shown when the latest completed agenda run that wrote items saw it,
+# or a later run did. These tests write through the real upsert and read through
+# the real endpoint, so the rule holds for the code that runs in production.
 
 
 def _agenda_record(point_uid: str, sitting_start: datetime) -> dict:
@@ -259,31 +266,125 @@ _BATCH_A = ("IT-AGENDA-BATCH-A1", "IT-AGENDA-BATCH-A2")
 _BATCH_B = ("IT-AGENDA-BATCH-B1",)
 
 
+def _sitting() -> datetime:
+    return datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
+
+
+def _agenda_step_ended(db_conn, run_id: int, succeeded: bool = True) -> None:
+    record_step(db_conn, run_id, AGENDA_STEP, succeeded=succeeded, critical=False, duration_s=None)
+
+
 @pytest.mark.integration
-def test_one_transaction_run_shows_every_item(agenda_api):
+def test_one_transaction_run_shows_every_item(agenda_api, db_conn):
     """Both halves of a run written in one upsert are all on the feed."""
-    sitting = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
-    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A + _BATCH_B])
+    sitting = _sitting()
+    with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A + _BATCH_B], run_id)
 
     assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
 
 
 @pytest.mark.integration
-def test_a_run_committed_in_two_transactions_hides_its_first_batch(agenda_api):
-    """Why ingest_agenda.py must never commit in batches.
+def test_a_run_committed_in_two_transactions_shows_both_batches(agenda_api, db_conn):
+    """Every batch of a run carries its run id, so none of them hides another.
 
-    Each commit stamps its own NOW(), so only the last batch carries the
-    table's latest last_seen_at and every earlier batch of the same run
-    disappears from GET /agenda. If this test ever fails, visibility no longer
-    hangs on one transaction and api/agenda_visibility.py's docstring is stale.
+    Under the timestamp rule this run lost its first batch: each commit stamped
+    its own NOW() and only the latest stamp was shown.
     """
-    sitting = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
-    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A])
-    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_B])
+    sitting = _sitting()
+    with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A], run_id)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_B], run_id)
+    assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
+
+    _agenda_step_ended(db_conn, run_id)
+    assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
+
+
+@pytest.mark.integration
+def test_a_dropped_item_leaves_once_the_next_run_completes(agenda_api, db_conn):
+    """An item the feed withdrew stays until the run that missed it succeeds."""
+    sitting = _sitting()
+    with db_conn.cursor() as cur:
+        first = ingestion_run(cur, AGENDA_STEP)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A + _BATCH_B], first)
+
+    with db_conn.cursor() as cur:
+        second = ingestion_run(cur)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A], second)
+    assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
+
+    _agenda_step_ended(db_conn, second)
+    shown = _shown(agenda_api, sitting.date())
+    assert set(_BATCH_A) <= shown
+    assert shown.isdisjoint(_BATCH_B)
+
+
+@pytest.mark.integration
+def test_a_failed_agenda_step_withdraws_nothing(agenda_api, db_conn):
+    """A run whose agenda step failed after its upsert committed hides nothing."""
+    sitting = _sitting()
+    with db_conn.cursor() as cur:
+        first = ingestion_run(cur, AGENDA_STEP)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A + _BATCH_B], first)
+
+    with db_conn.cursor() as cur:
+        failed = ingestion_run(cur)
+        cur.execute(
+            "INSERT INTO ingestion_run_steps (run_id, step, status, critical) "
+            "VALUES (%s, %s, 'failed', FALSE)",
+            (failed, AGENDA_STEP),
+        )
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A], failed)
+
+    assert set(_BATCH_A + _BATCH_B) <= _shown(agenda_api, sitting.date())
+
+
+@pytest.mark.integration
+def test_a_completed_run_that_wrote_nothing_changes_nothing(agenda_api, db_conn):
+    """As under the timestamp rule, an empty run leaves the previous items up."""
+    sitting = _sitting()
+    with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
+    upsert_agenda_items([_agenda_record(uid, sitting) for uid in _BATCH_A], run_id)
+
+    with db_conn.cursor() as cur:
+        empty = ingestion_run(cur)
+    _agenda_step_ended(db_conn, empty)
+
+    assert set(_BATCH_A) <= _shown(agenda_api, sitting.date())
+
+
+@pytest.mark.parametrize("third_run_ends", ["in progress", "failed"])
+@pytest.mark.integration
+def test_a_withdrawn_item_stays_gone_when_a_later_run_restamps_the_rest(
+    agenda_api, db_conn, third_run_ends
+):
+    """Run 2 withdrew B; run 3 restamps A and has not succeeded: B stays hidden.
+
+    No item carries run 2's id any more, so a cutoff read from the items would
+    fall back to run 1 and bring B back. The cutoff is read from run 2's
+    `rows_seen`, written when its step ended and never changed since.
+    """
+    sitting = _sitting()
+    a, b = _BATCH_A[0], _BATCH_B[0]
+    for uids in ((a, b), (a,)):
+        with db_conn.cursor() as cur:
+            run_id = ingestion_run(cur)
+        upsert_agenda_items([_agenda_record(uid, sitting) for uid in uids], run_id)
+        _agenda_step_ended(db_conn, run_id)
+
+    with db_conn.cursor() as cur:
+        third = ingestion_run(cur)
+    upsert_agenda_items([_agenda_record(a, sitting)], third)
+    if third_run_ends == "failed":
+        _agenda_step_ended(db_conn, third, succeeded=False)
 
     shown = _shown(agenda_api, sitting.date())
-    assert set(_BATCH_B) <= shown
-    assert shown.isdisjoint(_BATCH_A)
+    assert a in shown
+    assert b not in shown
 
 
 @pytest.mark.integration
@@ -295,6 +396,7 @@ def test_visible_agenda_count_matches_what_the_feed_shows(db_conn, _cleanup_agen
     """
     now = datetime.now(timezone.utc)
     with db_conn.cursor() as cur:
+        run_id = ingestion_run(cur, AGENDA_STEP)
         for uid, etat in (("IT-AGENDA-COUNT-OK", "Confirmé"), ("IT-AGENDA-COUNT-OFF", "Annulé")):
             cur.execute(
                 _AGENDA_UPSERT,
@@ -306,8 +408,7 @@ def test_visible_agenda_count_matches_what_the_feed_shows(db_conn, _cleanup_agen
                     "dossier_id": None,
                     "reunion_etat": etat,
                     "point_etat": None,
-                    # Later than any other row, so these two alone are the latest run.
-                    "last_seen_at": now + timedelta(days=1),
+                    "run_id": run_id,
                 },
             )
     # A plain connection, as run_ingestion_prod.py's own: db_conn returns dict rows.
