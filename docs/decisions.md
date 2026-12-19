@@ -2252,6 +2252,8 @@ Each entry names the symbol, so a grep for it lands here.
 - `_DB_SIZE_WARN_MB = 400` leaves headroom under the Supabase free tier's 500 MB (MON-225); the daily ingestion workflow polls `db_size_mb` to alert before writes fail.
 - `rag_staging_chunks` is non-null only while a rebuild runs or after one was killed (MON-256), so an orphan is not mistaken for organic growth.
 - `status` ignores `dbt_marts` (absent on every fresh deploy) and a Groq `unknown` (an inconclusive probe, GH #385), so neither trips Railway's health check.
+- `GZipMiddleware(minimum_size=1000)` is the outermost middleware (#775), so it compresses what the cache-header and CORS middlewares produced and adds `Vary: Accept-Encoding`; a response under 1 KB is not worth the CPU.
+- `_database_busy_handler` answers `DatabaseBusy` with 503 and `Retry-After` (#775), never the catch-all 500; a write route that turns its own failures into 500 re-raises `DatabaseBusy` first.
 
 **`api/db.py`**
 - A connection-level failure always discards the connection, since `rollback()` can succeed on a dead socket.
@@ -2266,6 +2268,11 @@ Each entry names the symbol, so a grep for it lands here.
   Production's server time is mostly those round trips (about 10 ms each between Railway and Supabase), so this halved it or better on every public route; the before-and-after numbers are in the pull request.
   Two statements of one request no longer share a snapshot, which is harmless while the data changes once a day; every write on this pool is a single statement, and a write that needs two must take the account pool's explicit-transaction route instead of this one.
   A named (server-side) cursor needs a transaction and is refused on this pool.
+- Both pools are `_WaitingPool` (#775, ADR-054 layer 4): a checkout waits up to `POOL_WAIT_SECONDS` (2 s) for a free connection, then raises `DatabaseBusy`, which the public routes answer with 503 and the account routes with `AccountStoreUnavailable`'s 503.
+  psycopg2's own pool raises the moment `maxconn` connections are out, so 13 requests a second answered 500 in ADR-054's phase 5.
+  The wait is a `BoundedSemaphore` of `maxconn` slots around psycopg2's pool, taken in `getconn` and freed in `putconn` and on a failed connect.
+  `psycopg_pool`, which waits natively, was not taken: it needs psycopg 3, and the move would rewrite every router, the RAG chains, their own pools and the tests that build psycopg2 errors and cursors, while the semaphore changes no caller.
+  Move to it together with any psycopg 3 migration, keeping `prepare_threshold=None` for the transaction-mode pooler.
 - The account pool does not call `register_uuid()`: ids travel as strings in both pools.
 - `autocommit` stays off on account connections, or `SET LOCAL` is a no-op and statements run with no identity.
 - `profile_id` is parsed as a UUID before it becomes the GUC, even though the policies fail closed.

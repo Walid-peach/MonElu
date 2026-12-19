@@ -37,6 +37,47 @@ def fetch_mart_rows(cur, query, params=None) -> list[dict] | None:
         return None
 
 
+POOL_WAIT_SECONDS = 2.0
+
+
+class DatabaseBusy(psycopg2.pool.PoolError):
+    """Every connection of a pool stayed checked out for `POOL_WAIT_SECONDS`.
+
+    The API answers it with 503 and `Retry-After`, never 500 (#775).
+    """
+
+
+class _WaitingPool(psycopg2.pool.ThreadedConnectionPool):
+    """A threaded pool whose `getconn` waits for a free connection instead of failing.
+
+    psycopg2's pool raises `PoolError` the moment `maxconn` connections are out,
+    so a burst one request above `maxconn` used to answer 500. Here a bounded
+    semaphore holds one slot per connection: `getconn` waits up to
+    `wait_seconds` for a slot, then raises `DatabaseBusy`, and `putconn` frees
+    the slot whether the connection is kept or closed.
+    """
+
+    def __init__(self, minconn, maxconn, *args, wait_seconds=POOL_WAIT_SECONDS, **kwargs):
+        self._slots = threading.BoundedSemaphore(maxconn)
+        self._wait_seconds = wait_seconds
+        super().__init__(minconn, maxconn, *args, **kwargs)
+
+    def getconn(self, key=None):
+        if not self._slots.acquire(timeout=self._wait_seconds):
+            raise DatabaseBusy(f"no database connection came free within {self._wait_seconds} s")
+        try:
+            return super().getconn(key)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def putconn(self, conn=None, key=None, close=False):
+        try:
+            super().putconn(conn, key, close)
+        finally:
+            self._slots.release()
+
+
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
 
 _STATEMENT_TIMEOUT = "5s"
@@ -74,7 +115,7 @@ def _timed(query):
     return prefix + query
 
 
-class _AutocommitPool(psycopg2.pool.ThreadedConnectionPool):
+class _AutocommitPool(_WaitingPool):
     """A threaded pool whose connections run each statement as its own transaction."""
 
     def _connect(self, key=None):
@@ -176,7 +217,7 @@ def _get_account_pool() -> psycopg2.pool.ThreadedConnectionPool:
             if not dsn:
                 raise AccountStoreUnavailable("ACCOUNT_DATABASE_URL is not set")
             _account_pool = _with_connect_retry(
-                lambda: psycopg2.pool.ThreadedConnectionPool(
+                lambda: _WaitingPool(
                     minconn=_ACCOUNT_POOL_MINCONN,
                     maxconn=_ACCOUNT_POOL_MAXCONN,
                     dsn=dsn,

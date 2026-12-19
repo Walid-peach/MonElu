@@ -19,7 +19,7 @@ from typing import Literal, get_args
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from api.db import get_conn
+from api.db import DatabaseBusy, get_conn
 from api.limiter import limiter, tiered_limit
 
 logger = logging.getLogger(__name__)
@@ -88,6 +88,8 @@ def record_install_event(request: Request, body: InstallEventRequest):
             with conn.cursor() as cur:
                 cur.execute(SQL_INCREMENT, {"event": body.event, "platform": body.platform})
             conn.commit()
+    except DatabaseBusy:
+        raise
     except Exception:
         logger.exception("Failed to record install event")
         raise HTTPException(

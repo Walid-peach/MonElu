@@ -57,7 +57,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.requests import Request
 
 from api.config import frontend_base_url
-from api.db import get_conn
+from api.db import DatabaseBusy, get_conn
 from api.departments_data import DEPT_NAMES, db_department_values, normalize_code
 from api.limiter import limiter, tiered_limit
 from api.quiz_data import QUIZ_QUESTIONS, QUIZ_VERSION, QUIZ_VOTE_IDS
@@ -771,6 +771,8 @@ def share_result(request: Request, body: QuizShareRequest) -> QuizShareResponse:
                 )
                 row = cur.fetchone()
             conn.commit()
+    except DatabaseBusy:
+        raise
     except Exception:
         logger.exception("Failed to persist quiz share")
         raise HTTPException(
