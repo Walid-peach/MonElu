@@ -64,6 +64,8 @@ def test_the_full_table_set_is_covered():
         "public.deputy_mandates",
         "public.ingestion_runs",
         "public.ingestion_run_steps",
+        "public.releases",
+        "public.release_deletions",
         "app_private.profiles",
         "app_private.followed_deputies",
         "app_private.followed_themes",
