@@ -16,7 +16,7 @@ from starlette.requests import Request
 
 from api.db import fetch_mart_rows, get_conn
 from api.groups_data import CANONICAL_SHORT_LABELS, GROUP_SLUGS, normalize_slug
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import (
     GroupDetail,
     GroupListResponse,
@@ -96,7 +96,7 @@ def _majority_position(pour: int, contre: int, abstention: int) -> str:
     response_model=GroupListResponse,
     summary="Every parliamentary group with its current seat count",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_groups(request: Request):
     """The 12 groups of the Assemblée, largest first, with the slug `GET /groups/{slug}` takes.
 
@@ -139,7 +139,7 @@ def list_groups(request: Request):
     response_model=GroupDetail,
     summary="A parliamentary group: roster, cohesion, and its most divided votes",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_group(
     request: Request,
     slug: str,

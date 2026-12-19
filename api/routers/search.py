@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from api.config import frontend_base_url
 from api.db import DatabaseBusy, get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from rag.chain.rag_chain import ask
 
 logger = logging.getLogger(__name__)
@@ -221,7 +221,7 @@ def share_answer(request: Request, body: ShareRequest):
     response_model=ShareResponse,
     summary="Relisez une réponse partagée (aucun appel IA)",
 )
-@limiter.limit(tiered_limit(300))
+@public_read_limit()
 def get_chat_share(request: Request, share_id: uuid.UUID):
     """Read back a stored chat answer by id. No LLM call.
 
