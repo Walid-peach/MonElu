@@ -196,13 +196,15 @@ The code is `api/freshness.py`.
 
 | Signal | Reads | Threshold |
 |---|---|---|
-| `pipeline_run`, the last finished pipeline run | the last `succeeded` or `partial` row of `ingestion_runs` (#684); `deputies.ingested_at` if there is none | a run finished since the last weekday 06:00 UTC slot, once that slot is 3 h overdue |
+| `pipeline_run`, the last finished pipeline run | the last `succeeded` or `partial` row of `ingestion_runs` (#684) whose `ingest_votes` step succeeded; `deputies.ingested_at` only before migration 025 | a run finished since the last weekday 06:00 UTC slot, once that slot is 3 h overdue |
 | `publication`, the last approved publication | `releases.published_at` once `releases` has a row; `deputies.ingested_at` until then | 7 days |
 | `latest_vote`, the latest parliamentary vote | `MAX(votes.voted_at)` | 30 days, suspended from 15 July to 14 October (Paris) |
 
 The run threshold follows the schedule of `ingest_prod.yml` (`0 6 * * 1-5`), so a weekend is never a missed run and one missed weekday run is red by 09:00 UTC.
 A test fails if the workflow's cron and `api/freshness.py` disagree.
 A `partial` run counts as finished: it failed only non-critical steps and still published, and the daily job itself reports the failed step.
+Only the daily pipeline runs `ingest_votes`, so an agenda or dossiers feed refreshed on its own (`run_alone` in `scripts/_runs.py`) never stands in for a missed pipeline.
+Once `ingestion_runs` exists the ledger is the only source: with no pipeline row the signal is `missing`, never a legacy stamp.
 
 `publication` reads `deputies.ingested_at` today because every successful run writes the published tables in place (rule 24).
 At the B3 cutover (#796, #813) the first row of `releases` switches it to `releases.published_at` with no code change.

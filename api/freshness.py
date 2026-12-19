@@ -20,8 +20,13 @@ silences apart, each with its own threshold:
   `recess` there instead of `stale`.
 
 `pipeline_run` reads the last `succeeded` or `partial` row of `ingestion_runs`
-(#684): a partial run failed only non-critical steps and still published. With
-no such row, or before migration 025, it reads `deputies.ingested_at`, which
+(#684) whose `PIPELINE_STEP` step succeeded: a partial run failed only
+non-critical steps and still published. Only the daily pipeline
+(`scripts/run_ingestion_prod.py`) runs that step, so a feed refreshed on its own
+(`scripts/_runs.py` `run_alone`, agenda or dossiers) never stands in for a
+missed pipeline. Once migration 025 exists the ledger is the only source: with
+no pipeline row the signal is `missing`, never a legacy stamp a feed run may
+have refreshed. Before migration 025 it reads `deputies.ingested_at`, which
 every successful run stamps. Each signal names the source it read.
 
 The body holds timestamps and thresholds only, no personal data, and the route
@@ -52,6 +57,14 @@ RECESS = "recess"
 GREEN = frozenset({OK, RECESS})
 
 RUN_SUCCEEDED_STATUSES = ("succeeded", "partial")
+PIPELINE_STEP = "ingest_votes"
+
+PIPELINE_RUN_SQL = """
+SELECT MAX(r.finished_at)
+FROM ingestion_runs r
+JOIN ingestion_run_steps s ON s.run_id = r.run_id
+WHERE r.status = ANY(%s) AND s.step = %s AND s.status = 'succeeded'
+"""
 
 
 @dataclass(frozen=True)
@@ -143,16 +156,10 @@ def read_moments(conn) -> Moments:
         has_releases = _scalar(cur, "SELECT to_regclass('public.releases') IS NOT NULL")
         stamped = _scalar(cur, "SELECT MAX(ingested_at) FROM deputies")
 
-        run_at, run_source = None, "deputies.ingested_at"
+        run_at, run_source = stamped, "deputies.ingested_at"
         if has_runs:
-            run_at = _scalar(
-                cur,
-                "SELECT MAX(finished_at) FROM ingestion_runs WHERE status = ANY(%s)",
-                (list(RUN_SUCCEEDED_STATUSES),),
-            )
+            run_at = _scalar(cur, PIPELINE_RUN_SQL, (list(RUN_SUCCEEDED_STATUSES), PIPELINE_STEP))
             run_source = "ingestion_runs.finished_at"
-        if run_at is None:
-            run_at, run_source = stamped, "deputies.ingested_at"
 
         publication_at, publication_source = None, "deputies.ingested_at"
         if has_releases:

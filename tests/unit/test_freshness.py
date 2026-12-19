@@ -180,6 +180,28 @@ def test_without_ingestion_runs_the_run_signal_reads_ingested_at():
     assert moments.publication_source == "deputies.ingested_at"
 
 
+def test_with_the_ledger_and_no_pipeline_run_the_run_signal_is_missing():
+    moments = _read(**{"FROM ingestion_runs": None})
+    assert (moments.run_source, moments.run_at) == ("ingestion_runs.finished_at", None)
+    assert _statuses(evaluate(moments, TUESDAY_NOON))["pipeline_run"] == MISSING
+
+
+def test_the_run_signal_counts_only_runs_whose_pipeline_step_succeeded():
+    sql = " ".join(freshness.PIPELINE_RUN_SQL.split())
+    assert "JOIN ingestion_run_steps s ON s.run_id = r.run_id" in sql
+    assert "s.step = %s AND s.status = 'succeeded'" in sql
+
+
+def test_only_the_daily_pipeline_runs_the_pipeline_step():
+    scripts = pathlib.Path(__file__).resolve().parents[2] / "scripts"
+    step_script = f'"{freshness.PIPELINE_STEP}.py"'
+    orchestrator = (scripts / "run_ingestion_prod.py").read_text()
+    call = orchestrator[orchestrator.index(step_script) :].split("run=run", 1)[0]
+    assert "critical=False" not in call
+    alone = {path.name for path in scripts.glob("*.py") if "run_alone(" in path.read_text()}
+    assert alone and f"{freshness.PIPELINE_STEP}.py" not in alone
+
+
 def test_endpoint_answers_200_when_green_and_is_never_cached(client):
     with (
         patch("api.main.get_conn") as get_conn,
