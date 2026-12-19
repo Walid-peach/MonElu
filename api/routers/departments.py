@@ -19,7 +19,7 @@ from starlette.requests import Request
 
 from api.db import fetch_mart_rows, get_conn
 from api.departments_data import DEPT_NAMES, db_department_values, normalize_code
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import (
     DepartmentDeputy,
     DepartmentDetail,
@@ -48,7 +48,7 @@ SQL_MART_RATES = """
     response_model=DepartmentDetail,
     summary="The deputies of one département, with local aggregates",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_department(
     request: Request,
     code: str,

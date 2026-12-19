@@ -10,12 +10,10 @@ from fastapi import APIRouter
 from starlette.requests import Request
 
 from api.app_config_data import app_config
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import AppConfig
 
 router = APIRouter()
-
-APP_CONFIG_RPM = 300
 
 
 @router.get(
@@ -23,7 +21,7 @@ APP_CONFIG_RPM = 300
     response_model=AppConfig,
     summary="Launch configuration for the MonÉlu mobile app",
 )
-@limiter.limit(tiered_limit(APP_CONFIG_RPM))
+@public_read_limit()
 def get_app_config(request: Request):
     """What a MonÉlu mobile app reads at launch instead of hardcoding it.
 
