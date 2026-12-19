@@ -2133,7 +2133,7 @@
           "Account"
         ],
         "summary": "Delete the signed-in caller's account and all of its data",
-        "description": "Irreversibly delete the caller's MonÉlu profile and every row that depends on it.\n\nOne statement removes the profile, and the database cascades it to every\nfollowed deputy, followed theme, bookmark and notification preference - no\nother account is touched. Immediate and total (RGPD article 17, ADR-040\n§6); there is no soft delete and no grace period, so download\n`GET /account/export` first if the data is wanted.\n\nAfterwards the same access token answers 401 on every account route, since\nit no longer resolves to a profile. The sign-in identity itself (the email\naddress) is held by Supabase Auth, outside these tables, and this endpoint\ndoes not remove it: the API holds no Supabase admin credential. 204 on\nsuccess.",
+        "description": "Irreversibly delete the caller's MonÉlu profile and every row that depends on it.\n\nOne statement removes the profile, and the database cascades it to every\nbookmark and notification preference - no other account is touched.\nImmediate and total (RGPD article 17, ADR-040 §6); there is no soft delete\nand no grace period, so download\n`GET /account/export` first if the data is wanted.\n\nAfterwards the same access token answers 401 on every account route, since\nit no longer resolves to a profile. The sign-in identity itself (the email\naddress) is held by Supabase Auth, outside these tables, and this endpoint\ndoes not remove it: the API holds no Supabase admin credential. 204 on\nsuccess.",
         "operationId": "deleteMyAccount",
         "responses": {
           "204": {
@@ -2198,7 +2198,7 @@
           "Account"
         ],
         "summary": "Download everything MonÉlu stores about the signed-in caller",
-        "description": "Every stored row belonging to the caller, as JSON (RGPD articles 15 and 20).\n\nThe profile (including the Supabase user id it is linked to), followed\ndeputies, followed themes, bookmarks and notification preferences, with the\ncolumn names of the tables they are stored in and no public data joined in.\n`notification_preferences` is null when none were ever saved. Nothing about\nany other account is included, and nothing is derived: MonÉlu computes no\nprofile or label from what a caller follows.\n\nServed with `Content-Disposition: attachment`, so a browser saves it as a\nfile. The email address used to sign in is held by Supabase Auth, outside\nthese tables, and is not part of this export. 401 without a valid access\ntoken or profile.",
+        "description": "Every stored row belonging to the caller, as JSON (RGPD articles 15 and 20).\n\nThe profile (including the Supabase user id it is linked to), bookmarks and\nnotification preferences, with the column names of the tables they are\nstored in and no public data joined in. `notification_preferences` is null\nwhen none were ever saved. Follows stay on the device, so none are stored or\nexported (ADR-054 §11). Nothing about any other account is included, and\nnothing is derived: MonÉlu computes no profile or label from what a caller\nsaves.\n\nServed with `Content-Disposition: attachment`, so a browser saves it as a\nfile. The email address used to sign in is held by Supabase Auth, outside\nthese tables, and is not part of this export. 401 without a valid access\ntoken or profile.",
         "operationId": "exportMyData",
         "responses": {
           "200": {
@@ -2217,228 +2217,6 @@
             "HTTPBearer": []
           }
         ]
-      }
-    },
-    "/account/follows/deputies": {
-      "get": {
-        "tags": [
-          "Account"
-        ],
-        "summary": "Deputies the signed-in caller follows",
-        "description": "The deputies the caller follows, most recently followed first.\n\nEach entry carries the deputy's public identity fields (name, group,\ndepartment, circonscription, portrait) so a client can render the list\nwithout a second call, plus `followed_at`. A former deputy stays in the\nlist; `mandate_end` is on `GET /deputies/{id}`. 401 without a valid access\ntoken or profile.",
-        "operationId": "listFollowedDeputies",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AccountFollowedDeputy"
-                  },
-                  "type": "array",
-                  "title": "Response Listfolloweddeputies"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/account/follows/deputies/{deputy_id}": {
-      "put": {
-        "tags": [
-          "Account"
-        ],
-        "summary": "Follow a deputy",
-        "description": "Add a deputy to the caller's follows. Idempotent: following twice is a no-op.\n\n`deputy_id` is the Assemblée nationale identifier as `GET /deputies` returns\nit (`PA720892`). An id not in the deputies table is 422 and nothing is\nstored. Following records the choice and nothing else: no notification is\nsent on the basis of it. 204 on success; 401 without a valid access token or\nprofile.",
-        "operationId": "followDeputy",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "deputy_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Deputy Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Account"
-        ],
-        "summary": "Unfollow a deputy",
-        "description": "Remove a deputy from the caller's follows.\n\nIdempotent: removing a deputy that is not followed (or does not exist) still\nanswers 204, so a client can retry freely. Only the caller's own follow is\never removed. 401 without a valid access token or profile.",
-        "operationId": "unfollowDeputy",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "deputy_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Deputy Id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/account/follows/themes": {
-      "get": {
-        "tags": [
-          "Account"
-        ],
-        "summary": "Themes the signed-in caller follows",
-        "description": "The themes the caller follows, most recently followed first.\n\nEach entry has the theme's `slug` (as `GET /themes/{slug}` takes it), its\ndisplay `name`, and `followed_at`. Followed themes are stored exactly as\nchosen and never aggregated into an inferred political profile (ADR-040\n§6). 401 without a valid access token or profile.",
-        "operationId": "listFollowedThemes",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AccountFollowedTheme"
-                  },
-                  "type": "array",
-                  "title": "Response Listfollowedthemes"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
-    "/account/follows/themes/{slug}": {
-      "put": {
-        "tags": [
-          "Account"
-        ],
-        "summary": "Follow a theme",
-        "description": "Add a theme to the caller's follows. Idempotent: following twice is a no-op.\n\n`slug` is one of the ten theme slugs `GET /themes/{slug}` serves\n(`economie-budget`, `sante-social`, ...). Any other value is 422 and nothing\nis stored. 204 on success; 401 without a valid access token or profile.",
-        "operationId": "followTheme",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Slug"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Account"
-        ],
-        "summary": "Unfollow a theme",
-        "description": "Remove a theme from the caller's follows.\n\nIdempotent: removing a theme that is not followed still answers 204. Only\nthe caller's own follow is ever removed. 401 without a valid access token or\nprofile.",
-        "operationId": "unfollowTheme",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Slug"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/account/bookmarks": {
@@ -2795,22 +2573,6 @@
           "profile": {
             "$ref": "#/components/schemas/AccountExportProfile"
           },
-          "followed_deputies": {
-            "items": {
-              "$ref": "#/components/schemas/AccountExportFollowedDeputy"
-            },
-            "type": "array",
-            "title": "Followed Deputies",
-            "default": []
-          },
-          "followed_themes": {
-            "items": {
-              "$ref": "#/components/schemas/AccountExportFollowedTheme"
-            },
-            "type": "array",
-            "title": "Followed Themes",
-            "default": []
-          },
           "bookmarks": {
             "items": {
               "$ref": "#/components/schemas/AccountExportBookmark"
@@ -2835,18 +2597,6 @@
             }
           ],
           "exported_at": "2026-09-25T09:00:00Z",
-          "followed_deputies": [
-            {
-              "created_at": "2026-09-25T08:31:00Z",
-              "deputy_id": "PA720892"
-            }
-          ],
-          "followed_themes": [
-            {
-              "created_at": "2026-09-25T08:32:00Z",
-              "theme_slug": "energie-environnement"
-            }
-          ],
           "notification_preferences": {
             "followed_deputy_votes": true,
             "followed_theme_votes": false,
@@ -2879,36 +2629,6 @@
         },
         "type": "object",
         "title": "AccountExportBookmark"
-      },
-      "AccountExportFollowedDeputy": {
-        "properties": {
-          "deputy_id": {
-            "title": "Deputy Id",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "type": "object",
-        "title": "AccountExportFollowedDeputy"
-      },
-      "AccountExportFollowedTheme": {
-        "properties": {
-          "theme_slug": {
-            "title": "Theme Slug",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "type": "object",
-        "title": "AccountExportFollowedTheme"
       },
       "AccountExportNotificationPreferences": {
         "properties": {
@@ -2982,81 +2702,6 @@
           "id": "7c1d9a52-3f0e-4c1b-9a7e-2b8f6d4e1a30",
           "preferred_language": "fr",
           "updated_at": "2026-09-25T08:30:00Z"
-        }
-      },
-      "AccountFollowedDeputy": {
-        "properties": {
-          "deputy_id": {
-            "title": "Deputy Id",
-            "type": "string"
-          },
-          "full_name": {
-            "title": "Full Name",
-            "type": "string"
-          },
-          "party": {
-            "title": "Party",
-            "type": "string"
-          },
-          "party_short": {
-            "title": "Party Short",
-            "type": "string"
-          },
-          "department": {
-            "title": "Department",
-            "type": "string"
-          },
-          "circonscription": {
-            "title": "Circonscription",
-            "type": "string"
-          },
-          "photo_url": {
-            "title": "Photo Url",
-            "type": "string"
-          },
-          "followed_at": {
-            "title": "Followed At",
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "type": "object",
-        "title": "AccountFollowedDeputy",
-        "description": "A deputy the caller follows, with the public fields needed to render it.",
-        "example": {
-          "circonscription": "10",
-          "department": "Val-de-Marne",
-          "deputy_id": "PA720892",
-          "followed_at": "2026-09-25T08:31:00Z",
-          "full_name": "Mathilde Panot",
-          "party": "La France insoumise - Nouveau Front Populaire",
-          "party_short": "LFI",
-          "photo_url": "https://www.assemblee-nationale.fr/dyn/static/tribun/17/photos/carre/720892.jpg"
-        }
-      },
-      "AccountFollowedTheme": {
-        "properties": {
-          "slug": {
-            "title": "Slug",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "followed_at": {
-            "title": "Followed At",
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "type": "object",
-        "title": "AccountFollowedTheme",
-        "description": "A theme the caller follows. `slug` is one of the ten in /themes/{slug}.",
-        "example": {
-          "followed_at": "2026-09-25T08:32:00Z",
-          "name": "Énergie & Environnement",
-          "slug": "energie-environnement"
         }
       },
       "AccountNotificationPreferences": {

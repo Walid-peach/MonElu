@@ -23,7 +23,8 @@ will be: Supabase Auth and the Next.js server own the flow (ADR-040 §4).
 has already verified.
 
 Collection is minimal by ADR-040 §6: no birthdate, gender, address or phone,
-and nothing here derives a political label from what a caller follows.
+and nothing here derives a political label from what a caller saves.
+Follows stay on the device and never reach these routes (ADR-054 §11, #801).
 Notification preferences are stored and returned only - nothing in this API
 sends or enqueues a message, and #359's hold stands.
 
@@ -53,12 +54,9 @@ from api.departments_data import normalize_code
 from api.schemas import (
     AccountBookmark,
     AccountExport,
-    AccountFollowedDeputy,
-    AccountFollowedTheme,
     AccountNotificationPreferences,
     AccountProfile,
 )
-from api.themes_data import THEME_NAMES
 
 
 class _PrivateRoute(APIRoute):
@@ -132,46 +130,6 @@ SQL_DELETE_PROFILE = """
     WHERE id = %(profile_id)s
 """
 
-SQL_DEPUTY_EXISTS = "SELECT 1 FROM public.deputies WHERE deputy_id = %(deputy_id)s"
-
-SQL_LIST_FOLLOWED_DEPUTIES = """
-    SELECT d.deputy_id, d.full_name, d.party, d.party_short, d.department,
-           d.circonscription, d.photo_url, f.created_at AS followed_at
-    FROM app_private.followed_deputies f
-    JOIN public.deputies d ON d.deputy_id = f.deputy_id
-    WHERE f.profile_id = %(profile_id)s
-    ORDER BY f.created_at DESC, f.deputy_id
-"""
-
-SQL_FOLLOW_DEPUTY = """
-    INSERT INTO app_private.followed_deputies (profile_id, deputy_id)
-    VALUES (%(profile_id)s, %(deputy_id)s)
-    ON CONFLICT (profile_id, deputy_id) DO NOTHING
-"""
-
-SQL_UNFOLLOW_DEPUTY = """
-    DELETE FROM app_private.followed_deputies
-    WHERE profile_id = %(profile_id)s AND deputy_id = %(deputy_id)s
-"""
-
-SQL_LIST_FOLLOWED_THEMES = """
-    SELECT theme_slug, created_at AS followed_at
-    FROM app_private.followed_themes
-    WHERE profile_id = %(profile_id)s
-    ORDER BY created_at DESC, theme_slug
-"""
-
-SQL_FOLLOW_THEME = """
-    INSERT INTO app_private.followed_themes (profile_id, theme_slug)
-    VALUES (%(profile_id)s, %(theme_slug)s)
-    ON CONFLICT (profile_id, theme_slug) DO NOTHING
-"""
-
-SQL_UNFOLLOW_THEME = """
-    DELETE FROM app_private.followed_themes
-    WHERE profile_id = %(profile_id)s AND theme_slug = %(theme_slug)s
-"""
-
 SQL_VOTE_EXISTS = "SELECT 1 FROM public.votes WHERE vote_id = %(vote_id)s"
 
 SQL_LIST_BOOKMARKS = """
@@ -229,20 +187,6 @@ SQL_EXPORT_PROFILE = """
            preferred_language, department_code, circonscription, created_at, updated_at
     FROM app_private.profiles
     WHERE id = %(profile_id)s
-"""
-
-SQL_EXPORT_FOLLOWED_DEPUTIES = """
-    SELECT deputy_id, created_at
-    FROM app_private.followed_deputies
-    WHERE profile_id = %(profile_id)s
-    ORDER BY created_at, deputy_id
-"""
-
-SQL_EXPORT_FOLLOWED_THEMES = """
-    SELECT theme_slug, created_at
-    FROM app_private.followed_themes
-    WHERE profile_id = %(profile_id)s
-    ORDER BY created_at, theme_slug
 """
 
 SQL_EXPORT_BOOKMARKS = """
@@ -513,9 +457,9 @@ def delete_my_account(account: Account = Depends(require_account)):
     """Irreversibly delete the caller's MonÉlu profile and every row that depends on it.
 
     One statement removes the profile, and the database cascades it to every
-    followed deputy, followed theme, bookmark and notification preference - no
-    other account is touched. Immediate and total (RGPD article 17, ADR-040
-    §6); there is no soft delete and no grace period, so download
+    bookmark and notification preference - no other account is touched.
+    Immediate and total (RGPD article 17, ADR-040 §6); there is no soft delete
+    and no grace period, so download
     `GET /account/export` first if the data is wanted.
 
     Afterwards the same access token answers 401 on every account route, since
@@ -537,12 +481,13 @@ def delete_my_account(account: Account = Depends(require_account)):
 def export_my_data(account: Account = Depends(require_account)):
     """Every stored row belonging to the caller, as JSON (RGPD articles 15 and 20).
 
-    The profile (including the Supabase user id it is linked to), followed
-    deputies, followed themes, bookmarks and notification preferences, with the
-    column names of the tables they are stored in and no public data joined in.
-    `notification_preferences` is null when none were ever saved. Nothing about
-    any other account is included, and nothing is derived: MonÉlu computes no
-    profile or label from what a caller follows.
+    The profile (including the Supabase user id it is linked to), bookmarks and
+    notification preferences, with the column names of the tables they are
+    stored in and no public data joined in. `notification_preferences` is null
+    when none were ever saved. Follows stay on the device, so none are stored or
+    exported (ADR-054 §11). Nothing about any other account is included, and
+    nothing is derived: MonÉlu computes no profile or label from what a caller
+    saves.
 
     Served with `Content-Disposition: attachment`, so a browser saves it as a
     file. The email address used to sign in is held by Supabase Auth, outside
@@ -555,10 +500,6 @@ def export_my_data(account: Account = Depends(require_account)):
         profile = cur.fetchone()
         if profile is None:
             raise _gone()
-        cur.execute(SQL_EXPORT_FOLLOWED_DEPUTIES, params)
-        followed_deputies = cur.fetchall()
-        cur.execute(SQL_EXPORT_FOLLOWED_THEMES, params)
-        followed_themes = cur.fetchall()
         cur.execute(SQL_EXPORT_BOOKMARKS, params)
         bookmarks = cur.fetchall()
         cur.execute(SQL_SELECT_PREFERENCES, params)
@@ -568,8 +509,6 @@ def export_my_data(account: Account = Depends(require_account)):
     export = AccountExport(
         exported_at=exported_at,
         profile=profile,
-        followed_deputies=followed_deputies,
-        followed_themes=followed_themes,
         bookmarks=bookmarks,
         notification_preferences=preferences,
     )
@@ -579,126 +518,6 @@ def export_my_data(account: Account = Depends(require_account)):
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
-
-
-@router.get(
-    "/follows/deputies",
-    response_model=list[AccountFollowedDeputy],
-    summary="Deputies the signed-in caller follows",
-)
-def list_followed_deputies(account: Account = Depends(require_account)):
-    """The deputies the caller follows, most recently followed first.
-
-    Each entry carries the deputy's public identity fields (name, group,
-    department, circonscription, portrait) so a client can render the list
-    without a second call, plus `followed_at`. A former deputy stays in the
-    list; `mandate_end` is on `GET /deputies/{id}`. 401 without a valid access
-    token or profile.
-    """
-    with _transaction(account.profile_id) as cur:
-        cur.execute(SQL_LIST_FOLLOWED_DEPUTIES, _params(account))
-        return cur.fetchall()
-
-
-@router.put(
-    "/follows/deputies/{deputy_id}",
-    status_code=204,
-    summary="Follow a deputy",
-)
-def follow_deputy(deputy_id: str, account: Account = Depends(require_account)):
-    """Add a deputy to the caller's follows. Idempotent: following twice is a no-op.
-
-    `deputy_id` is the Assemblée nationale identifier as `GET /deputies` returns
-    it (`PA720892`). An id not in the deputies table is 422 and nothing is
-    stored. Following records the choice and nothing else: no notification is
-    sent on the basis of it. 204 on success; 401 without a valid access token or
-    profile.
-    """
-    with _transaction(account.profile_id) as cur:
-        cur.execute(SQL_DEPUTY_EXISTS, {"deputy_id": deputy_id})
-        if cur.fetchone() is None:
-            raise _unprocessable(("path", "deputy_id"), "Unknown deputy_id")
-        cur.execute(SQL_FOLLOW_DEPUTY, _params(account, deputy_id=deputy_id))
-    return Response(status_code=204)
-
-
-@router.delete(
-    "/follows/deputies/{deputy_id}",
-    status_code=204,
-    summary="Unfollow a deputy",
-)
-def unfollow_deputy(deputy_id: str, account: Account = Depends(require_account)):
-    """Remove a deputy from the caller's follows.
-
-    Idempotent: removing a deputy that is not followed (or does not exist) still
-    answers 204, so a client can retry freely. Only the caller's own follow is
-    ever removed. 401 without a valid access token or profile.
-    """
-    with _transaction(account.profile_id) as cur:
-        cur.execute(SQL_UNFOLLOW_DEPUTY, _params(account, deputy_id=deputy_id))
-    return Response(status_code=204)
-
-
-@router.get(
-    "/follows/themes",
-    response_model=list[AccountFollowedTheme],
-    summary="Themes the signed-in caller follows",
-)
-def list_followed_themes(account: Account = Depends(require_account)):
-    """The themes the caller follows, most recently followed first.
-
-    Each entry has the theme's `slug` (as `GET /themes/{slug}` takes it), its
-    display `name`, and `followed_at`. Followed themes are stored exactly as
-    chosen and never aggregated into an inferred political profile (ADR-040
-    §6). 401 without a valid access token or profile.
-    """
-    with _transaction(account.profile_id) as cur:
-        cur.execute(SQL_LIST_FOLLOWED_THEMES, _params(account))
-        rows = cur.fetchall()
-    return [
-        AccountFollowedTheme(
-            slug=row["theme_slug"],
-            name=THEME_NAMES.get(row["theme_slug"]),
-            followed_at=row["followed_at"],
-        )
-        for row in rows
-    ]
-
-
-@router.put(
-    "/follows/themes/{slug}",
-    status_code=204,
-    summary="Follow a theme",
-)
-def follow_theme(slug: str, account: Account = Depends(require_account)):
-    """Add a theme to the caller's follows. Idempotent: following twice is a no-op.
-
-    `slug` is one of the ten theme slugs `GET /themes/{slug}` serves
-    (`economie-budget`, `sante-social`, ...). Any other value is 422 and nothing
-    is stored. 204 on success; 401 without a valid access token or profile.
-    """
-    if slug not in THEME_NAMES:
-        raise _unprocessable(("path", "slug"), "Unknown theme slug")
-    with _transaction(account.profile_id) as cur:
-        cur.execute(SQL_FOLLOW_THEME, _params(account, theme_slug=slug))
-    return Response(status_code=204)
-
-
-@router.delete(
-    "/follows/themes/{slug}",
-    status_code=204,
-    summary="Unfollow a theme",
-)
-def unfollow_theme(slug: str, account: Account = Depends(require_account)):
-    """Remove a theme from the caller's follows.
-
-    Idempotent: removing a theme that is not followed still answers 204. Only
-    the caller's own follow is ever removed. 401 without a valid access token or
-    profile.
-    """
-    with _transaction(account.profile_id) as cur:
-        cur.execute(SQL_UNFOLLOW_THEME, _params(account, theme_slug=slug))
-    return Response(status_code=204)
 
 
 @router.get(

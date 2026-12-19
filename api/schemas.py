@@ -1323,55 +1323,6 @@ class AccountProfile(_Base):
     updated_at: Optional[datetime] = None
 
 
-class AccountFollowedDeputy(_Base):
-    """A deputy the caller follows, with the public fields needed to render it."""
-
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "deputy_id": "PA720892",
-                "full_name": "Mathilde Panot",
-                "party": "La France insoumise - Nouveau Front Populaire",
-                "party_short": "LFI",
-                "department": "Val-de-Marne",
-                "circonscription": "10",
-                "photo_url": (
-                    "https://www.assemblee-nationale.fr/dyn/static/tribun/17/photos/"
-                    "carre/720892.jpg"
-                ),
-                "followed_at": "2026-09-25T08:31:00Z",
-            }
-        }
-    )
-
-    deputy_id: Optional[str] = None
-    full_name: Optional[str] = None
-    party: Optional[str] = None
-    party_short: Optional[str] = None
-    department: Optional[str] = None
-    circonscription: Optional[str] = None
-    photo_url: Optional[str] = None
-    followed_at: Optional[datetime] = None
-
-
-class AccountFollowedTheme(_Base):
-    """A theme the caller follows. `slug` is one of the ten in /themes/{slug}."""
-
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "slug": "energie-environnement",
-                "name": "Énergie & Environnement",
-                "followed_at": "2026-09-25T08:32:00Z",
-            }
-        }
-    )
-
-    slug: Optional[str] = None
-    name: Optional[str] = None
-    followed_at: Optional[datetime] = None
-
-
 class AccountBookmark(_Base):
     """A vote the caller saved, with the public fields needed to render it."""
 
@@ -1439,16 +1390,6 @@ class AccountExportProfile(AccountProfile):
     auth_user_id: Optional[str] = None
 
 
-class AccountExportFollowedDeputy(_Base):
-    deputy_id: Optional[str] = None
-    created_at: Optional[datetime] = None
-
-
-class AccountExportFollowedTheme(_Base):
-    theme_slug: Optional[str] = None
-    created_at: Optional[datetime] = None
-
-
 class AccountExportBookmark(_Base):
     vote_id: Optional[str] = None
     created_at: Optional[datetime] = None
@@ -1482,12 +1423,6 @@ class AccountExport(_Base):
                     "created_at": "2026-09-25T08:30:00Z",
                     "updated_at": "2026-09-25T08:30:00Z",
                 },
-                "followed_deputies": [
-                    {"deputy_id": "PA720892", "created_at": "2026-09-25T08:31:00Z"}
-                ],
-                "followed_themes": [
-                    {"theme_slug": "energie-environnement", "created_at": "2026-09-25T08:32:00Z"}
-                ],
                 "bookmarks": [{"vote_id": "VTANR5L17V1234", "created_at": "2026-09-25T08:33:00Z"}],
                 "notification_preferences": {
                     "followed_deputy_votes": True,
@@ -1501,8 +1436,6 @@ class AccountExport(_Base):
 
     exported_at: Optional[datetime] = None
     profile: Optional[AccountExportProfile] = None
-    followed_deputies: list[AccountExportFollowedDeputy] = []
-    followed_themes: list[AccountExportFollowedTheme] = []
     bookmarks: list[AccountExportBookmark] = []
     notification_preferences: Optional[AccountExportNotificationPreferences] = Field(
         None,

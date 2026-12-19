@@ -111,7 +111,7 @@ def _strip_owner_clauses(monkeypatch) -> None:
                 stripped += count
     # Every statement that reads, changes or removes a caller's rows: if the
     # count drops, a filter was written in a form this proof cannot see.
-    assert stripped >= 15
+    assert stripped >= 9
 
 
 @pytest.fixture(params=["explicit-where", "rls-only"])
@@ -143,11 +143,9 @@ def users(client, db_conn):
         )
 
 
-def _populate(user: _User, deputy: str, vote: str, theme: str) -> str:
-    r = user.post("/account/me", json={"display_name": f"User {deputy}"})
+def _populate(user: _User, name: str, vote: str) -> str:
+    r = user.post("/account/me", json={"display_name": f"User {name}"})
     assert r.status_code == 201, r.text
-    assert user.put(f"/account/follows/deputies/{deputy}").status_code == 204
-    assert user.put(f"/account/follows/themes/{theme}").status_code == 204
     assert user.put(f"/account/bookmarks/{vote}").status_code == 204
     assert user.patch("/account/preferences", json={"weekly_digest": True}).status_code == 200
     return r.json()["id"]
@@ -159,8 +157,6 @@ def _counts(db_conn, profile_id: str) -> dict[str, int]:
     with db_conn.cursor() as cur:
         for table, column in (
             ("profiles", "id"),
-            ("followed_deputies", "profile_id"),
-            ("followed_themes", "profile_id"),
             ("bookmarks", "profile_id"),
             ("notification_preferences", "profile_id"),
         ):
@@ -179,7 +175,7 @@ def _counts(db_conn, profile_id: str) -> dict[str, int]:
 
 def test_owner_round_trip(users, db_conn):
     alice, _ = users
-    profile_id = _populate(alice, DEPUTY_X, VOTE_X, "agriculture")
+    profile_id = _populate(alice, DEPUTY_X, VOTE_X)
 
     r = alice.patch(
         "/account/me",
@@ -190,29 +186,21 @@ def test_owner_round_trip(users, db_conn):
     assert r.json()["circonscription"] == "1"
     assert alice.get("/account/me").json()["preferred_language"] == "en"
 
-    deputies = alice.get("/account/follows/deputies").json()
-    assert [d["deputy_id"] for d in deputies] == [DEPUTY_X]
-    assert deputies[0]["full_name"] == "Alice Martin"
-    assert [t["slug"] for t in alice.get("/account/follows/themes").json()] == ["agriculture"]
     bookmarks = alice.get("/account/bookmarks").json()
     assert [b["vote_id"] for b in bookmarks] == [VOTE_X]
     assert bookmarks[0]["vote_title"]
     assert alice.get("/account/preferences").json()["weekly_digest"] is True
 
     # Idempotent adds do not duplicate.
-    assert alice.put(f"/account/follows/deputies/{DEPUTY_X}").status_code == 204
-    assert len(alice.get("/account/follows/deputies").json()) == 1
+    assert alice.put(f"/account/bookmarks/{VOTE_X}").status_code == 204
+    assert len(alice.get("/account/bookmarks").json()) == 1
 
-    assert alice.delete(f"/account/follows/deputies/{DEPUTY_X}").status_code == 204
-    assert alice.delete("/account/follows/themes/agriculture").status_code == 204
     assert alice.delete(f"/account/bookmarks/{VOTE_X}").status_code == 204
     assert alice.delete("/account/preferences").status_code == 204
     assert alice.get("/account/preferences").json()["weekly_digest"] is False
 
     assert _counts(db_conn, profile_id) == {
         "profiles": 1,
-        "followed_deputies": 0,
-        "followed_themes": 0,
         "bookmarks": 0,
         "notification_preferences": 0,
     }
@@ -270,13 +258,11 @@ def test_unknown_ids_are_rejected_and_not_stored(users, db_conn):
     alice, _ = users
     profile_id = alice.post("/account/me").json()["id"]
 
-    assert alice.put("/account/follows/deputies/PA999999").status_code == 422
-    assert alice.put("/account/follows/themes/fiscalite").status_code == 422
     assert alice.put("/account/bookmarks/VTANR5L17V9999").status_code == 422
     assert alice.patch("/account/me", json={"department_code": "00"}).status_code == 422
 
     counts = _counts(db_conn, profile_id)
-    assert counts["followed_deputies"] == counts["followed_themes"] == counts["bookmarks"] == 0
+    assert counts["bookmarks"] == 0
 
 
 def test_account_responses_are_never_cacheable(users):
@@ -298,19 +284,17 @@ def test_account_responses_are_never_cacheable(users):
 
 def test_a_user_sees_only_their_own_rows(mode, users):
     alice, bob = users
-    _populate(alice, DEPUTY_X, VOTE_X, "agriculture")
-    _populate(bob, DEPUTY_Y, VOTE_Y, "international")
+    _populate(alice, DEPUTY_X, VOTE_X)
+    _populate(bob, DEPUTY_Y, VOTE_Y)
 
-    assert [d["deputy_id"] for d in alice.get("/account/follows/deputies").json()] == [DEPUTY_X]
-    assert [t["slug"] for t in alice.get("/account/follows/themes").json()] == ["agriculture"]
     assert [b["vote_id"] for b in alice.get("/account/bookmarks").json()] == [VOTE_X]
     assert alice.get("/account/me").json()["display_name"] == f"User {DEPUTY_X}"
 
 
 def test_export_contains_only_the_callers_data(mode, users):
     alice, bob = users
-    alice_id = _populate(alice, DEPUTY_X, VOTE_X, "agriculture")
-    bob_id = _populate(bob, DEPUTY_Y, VOTE_Y, "international")
+    alice_id = _populate(alice, DEPUTY_X, VOTE_X)
+    bob_id = _populate(bob, DEPUTY_Y, VOTE_Y)
 
     r = alice.get("/account/export")
     assert r.status_code == 200
@@ -327,11 +311,11 @@ def test_export_contains_only_the_callers_data(mode, users):
         "created_at",
         "updated_at",
     }
-    assert [d["deputy_id"] for d in export["followed_deputies"]] == [DEPUTY_X]
-    assert [t["theme_slug"] for t in export["followed_themes"]] == ["agriculture"]
+    assert "followed_deputies" not in export
+    assert "followed_themes" not in export
     assert [b["vote_id"] for b in export["bookmarks"]] == [VOTE_X]
     assert export["notification_preferences"]["weekly_digest"] is True
-    for foreign in (bob_id, str(bob.auth_user_id), DEPUTY_Y, VOTE_Y, "international"):
+    for foreign in (bob_id, str(bob.auth_user_id), DEPUTY_Y, VOTE_Y):
         assert foreign not in r.text
 
 
@@ -341,8 +325,8 @@ def test_rls_only_mode_leaks_when_rls_is_bypassed(users, monkeypatch):
     must expose another account's rows. If this ever stops failing open, the
     rewrite has stopped removing the filter and the RLS proof is a no-op."""
     alice, bob = users
-    _populate(alice, DEPUTY_X, VOTE_X, "agriculture")
-    _populate(bob, DEPUTY_Y, VOTE_Y, "international")
+    _populate(alice, DEPUTY_X, VOTE_X)
+    _populate(bob, DEPUTY_Y, VOTE_Y)
     _strip_owner_clauses(monkeypatch)
 
     owner_pool = psycopg2.pool.ThreadedConnectionPool(
@@ -350,22 +334,20 @@ def test_rls_only_mode_leaks_when_rls_is_bypassed(users, monkeypatch):
     )
     monkeypatch.setattr(_db, "_account_pool", owner_pool)
     try:
-        followed = {d["deputy_id"] for d in alice.get("/account/follows/deputies").json()}
+        saved = {b["vote_id"] for b in alice.get("/account/bookmarks").json()}
     finally:
         monkeypatch.undo()
         owner_pool.closeall()
-    assert {DEPUTY_X, DEPUTY_Y} <= followed
+    assert {VOTE_X, VOTE_Y} <= saved
 
 
 def test_a_user_cannot_change_or_remove_another_users_rows(mode, users, db_conn):
     alice, bob = users
-    _populate(alice, DEPUTY_X, VOTE_X, "agriculture")
-    bob_id = _populate(bob, DEPUTY_Y, VOTE_Y, "international")
+    _populate(alice, DEPUTY_X, VOTE_X)
+    bob_id = _populate(bob, DEPUTY_Y, VOTE_Y)
     before = _counts(db_conn, bob_id)
 
     # Alice aims every mutation at the rows Bob holds.
-    alice.delete(f"/account/follows/deputies/{DEPUTY_Y}")
-    alice.delete("/account/follows/themes/international")
     alice.delete(f"/account/bookmarks/{VOTE_Y}")
     alice.delete("/account/preferences")
     alice.patch("/account/me", json={"display_name": "Renamed"})
@@ -378,10 +360,10 @@ def test_a_user_cannot_change_or_remove_another_users_rows(mode, users, db_conn)
 def test_deletion_is_total_and_touches_no_other_account(mode, users, db_conn):
     """A second account's rows are in the fixture, so a too-broad DELETE fails."""
     alice, bob = users
-    alice_id = _populate(alice, DEPUTY_X, VOTE_X, "agriculture")
-    # Bob follows the same deputy, theme and vote, so a DELETE keyed on the
-    # followed id rather than the profile would take his rows too.
-    bob_id = _populate(bob, DEPUTY_X, VOTE_X, "agriculture")
+    alice_id = _populate(alice, DEPUTY_X, VOTE_X)
+    # Bob saves the same vote, so a DELETE keyed on the vote id rather than
+    # the profile would take his rows too.
+    bob_id = _populate(bob, DEPUTY_X, VOTE_X)
     bob_before = _counts(db_conn, bob_id)
 
     assert alice.delete("/account/me").status_code == 204

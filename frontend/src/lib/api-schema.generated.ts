@@ -47,70 +47,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/account/follows/deputies": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listFollowedDeputies"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/follows/deputies/{deputy_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["followDeputy"];
-        post?: never;
-        delete: operations["unfollowDeputy"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/follows/themes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listFollowedThemes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/account/follows/themes/{slug}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["followTheme"];
-        post?: never;
-        delete: operations["unfollowTheme"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/account/me": {
         parameters: {
             query?: never;
@@ -870,22 +806,12 @@ export interface components {
         AccountExport: {
             bookmarks: components["schemas"]["AccountExportBookmark"][];
             exported_at?: string | null;
-            followed_deputies: components["schemas"]["AccountExportFollowedDeputy"][];
-            followed_themes: components["schemas"]["AccountExportFollowedTheme"][];
             notification_preferences?: components["schemas"]["AccountExportNotificationPreferences"] | null;
             profile?: components["schemas"]["AccountExportProfile"] | null;
         };
         AccountExportBookmark: {
             created_at?: string | null;
             vote_id?: string | null;
-        };
-        AccountExportFollowedDeputy: {
-            created_at?: string | null;
-            deputy_id?: string | null;
-        };
-        AccountExportFollowedTheme: {
-            created_at?: string | null;
-            theme_slug?: string | null;
         };
         AccountExportNotificationPreferences: {
             followed_deputy_votes?: boolean | null;
@@ -902,21 +828,6 @@ export interface components {
             id?: string | null;
             preferred_language?: string | null;
             updated_at?: string | null;
-        };
-        AccountFollowedDeputy: {
-            circonscription?: string | null;
-            department?: string | null;
-            deputy_id?: string | null;
-            followed_at?: string | null;
-            full_name?: string | null;
-            party?: string | null;
-            party_short?: string | null;
-            photo_url?: string | null;
-        };
-        AccountFollowedTheme: {
-            followed_at?: string | null;
-            name?: string | null;
-            slug?: string | null;
         };
         AccountNotificationPreferences: {
             followed_deputy_votes?: boolean | null;
@@ -1869,152 +1780,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountExport"];
-                };
-            };
-        };
-    };
-    listFollowedDeputies: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountFollowedDeputy"][];
-                };
-            };
-        };
-    };
-    followDeputy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deputy_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    unfollowDeputy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                deputy_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    listFollowedThemes: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AccountFollowedTheme"][];
-                };
-            };
-        };
-    };
-    followTheme: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    unfollowTheme: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
