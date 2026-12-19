@@ -33,6 +33,32 @@ describe('the RSS feed of recent votes (#424)', () => {
     expect(xml).toContain('Créer un parcours de soins. (Résumé généré par IA à partir du texte officiel.')
   })
 
+  it('publishes a genuine zero count', () => {
+    const xml = buildVotesFeed([vote({ votes_for: 0, votes_against: 12, abstentions: 0, total_voters: 12 })])
+    expect(xml).toContain('Adopté : 0 pour, 12 contre, 0 abstention.')
+  })
+
+  it('says the tally is missing when a count is null or absent, never publishing zeros', () => {
+    const withNull = buildVotesFeed([vote({ votes_for: null })])
+    const { abstentions: _omitted, ...withoutAbstentions } = vote()
+    const withAbsent = buildVotesFeed([withoutAbstentions])
+    for (const xml of [withNull, withAbsent]) {
+      expect(xml).toContain('Adopté : décompte non renseigné.')
+      expect(xml).not.toContain(' pour, ')
+    }
+  })
+
+  it('says the result is missing rather than calling the vote rejected', () => {
+    const xml = buildVotesFeed([vote({ result: null })])
+    expect(xml).toContain('Résultat non renseigné : 152 pour')
+    expect(xml).not.toContain('Rejeté')
+  })
+
+  it('omits the date of a vote that has none', () => {
+    const xml = buildVotesFeed([vote({ voted_at: null })])
+    expect(xml).not.toContain('<pubDate>')
+  })
+
   it('reads a timestamp with no zone as UTC', () => {
     expect(rfc822('2026-10-29T00:00:00')).toBe('Thu, 29 Oct 2026 00:00:00 GMT')
     expect(rfc822('2026-10-29T00:00:00+00:00')).toBe('Thu, 29 Oct 2026 00:00:00 GMT')

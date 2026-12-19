@@ -2,14 +2,14 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Deputy } from '@/lib/api'
+import { DeputyListItem } from '@/lib/api'
 import { getInitials, partyHex, partyShort } from '@/lib/utils'
 import { DeputyAvatar } from '@/components/DeputyAvatar'
 import { resolvePostalCodeToNames } from '@/lib/postal'
 import { departmentCode, departmentLabel } from '@/lib/departments'
 import { DeputiesMobile } from './DeputiesMobile'
 
-type DeputyList = { total: number; items: Deputy[]; limit: number; offset: number }
+type DeputyList = { total: number; items: DeputyListItem[]; limit: number; offset: number }
 type SortKey = 'nom' | 'region' | 'parti'
 
 export const PAGE_SIZE = 10

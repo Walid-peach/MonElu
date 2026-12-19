@@ -88,8 +88,8 @@ function DeputyMatchRow({ match, rank }: { match: QuizDeputyMatch; rank?: number
   )
 }
 
-function PositionBadge({ position }: { position: QuizAnswerPosition | null }) {
-  if (position === null) {
+function PositionBadge({ position }: { position?: QuizAnswerPosition | null }) {
+  if (position == null) {
     return (
       <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--dp-text-muted)' }}>
         Non exprimé

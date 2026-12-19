@@ -5,6 +5,7 @@ check:
 	venv/bin/ruff format --check .
 	env OPENAI_API_KEY=sk-ci-placeholder GROQ_API_KEY=gsk-ci-placeholder venv/bin/python3 -m pytest tests/ -m "not integration" -q
 	venv/bin/python3 scripts/comments.py check
+	cd frontend && npm run --silent check:api-types
 
 start:
 	docker compose up -d

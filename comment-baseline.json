@@ -233,7 +233,7 @@
   "frontend/src/lib/agenda.ts": 58,
   "frontend/src/lib/aiModels.ts": 5,
   "frontend/src/lib/an.ts": 35,
-  "frontend/src/lib/api.ts": 119,
+  "frontend/src/lib/api.ts": 82,
   "frontend/src/lib/appStore.ts": 19,
   "frontend/src/lib/appleAppSiteAssociation.ts": 29,
   "frontend/src/lib/cachePolicy.ts": 50,

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { AgendaItem, AgendaResponse } from '@/lib/api'
 import { agendaHeadline, agendaItemHref, formatSittingTime, showsPointType } from '@/lib/agenda'
 import { SummaryTag } from '@/components/SummaryLabel'
+import { voteOutcome } from '@/lib/voteOutcome'
 
 /** Sitting days offered as tabs: enough for a week, never a scrolling strip. */
 export const MOBILE_AGENDA_DAYS = 5
@@ -40,7 +41,7 @@ export function AgendaItemCard({ item }: { item: AgendaItem }) {
           )}
           {voted && (
             <span className="rounded-md bg-[color:var(--dp-badge-info-bg)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--dp-badge-info-text)]">
-              Voté · {item.result === 'adopté' ? 'Adopté' : 'Rejeté'}
+              Voté · {voteOutcome(item.result).label}
             </span>
           )}
         </span>

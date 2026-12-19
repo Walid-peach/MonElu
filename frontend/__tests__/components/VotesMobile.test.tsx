@@ -52,6 +52,20 @@ describe('VotesMobile', () => {
     expect(within(card).getByText('Économie')).toBeInTheDocument()
   })
 
+  it('marks a missing result and tally as missing, with no bar and no zeros', () => {
+    renderView({ votes: [{ ...vote, result: null, votes_for: null }] })
+    const card = screen.getByRole('listitem')
+    expect(within(card).getByText('Résultat non renseigné')).toBeInTheDocument()
+    expect(within(card).getByText('Décompte non renseigné')).toBeInTheDocument()
+    expect(within(card).queryByText('Rejeté')).not.toBeInTheDocument()
+    expect(within(card).queryByText(/pour ·/)).not.toBeInTheDocument()
+  })
+
+  it('keeps a genuine zero count', () => {
+    renderView({ votes: [{ ...vote, votes_for: 0 }] })
+    expect(within(screen.getByRole('listitem')).getByText('0 pour · 300 contre')).toBeInTheDocument()
+  })
+
   it('hands filters, search and paging back to the shared logic', () => {
     const { onFilter, onInput, onSearch, onPage } = renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Rejetés' }))

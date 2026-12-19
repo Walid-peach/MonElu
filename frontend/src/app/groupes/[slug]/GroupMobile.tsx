@@ -25,6 +25,9 @@ export function GroupMobile({
   nationalPresenceRate: number | null
 }) {
   const hex = partyHex(data.name)
+  const dividedVotes = data.divided_votes ?? []
+  const mostDissidentMembers = data.most_dissident_members ?? []
+  const recentScrutins = data.recent_scrutins ?? []
   const avgPresence = pct(data.avg_presence_rate)
   const nationalPresence = pct(nationalPresenceRate)
   const avgDissident = pct(data.avg_dissident_rate)
@@ -57,16 +60,16 @@ export function GroupMobile({
         </div>
       )}
 
-      {data.divided_votes.length > 0 && (
+      {dividedVotes.length > 0 && (
         <PhoneSection eyebrow="Là où ils se divisent" title="Les votes les plus disputés du groupe">
-          <VoteList votes={data.divided_votes} />
+          <VoteList votes={dividedVotes} />
         </PhoneSection>
       )}
 
-      {data.most_dissident_members.length > 0 && (
+      {mostDissidentMembers.length > 0 && (
         <PhoneSection eyebrow="Les frondeurs" title="Ceux qui s'écartent le plus du groupe">
           <ul className={`${cardClass} divide-y divide-[color:var(--dp-border-subtle)] overflow-hidden`}>
-            {data.most_dissident_members.map(m => (
+            {mostDissidentMembers.map(m => (
               <li key={m.deputy_id}>
                 <Link href={`/deputes/${m.deputy_id}`} className="flex items-center gap-3 px-4 py-3">
                   <DeputyAvatar name={m.full_name} photoUrl={m.photo_url} size="sm" decorative />
@@ -82,9 +85,9 @@ export function GroupMobile({
         </PhoneSection>
       )}
 
-      {data.recent_scrutins.length > 0 && (
+      {recentScrutins.length > 0 && (
         <PhoneSection eyebrow="Votes récents" title="Comment le groupe a voté">
-          <VoteList votes={data.recent_scrutins} />
+          <VoteList votes={recentScrutins} />
         </PhoneSection>
       )}
 

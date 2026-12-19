@@ -1,4 +1,7 @@
-export function formatDate(dateStr: string): string {
+import { DATE_MISSING_LABEL } from '@/lib/voteOutcome'
+
+export function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'long', year: 'numeric'
   })
@@ -27,14 +30,14 @@ export const PARTY_SHORT_LABELS: Record<string, string> = {
   'Non inscrit': 'NI',
 }
 
-export function partyShort(party: string | null): string {
+export function partyShort(party: string | null | undefined): string {
   if (!party) return '?'
   return PARTY_SHORT_LABELS[party] || party.slice(0, 3).toUpperCase()
 }
 
 
 export function groupVotesByParty(
-  positions: Array<{ party_short: string | null; position: string }>
+  positions: Array<{ party_short?: string | null; position: string }>
 ): Record<string, Record<string, number>> {
   const map: Record<string, Record<string, number>> = {}
   for (const p of positions) {
@@ -99,7 +102,7 @@ export const SHORT_TO_FULL_PARTY: Record<string, string> = {
   GDR: 'Gauche Démocrate et Républicaine',
 }
 
-export function partyHex(party: string | null): string {
+export function partyHex(party: string | null | undefined): string {
   if (!party) return 'var(--dp-text-muted)'
   const fullName = SHORT_TO_FULL_PARTY[party] ?? party
   const color = PARTY_HEX[fullName]
@@ -110,13 +113,13 @@ export function partyHex(party: string | null): string {
 }
 
 // For next/og ImageResponse (satori) contexts only — see PARTY_HEX_STATIC.
-export function partyHexStatic(party: string | null): string {
+export function partyHexStatic(party: string | null | undefined): string {
   if (!party) return '#9CA3AF'
   const fullName = SHORT_TO_FULL_PARTY[party] ?? party
   return PARTY_HEX_STATIC[fullName] ?? '#6B7280'
 }
 
-export function themeColors(theme: string | null): { c: string; bg: string } {
+export function themeColors(theme: string | null | undefined): { c: string; bg: string } {
   const map: Record<string, { c: string; bg: string }> = {
     'Énergie & Environnement': { c: '#2A5DB0', bg: '#E8EFFE' },
     'Économie & Budget':       { c: '#B45309', bg: '#FEF3C7' },

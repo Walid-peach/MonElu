@@ -4,8 +4,9 @@ The iOS app generates its API client from a committed OpenAPI snapshot
 an app built against the old contract, so this fails first - on every PR,
 whether or not the iOS workflow runs.
 
-Fix a failure by running `python scripts/export_openapi.py` and committing the
-result, never by editing the JSON by hand.
+Fix a failure by running `python scripts/export_openapi.py`, then
+`npm run generate:api-types` in `frontend/` (the website's types come from the
+same snapshot, #779), and committing both, never by editing the JSON by hand.
 """
 
 import json

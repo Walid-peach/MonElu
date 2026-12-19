@@ -1,4 +1,4 @@
-import type { SearchResult } from '@/lib/api'
+import type { ChatShareResult, SearchResult } from '@/lib/api'
 
 // Shared between the chat page and the read-only share page (MON-66) so a
 // shared answer renders identically to how the user saw it in the chat.
@@ -30,36 +30,45 @@ export function mdToHtml(text: string): string {
 export type SourceKind = 'deputy' | 'positive' | 'negative' | 'default'
 export type SourceCard = { dot: string; label: string; sub: string; badge: string; badgeBg: string; badgeColor: string; kind: SourceKind; href?: string }
 
-export function mapSource(src: SearchResult['sources'][0]): SourceCard {
-  const meta = src.metadata || {}
-  const type = meta.chunk_type || 'stat'
+type SourceInput = SearchResult['sources'][number] | ChatShareResult['sources'][number]
+
+export function mapSource(src: SourceInput): SourceCard {
+  const meta: Record<string, unknown> =
+    src.metadata && typeof src.metadata === 'object' ? (src.metadata as Record<string, unknown>) : {}
+  const field = (key: string): string => {
+    const value = meta[key]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  }
+  const content = typeof src.content === 'string' ? src.content : ''
+  const similarity = typeof src.similarity === 'number' ? src.similarity : 0
+  const type = field('chunk_type') || 'stat'
   if (type === 'deputy' || type === 'notable_deputy') {
     return {
-      dot: meta.group_color || '#1B2B50',
-      label: meta.deputy_name || meta.full_name || meta.name || 'Député',
-      sub: [meta.department, meta.circonscription, meta.party].filter(Boolean).join(' · ') || '',
-      badge: meta.group_short || meta.group || meta.party || '',
+      dot: field('group_color') || '#1B2B50',
+      label: field('deputy_name') || field('full_name') || field('name') || 'Député',
+      sub: [field('department'), field('circonscription'), field('party')].filter(Boolean).join(' · ') || '',
+      badge: field('group_short') || field('group') || field('party') || '',
       badgeBg: '#F1F5F9', badgeColor: '#475569', kind: 'deputy',
-      href: meta.deputy_id ? `/deputes/${meta.deputy_id}` : undefined,
+      href: field('deputy_id') ? `/deputes/${field('deputy_id')}` : undefined,
     }
   }
   if (type === 'vote' || type === 'law_summary') {
-    const adopted = (meta.result || '').toLowerCase().includes('adopt')
+    const adopted = (field('result') || '').toLowerCase().includes('adopt')
     return {
       dot: adopted ? '#15803D' : '#DC2626',
-      label: meta.title || meta.vote_title || src.content.slice(0, 60),
-      sub: meta.date || meta.voted_at || '',
-      badge: meta.result || '',
+      label: field('title') || field('vote_title') || content.slice(0, 60),
+      sub: field('date') || field('voted_at') || '',
+      badge: field('result') || '',
       badgeBg: adopted ? '#DCFCE7' : '#FEE2E2',
       badgeColor: adopted ? '#15803D' : '#DC2626',
       kind: adopted ? 'positive' : 'negative',
-      href: meta.vote_id ? `/votes/${meta.vote_id}` : undefined,
+      href: field('vote_id') ? `/votes/${field('vote_id')}` : undefined,
     }
   }
   return {
     dot: '#1B2B50',
-    label: src.content.slice(0, 55) + (src.content.length > 55 ? '…' : ''),
-    sub: `Pertinence ${Math.round(src.similarity * 100)} %`,
+    label: content.slice(0, 55) + (content.length > 55 ? '…' : ''),
+    sub: `Pertinence ${Math.round(similarity * 100)} %`,
     badge: type, badgeBg: '#EFF3FB', badgeColor: '#1B2B50', kind: 'default',
   }
 }

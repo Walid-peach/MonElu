@@ -8,6 +8,7 @@ import { JsonLd } from '@/components/JsonLd'
 import { SITE_URL, buildVoteJsonLd, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
 import { oembedDiscoveryUrl } from '@/lib/oembed'
+import { TALLY_MISSING_LABEL, voteOutcome, voteTally } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -30,9 +31,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
   const vote = await api.votes.get(id).catch(() => null)
   if (!vote) return { alternates }
-  const result = vote.result === 'adopté' ? 'Adopté' : 'Rejeté'
+  const result = voteOutcome(vote.result).label
   const shortTitle = vote.vote_title.length > 80 ? vote.vote_title.slice(0, 80) + '…' : vote.vote_title
-  const description = `${result} · ${vote.votes_for} pour · ${vote.votes_against} contre · ${vote.abstentions} abstentions.`
+  const tally = voteTally(vote)
+  const description = tally
+    ? `${result} · ${tally.pour} pour · ${tally.contre} contre · ${tally.abstention} abstentions.`
+    : `${result} · ${TALLY_MISSING_LABEL}.`
   return {
     title: `${result} - ${shortTitle} - MonÉlu`,
     description,
@@ -60,9 +64,7 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
   const vote = await api.votes.get(id).catch(nullIfMissing)
   if (!vote) notFound()
 
-  const pourPct   = Math.round(vote.votes_for     / (vote.total_voters || 1) * 100)
-  const contrePct = Math.round(vote.votes_against / (vote.total_voters || 1) * 100)
-  const abstPct   = Math.round(vote.abstentions   / (vote.total_voters || 1) * 100)
+  const tally = voteTally(vote)
 
   // Each group's turnout, keyed the way groupVotesByParty keys its rows (#627).
   const membersByParty: Record<string, number> = {}
@@ -124,14 +126,14 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
   }
 
   // Related votes (same theme)
-  let related: { vote_id: string; vote_title: string; voted_at: string; result: string }[] = []
+  let related: { vote_id: string; vote_title: string; voted_at: string | null; result: string | null }[] = []
   if (vote.theme) {
     try {
       const rel = await api.votes.list({ theme: vote.theme, limit: 4 })
       related = rel.items
         .filter(v => v.vote_id !== vote.vote_id)
         .slice(0, 3)
-        .map(v => ({ vote_id: v.vote_id, vote_title: v.vote_title, voted_at: v.voted_at, result: v.result }))
+        .map(v => ({ vote_id: v.vote_id, vote_title: v.vote_title, voted_at: v.voted_at ?? null, result: v.result ?? null }))
     } catch { /* skip */ }
   }
 
@@ -170,7 +172,7 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
       // suggestion list visually consistent regardless of whether the deputy
       // voted on this scrutin.
       party: pos?.party_short || partyShort(d.party),
-      department: d.department,
+      department: d.department ?? null,
       position: pos?.position ?? null,
     }
   })
@@ -187,22 +189,17 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
         <VoteDetailClient
           voteId={vote.vote_id}
           voteTitle={vote.vote_title}
-          result={vote.result}
-          votedAt={vote.voted_at}
+          result={vote.result ?? null}
+          votedAt={vote.voted_at ?? null}
           summary={vote.summary_plain ?? null}
           summaryBasis={vote.summary_basis ?? null}
           dossierId={vote.dossier_id ?? null}
           dossier={vote.dossier ?? null}
           theme={vote.theme ?? null}
-          votesFor={vote.votes_for}
-          votesAgainst={vote.votes_against}
-          abstentions={vote.abstentions}
+          tally={tally}
           majorityRequired={vote.majority_required ?? null}
           participation={vote.participation ?? null}
           voteType={vote.vote_type ?? null}
-          pourPct={pourPct}
-          contrePct={contrePct}
-          abstPct={abstPct}
           groups={groups}
           dissidents={dissidents}
           related={related}

@@ -8,6 +8,7 @@
 import type { Vote } from '@/lib/api'
 import { SITE_URL } from '@/lib/site'
 import { summaryDisclosure } from '@/lib/summaryLabel'
+import { TALLY_MISSING_LABEL, voteOutcome, voteTally } from '@/lib/voteOutcome'
 
 export const FEED_PATH = '/flux.xml'
 export const FEED_ITEM_COUNT = 50
@@ -29,10 +30,13 @@ export function rfc822(timestamp: string): string {
 }
 
 function description(vote: Vote): string {
-  const result = vote.result === 'adopté' ? 'Adopté' : vote.result === 'rejeté' ? 'Rejeté' : vote.result
+  const result = voteOutcome(vote.result).label
+  const tally = voteTally(vote)
   const lines = [
-    `${result} : ${vote.votes_for} pour, ${vote.votes_against} contre, ` +
-      `${vote.abstentions} abstention${vote.abstentions > 1 ? 's' : ''}.`,
+    tally
+      ? `${result} : ${tally.pour} pour, ${tally.contre} contre, ` +
+        `${tally.abstention} abstention${tally.abstention > 1 ? 's' : ''}.`
+      : `${result} : ${TALLY_MISSING_LABEL.toLowerCase()}.`,
   ]
   if (vote.summary_plain) {
     lines.push(`${vote.summary_plain} (${summaryDisclosure(vote.summary_basis)})`)
@@ -47,7 +51,7 @@ function item(vote: Vote): string {
     `      <title>${escapeXml(vote.vote_title)}</title>`,
     `      <link>${link}</link>`,
     `      <guid isPermaLink="true">${link}</guid>`,
-    `      <pubDate>${rfc822(vote.voted_at)}</pubDate>`,
+    vote.voted_at ? `      <pubDate>${rfc822(vote.voted_at)}</pubDate>` : null,
     vote.theme ? `      <category>${escapeXml(vote.theme)}</category>` : null,
     `      <description>${escapeXml(description(vote))}</description>`,
     '    </item>',
@@ -56,7 +60,8 @@ function item(vote: Vote): string {
 
 export function buildVotesFeed(votes: readonly Vote[]): string {
   const self = `${SITE_URL}${FEED_PATH}`
-  const updated = votes[0] ? rfc822(votes[0].voted_at) : new Date(0).toUTCString()
+  const latest = votes.find(vote => vote.voted_at)?.voted_at
+  const updated = latest ? rfc822(latest) : new Date(0).toUTCString()
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
