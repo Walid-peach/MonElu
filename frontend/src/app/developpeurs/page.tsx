@@ -53,13 +53,14 @@ export default function DeveloppeursPage() {
           Toute requête anonyme partage un même quota par adresse IP :
         </p>
         <ul style={{ fontSize: '15px', lineHeight: 1.85, color: 'var(--dp-text-secondary)', margin: '0 0 10px', paddingLeft: '20px' }}>
-          <li><strong>30 requêtes / minute</strong> sur la plupart des endpoints (listes, fiches, votes).</li>
-          <li><strong>10 requêtes / minute</strong> sur les endpoints coûteux (scorecards, alignement, recherche sémantique).</li>
+          <li><strong>1 200 requêtes / minute</strong> au total sur les lectures publiques (listes, fiches, votes, scorecard d&apos;un député), un seul quota partagé entre elles.</li>
+          <li><strong>10 requêtes / minute</strong> sur les endpoints coûteux (recherche sémantique, vérification, scorecards de tous les députés en JSON, exports CSV).</li>
         </ul>
         <p style={textStyle}>
           Une clé d&apos;API donne un quota individuel plus élevé sur ces mêmes limites (multiple de la limite
           anonyme selon la clé) - utile si vous scrapez le jeu de données complet ou intégrez MonÉlu dans un
-          produit. Le comportement anonyme reste inchangé.
+          produit. Le comportement anonyme reste inchangé. Une clé est un secret à garder sur votre serveur :
+          ne l&apos;intégrez jamais à une page web ou à une application, où elle deviendrait publique.
         </p>
       </LegalSection>
 

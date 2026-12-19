@@ -32,7 +32,7 @@ from starlette.requests import Request
 
 from api.config import frontend_base_url
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import (
     LoiActe,
     LoiAmendementScrutin,
@@ -201,7 +201,7 @@ def _require_known_status(status: Optional[str]) -> None:
     response_model=LoiListResponse,
     summary="Bills with at least one recorded scrutin, most recently voted first",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_lois(
     request: Request,
     status: Optional[str] = Query(
@@ -283,7 +283,7 @@ def _load_dossier(cur, dossier_uid: str) -> tuple[dict, list[dict]]:
     response_model=LoiDetail,
     summary="One bill's full parcours, with its headline scrutins attached",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_loi(request: Request, dossier_uid: str):
     """Where one bill stands: every procedural step from deposit onward, with votes attached.
 
@@ -389,7 +389,7 @@ def get_loi(request: Request, dossier_uid: str):
     response_model=LoiAmendementsResponse,
     summary="One bill's amendment and article scrutins, on demand",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_loi_amendements(
     request: Request,
     dossier_uid: str,

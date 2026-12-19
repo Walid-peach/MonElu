@@ -146,7 +146,7 @@ const apiFeatures = [
   'Les scrutins publics depuis le 1ᵉʳ juillet 2025, filtrables par thème et par résultat',
   'Ventilation des votes par groupe parlementaire',
   'Recherche sémantique en langage naturel sur le corpus législatif',
-  'Rate-limiting transparent · 30 req/min global · documentation OpenAPI',
+  'Rate-limiting transparent et documenté · documentation OpenAPI',
 ]
 
 export default async function AProposPage() {

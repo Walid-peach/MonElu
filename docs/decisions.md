@@ -1777,6 +1777,26 @@ Phones keep an installed version for months, and a release waits for App Review,
 - **No Railway hostname in a public App Store binary.** TestFlight builds may use it; the public release waits for the API to be served from a subdomain of the site's domain (#419), so the backend can move without stranding installed apps.
 - **Public reads are cacheable.** App traffic does not pass through Vercel's ISR cache, so public `GET` responses carry `Cache-Control` for a CDN and the app's `URLCache`, and account routes never do.
 
+**Amended by ADR-054 (2026-12-19, #792): an explicit allowlist, with an edge lifetime and `stale-if-error`.**
+Public is now opt-in: `CACHEABLE_ROUTES` in `api/cache_headers.py` names every public, anonymous `GET` the edge may cache, and every other response is `private, no-store`, errors, writes and unknown routes included.
+A request with a cookie, an `Authorization` header or an `X-API-Key`, and `/feed` or `/feed/week` naming followed deputies or themes in the query are private even on an allowlisted route.
+So is a response that sets a cookie, carries `X-RateLimit-*`, or whose handler already said `private` or `no-store`: the request alone cannot prove a response is impersonal.
+`/account/*`, `/keys/*`, `/health`, `/search/*`, `/verify/*` and quiz share links are never allowlisted, each with its reason in `NEVER_CACHED_ROUTES`.
+A test walks the OpenAPI schema and fails on a read that is in neither list, so a new route is a decision rather than a default.
+The values and their reasons:
+
+- Parliamentary reads: `public, max-age=300, s-maxage=3600, stale-if-error=604800`.
+  `max-age` stays five minutes because nothing can purge a phone's `URLCache` or a browser.
+  `s-maxage` is one hour at the edge, which ingestion purges by tag, so the hour bounds staleness only if a purge is missed.
+  `stale-if-error` is seven days, the iOS page store's offline horizon (ADR-054 §1), so an origin outage serves a dated copy for as long as an opened screen stays readable (ADR-054 §16).
+- `GET /app/config`: `public, max-age=60, s-maxage=60, stale-if-error=86400`.
+  Its remote switches must reach phones within a minute in an emergency, while an outage may still serve the last day's config.
+
+Private responses never carry `stale-if-error` and are never served stale (ADR-054 §15).
+Every public read carries a `Cache-Tag` for purging by ADR-039's scope: `api` (the full purge), the ADR-039 families the route reads, and `vote:<id>` or `deputy:<id>` when the path names one.
+Over-tagging is the accepted direction, as in ADR-039: an extra family costs a miss, a missing one serves stale data.
+Wiring the purge into ingestion, and bypassing the edge cache for identified requests, belong to the proxy (#793).
+
 ### 6. Native sign-in (amends ADR-040 §4)
 
 ADR-040 keeps the access token out of the browser because an XSS on the site could otherwise read it.
@@ -2332,7 +2352,14 @@ Each entry names the symbol, so a grep for it lands here.
 - The key-cache timestamp advances even when the reload fails (MON-229), keeping the stale cache, so a database blip does not make every keyed request repeat a blocking query on the event loop.
 
 **`api/cache_headers.py`**
-- `UNCACHEABLE_PREFIXES` are the routes whose answers depend on the caller or on live state.
+- `CACHEABLE_ROUTES` is matched on the request path, not on `scope["route"]`: with routers included under a prefix, FastAPI 0.142 leaves only the router's own path there (`/config`, not `/app/config`).
+- `/agenda` carries the `votes` tag as well as `agenda`: a point shows its scrutin's id and result once voted, and a vote-only run claims `votes` without `agenda`.
+
+**`api/route_templates.py`**
+- A request's route template is read from the app's OpenAPI paths, which are public and complete, rather than from FastAPI's private include structures; API key usage records it, so `/app/config` is no longer logged as `/config`.
+- Exact templates are matched before parametrised ones, so `/votes/latest` is never read as `/votes/{vote_id}`; a `/v1` prefix matches its original's entry (#791).
+- The middleware overwrites any `Cache-Control` a handler set, so the allowlist is the only way a response becomes public.
+- A 500 is answered by `ServerErrorMiddleware`, outside the middleware, so `_unhandled_exception_handler` sets `private, no-store` itself.
 
 **`api/routers/account.py`**
 - The `SQL_*` statements are module-level so the integration suite can neutralise each ownership clause and prove RLS alone isolates users (#414); `{assignments}` in `SQL_UPDATE_PROFILE` is filled only from a fixed column allowlist.

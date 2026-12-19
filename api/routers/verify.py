@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from api.config import frontend_base_url, is_placeholder
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from rag.chain.verify import verify_claim
 
 logger = logging.getLogger(__name__)
@@ -159,7 +159,7 @@ def verify(request: Request, body: VerifyRequest):
     response_model=VerifyResponse,
     summary="Relisez un verdict enregistré (aucun appel IA)",
 )
-@limiter.limit(tiered_limit(300))
+@public_read_limit()
 def get_verification(request: Request, verification_id: uuid.UUID):
     """Read back a stored verdict by id. No LLM call, no re-verification.
 

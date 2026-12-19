@@ -145,8 +145,11 @@ def _endpoint_functions() -> dict[tuple[str, str], object]:
     return functions
 
 
-def _configured_rpm(handler) -> int | None:
+def _configured_rpm(handler) -> str | None:
     """The per-minute limit slowapi applies to `handler` for anonymous callers.
+
+    A limit shared across routes, such as the public-read bucket (#777), reads
+    "<n> shared", since the routes in that scope spend one bucket together.
 
     slowapi keeps dynamic limits in a private dict keyed by module and
     function name, and hides the provider behind a name-mangled attribute.
@@ -171,7 +174,8 @@ def _configured_rpm(handler) -> int | None:
     limit = provider("203.0.113.1")
     match = re.fullmatch(r"(\d+)/minute", limit)
     assert match, f"unexpected limit string {limit!r}"
-    return int(match.group(1))
+    shared = getattr(limits[0], "_LimitGroup__scope", None)
+    return f"{match.group(1)} shared" if shared else match.group(1)
 
 
 def _schema_operations() -> dict[tuple[str, str], dict]:
@@ -254,6 +258,6 @@ def test_readme_rate_limits_match_the_code(key):
         )
         return
 
-    assert documented == str(actual), (
+    assert documented == actual, (
         f"{method} {path} is limited to {actual}/min, but the README says {documented!r}"
     )

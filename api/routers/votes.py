@@ -11,7 +11,7 @@ from starlette.requests import Request
 from api.an_links import an_scrutin_url
 from api.csv_export import csv_response
 from api.db import MART_UNAVAILABLE, get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from api.routers.lois import SQL_DOSSIER_REF, SQL_DOSSIER_REFS, lois_url
 from api.schemas import (
     VoteDetail,
@@ -150,7 +150,7 @@ def _decode_cursor(token: str) -> tuple[Optional[datetime], str]:
     response_model=VoteListResponse,
     summary="List scrutins, with full-text search and result / theme / kind filters",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_votes(
     request: Request,
     limit: int = Query(50, ge=1, le=200),
@@ -307,7 +307,7 @@ def list_votes(
     response_model=list[VoteSummary],
     summary="The 10 most recent scrutins",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def latest_votes(request: Request):
     """The newest 10 scrutins as a bare array - no envelope, no paging, no filters.
 
@@ -379,7 +379,7 @@ def export_vote_positions_csv(request: Request, vote_id: str):
     response_model=VoteDetail,
     summary="One scrutin in full, including how every deputy voted",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_vote(request: Request, vote_id: str):
     """A single scrutin with its tallies and the complete per-deputy roll call.
 
