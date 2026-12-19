@@ -99,6 +99,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 from api import groq_health  # noqa: E402
 from api.auth import API_KEY_HEADER, record_usage, resolve_api_key  # noqa: E402
 from api.cache_headers import add_public_cache_control  # noqa: E402
+from api.client_address import TrustedClientMiddleware  # noqa: E402
 from api.db import (  # noqa: E402
     POOL_WAIT_SECONDS,
     DatabaseBusy,
@@ -328,6 +329,7 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(TrustedClientMiddleware)
 
 
 async def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
