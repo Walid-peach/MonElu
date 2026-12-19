@@ -3,8 +3,9 @@ Integration tests for B3 publication (#809, ADR-054 §7, rule 38).
 
 Most tests publish a scratch candidate schema over a scratch published schema,
 so they can change, add and remove rows freely without touching the shared
-fixtures. One test publishes a candidate copied from every real published
-table, to pin `PUBLISHED_TABLES` to the migrated schema.
+fixtures. Two tests publish a candidate copied from every real published
+table: one pins `PUBLISHED_TABLES` to the migrated schema, the other proves a
+removed vote or deputy never erases a reader's bookmark or follow.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+import uuid
 
 import psycopg2
 import pytest
@@ -22,6 +24,7 @@ from scripts._publish import (
     CandidateMismatch,
     IngestionLockNotHeld,
     PublishedTable,
+    RemovedRowReferenced,
     publish,
 )
 from scripts._runs import release_ingestion_lock, try_acquire_ingestion_lock
@@ -302,3 +305,168 @@ def test_an_interrupted_publication_leaves_readers_on_the_previous_release(
     assert _children(db_conn)[("p1", 1)]["val"] == "a"
     assert {r["last_release_id"] for r in _parents(db_conn).values()} == {0}
     assert not _all(db_conn, "SELECT 1 FROM releases WHERE run_id = %s", (scratch,))
+
+
+def _reader_table(db_conn):
+    with db_conn.cursor() as cur:
+        cur.execute(
+            f"CREATE TABLE {PUB}.bookmarks ("
+            "reader TEXT, "
+            f"parent_id TEXT REFERENCES {PUB}.parents (parent_id) ON DELETE CASCADE, "
+            "PRIMARY KEY (reader, parent_id))"
+        )
+        cur.execute(f"INSERT INTO {PUB}.bookmarks VALUES ('lea', 'p1'), ('lea', 'p2')")
+
+
+@pytest.mark.integration
+def test_a_removed_row_a_reader_references_publishes_nothing(db_conn, scratch, locked):
+    _reader_table(db_conn)
+    with db_conn.cursor() as cur:
+        cur.execute(f"DELETE FROM {CAND}.children WHERE parent_id = 'p2'")
+        cur.execute(f"DELETE FROM {CAND}.parents WHERE parent_id = 'p2'")
+        cur.execute(f"UPDATE {CAND}.parents SET label = 'UN' WHERE parent_id = 'p1'")
+
+    with pytest.raises(RemovedRowReferenced, match=f"1 rows of {PUB}.bookmarks"):
+        _publish(locked, scratch)
+
+    assert len(_all(db_conn, f"SELECT 1 FROM {PUB}.bookmarks")) == 2
+    assert set(_parents(db_conn)) == {"p1", "p2"}
+    assert _parents(db_conn)["p1"]["label"] == "un"
+    assert ("p2", 1) in _children(db_conn)
+    assert not _all(db_conn, "SELECT 1 FROM releases WHERE run_id = %s", (scratch,))
+
+
+@pytest.mark.integration
+def test_a_removed_row_no_reader_references_is_published(db_conn, scratch, locked):
+    _reader_table(db_conn)
+    with db_conn.cursor() as cur:
+        cur.execute(f"DELETE FROM {PUB}.bookmarks WHERE parent_id = 'p2'")
+        cur.execute(f"DELETE FROM {CAND}.children WHERE parent_id = 'p2'")
+        cur.execute(f"DELETE FROM {CAND}.parents WHERE parent_id = 'p2'")
+
+    release = _publish(locked, scratch)
+
+    assert release is not None and release.counts["parents"].deleted == 1
+    assert [r["parent_id"] for r in _all(db_conn, f"SELECT * FROM {PUB}.bookmarks")] == ["p1"]
+    assert {
+        d["table_name"]
+        for d in _all(
+            db_conn,
+            "SELECT table_name FROM release_deletions WHERE release_id = %s",
+            (release.release_id,),
+        )
+    } == {"parents", "children"}
+
+
+@pytest.mark.integration
+def test_a_reader_table_hidden_by_row_security_publishes_no_removal(db_conn, scratch, locked):
+    _reader_table(db_conn)
+    role = "it_publisher_809"
+    with db_conn.cursor() as cur:
+        cur.execute(f"ALTER TABLE {PUB}.bookmarks ENABLE ROW LEVEL SECURITY")
+        cur.execute(f"DROP ROLE IF EXISTS {role}")
+        cur.execute(f"CREATE ROLE {role} NOSUPERUSER NOBYPASSRLS")
+        cur.execute(f"GRANT USAGE ON SCHEMA {PUB}, {CAND} TO {role}")
+        cur.execute(f"GRANT ALL ON ALL TABLES IN SCHEMA {PUB}, {CAND} TO {role}")
+        cur.execute(f"GRANT SELECT, INSERT, UPDATE ON releases, release_deletions TO {role}")
+        cur.execute(f"CREATE POLICY {role} ON releases TO {role} USING (true) WITH CHECK (true)")
+        cur.execute(f"DELETE FROM {CAND}.children WHERE parent_id = 'p2'")
+        cur.execute(f"DELETE FROM {CAND}.parents WHERE parent_id = 'p2'")
+    with locked.cursor() as cur:
+        cur.execute(f"SET ROLE {role}")
+    locked.commit()
+    try:
+        with pytest.raises(RemovedRowReferenced, match="row security"):
+            _publish(locked, scratch)
+    finally:
+        with locked.cursor() as cur:
+            cur.execute("RESET ROLE")
+        locked.commit()
+        with db_conn.cursor() as cur:
+            cur.execute(f"DROP POLICY {role} ON releases")
+            cur.execute(f"DROP OWNED BY {role}; DROP ROLE {role}")
+
+    assert set(_parents(db_conn)) == {"p1", "p2"}
+    assert len(_all(db_conn, f"SELECT 1 FROM {PUB}.bookmarks")) == 2
+    assert not _all(db_conn, "SELECT 1 FROM releases WHERE run_id = %s", (scratch,))
+
+
+@pytest.fixture
+def reader_data(db_conn):
+    deputy_id, vote_id = "PA_IT809", "VTANR5L17V_IT809"
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO deputies (deputy_id, full_name, first_name, last_name) "
+            "VALUES (%s, 'Léa Test', 'Léa', 'Test')",
+            (deputy_id,),
+        )
+        cur.execute(
+            "INSERT INTO votes (vote_id, vote_title) VALUES (%s, 'Scrutin de test')", (vote_id,)
+        )
+        cur.execute(
+            "INSERT INTO app_private.profiles (auth_user_id) VALUES (%s) RETURNING id",
+            (str(uuid.uuid4()),),
+        )
+        profile_id = cur.fetchone()["id"]
+        cur.execute(
+            "INSERT INTO app_private.bookmarks (profile_id, vote_id) VALUES (%s, %s)",
+            (profile_id, vote_id),
+        )
+        cur.execute(
+            "INSERT INTO app_private.followed_deputies (profile_id, deputy_id) VALUES (%s, %s)",
+            (profile_id, deputy_id),
+        )
+    yield {"profile_id": profile_id, "votes": vote_id, "deputies": deputy_id}
+    with db_conn.cursor() as cur:
+        cur.execute("DELETE FROM app_private.profiles WHERE id = %s", (profile_id,))
+        cur.execute("DELETE FROM votes WHERE vote_id = %s", (vote_id,))
+        cur.execute("DELETE FROM deputies WHERE deputy_id = %s", (deputy_id,))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("removed", "key", "reader_table"),
+    [("votes", "vote_id", "bookmarks"), ("deputies", "deputy_id", "followed_deputies")],
+)
+def test_publication_never_erases_a_bookmark_or_a_follow(
+    db_conn, scratch, locked, reader_data, removed, key, reader_table
+):
+    with db_conn.cursor() as cur:
+        cur.execute("DROP SCHEMA IF EXISTS candidate CASCADE; CREATE SCHEMA candidate")
+        for table in PUBLISHED_TABLES:
+            name = sql.Identifier(table.name)
+            cur.execute(
+                sql.SQL(
+                    "CREATE TABLE candidate.{} (LIKE public.{} INCLUDING ALL); "
+                    "INSERT INTO candidate.{} SELECT * FROM public.{}"
+                ).format(name, name, name, name)
+            )
+        cur.execute(
+            sql.SQL("DELETE FROM candidate.{} WHERE {} = %s").format(
+                sql.Identifier(removed), sql.Identifier(key)
+            ),
+            (reader_data[removed],),
+        )
+    try:
+        with pytest.raises(RemovedRowReferenced, match=f"app_private.{reader_table}"):
+            publish(locked, scratch)
+    finally:
+        with db_conn.cursor() as cur:
+            cur.execute("DROP SCHEMA candidate CASCADE")
+
+    profile = (reader_data["profile_id"],)
+    assert _all(db_conn, "SELECT 1 FROM app_private.bookmarks WHERE profile_id = %s", profile)
+    assert _all(
+        db_conn, "SELECT 1 FROM app_private.followed_deputies WHERE profile_id = %s", profile
+    )
+    assert _all(
+        db_conn,
+        sql.SQL("SELECT 1 FROM {} WHERE {} = %s").format(
+            sql.Identifier(removed), sql.Identifier(key)
+        ),
+        (reader_data[removed],),
+    )
+    assert not _all(db_conn, "SELECT 1 FROM releases WHERE run_id = %s", (scratch,))
+    assert not _all(
+        db_conn, "SELECT 1 FROM release_deletions WHERE row_data::text LIKE %s", ("%IT809%",)
+    )

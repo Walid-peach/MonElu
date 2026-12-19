@@ -27,6 +27,17 @@ Deletions run children first, so a row a cascade would remove is always deleted,
 and recorded, on its own table first. A candidate child whose published parent
 is gone fails the transaction on its foreign key, and nothing is published.
 
+Publication never deletes a row that a table it does not own still references,
+such as a bookmarked vote or a followed deputy in `app_private` (migration 013).
+Those foreign keys cascade, so the delete would silently erase reader data that
+no release records and no later release restores. Before deleting, publication
+locks the rows it removes, so no new reference to them can be taken, and counts
+the references every foreign key from outside the published tables holds on
+them. Any reference, or a referencing table whose row security hides rows from
+the publisher, raises `RemovedRowReferenced` and nothing is published: what a
+removed civic row means for reader data is decided by a person, not by a cascade.
+Reader rows never enter `release_deletions`.
+
 Publication runs under the ingestion lock (`scripts/_runs.py`), on the
 connection that holds it, so no ingestion run writes while it publishes.
 Readers keep seeing the previous release until the transaction commits; an
@@ -57,6 +68,10 @@ class CandidateMismatch(RuntimeError):
 
 class IngestionLockNotHeld(RuntimeError):
     """Publication was asked for on a connection without the ingestion lock."""
+
+
+class RemovedRowReferenced(RuntimeError):
+    """A row the candidate removes is referenced from a table publication does not own."""
 
 
 @dataclass(frozen=True)
@@ -182,6 +197,63 @@ def _keys_match(key: tuple[str, ...], left: str, right: str) -> sql.Composable:
     )
 
 
+def _outside_references(cur, published: str, plan: _Plan, owned: set[tuple[str, str]]) -> list:
+    cur.execute(
+        "SELECT rn.nspname::text, rc.relname::text, row_security_active(f.conrelid), "
+        "ARRAY(SELECT a.attname::text FROM unnest(f.conkey) WITH ORDINALITY k(n, o) "
+        "JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = k.n ORDER BY k.o), "
+        "ARRAY(SELECT a.attname::text FROM unnest(f.confkey) WITH ORDINALITY k(n, o) "
+        "JOIN pg_attribute a ON a.attrelid = f.confrelid AND a.attnum = k.n ORDER BY k.o) "
+        "FROM pg_constraint f "
+        "JOIN pg_class rc ON rc.oid = f.conrelid "
+        "JOIN pg_namespace rn ON rn.oid = rc.relnamespace "
+        "JOIN pg_class pc ON pc.oid = f.confrelid "
+        "JOIN pg_namespace pn ON pn.oid = pc.relnamespace "
+        "WHERE f.contype = 'f' AND pn.nspname = %s AND pc.relname = %s "
+        "ORDER BY 1, 2, f.conname",
+        (published, plan.table.name),
+    )
+    return [row for row in _rows(cur) if (row[0], row[1]) not in owned]
+
+
+def _refuse_referenced_removals(
+    cur, plan: _Plan, candidate: str, published: str, owned: set[tuple[str, str]]
+) -> None:
+    pub = sql.Identifier(published, plan.table.name)
+    removed = sql.SQL("NOT EXISTS (SELECT 1 FROM {cand} c WHERE {match})").format(
+        cand=sql.Identifier(candidate, plan.table.name), match=_keys_match(plan.key, "c", "p")
+    )
+    cur.execute(
+        sql.SQL("SELECT 1 FROM {pub} p WHERE {removed} FOR UPDATE").format(pub=pub, removed=removed)
+    )
+    if not cur.rowcount:
+        return
+    for schema, table, hidden, columns, referenced in _outside_references(
+        cur, published, plan, owned
+    ):
+        if hidden:
+            raise RemovedRowReferenced(
+                f"{schema}.{table} references {published}.{plan.table.name} under row "
+                "security the publisher is subject to, so its references cannot be counted"
+            )
+        match = sql.SQL(" AND ").join(
+            sql.SQL("r.{} = p.{}").format(sql.Identifier(col), sql.Identifier(ref))
+            for col, ref in zip(columns, referenced, strict=True)
+        )
+        cur.execute(
+            sql.SQL(
+                "SELECT count(*) FROM {ref} r WHERE EXISTS "
+                "(SELECT 1 FROM {pub} p WHERE {match} AND {removed})"
+            ).format(ref=sql.Identifier(schema, table), pub=pub, match=match, removed=removed)
+        )
+        references = _rows(cur)[0][0]
+        if references:
+            raise RemovedRowReferenced(
+                f"{references} rows of {schema}.{table} reference {published}.{plan.table.name} "
+                "rows the candidate removes; publication would erase them"
+            )
+
+
 def _delete_removed(cur, plan: _Plan, candidate: str, published: str, release_id: int) -> int:
     row_key = sql.SQL(", ").join(
         sql.SQL("{}, removed.{}").format(sql.Literal(col), sql.Identifier(col)) for col in plan.key
@@ -277,9 +349,11 @@ def publish(
     """Publish `candidate` over `published` as the release of `run_id`.
 
     Returns the release, or None when the candidate changed nothing. Raises
-    `IngestionLockNotHeld` unless `conn` holds the ingestion lock, and
+    `IngestionLockNotHeld` unless `conn` holds the ingestion lock,
     `CandidateMismatch` before writing anything when a table cannot be
-    compared. `conn` must not be in autocommit: everything is one transaction.
+    compared, and `RemovedRowReferenced`, publishing nothing, when a row the
+    candidate removes is referenced from a table publication does not own.
+    `conn` must not be in autocommit: everything is one transaction.
     """
     if conn.autocommit:
         raise ValueError("publish needs a transactional connection, not autocommit")
@@ -294,6 +368,9 @@ def publish(
             )
             release_id, published_at = _rows(cur)[0]
             params = {"release_id": release_id, "published_at": published_at}
+            owned = {(published, plan.table.name) for plan in plans}
+            for plan in reversed(plans):
+                _refuse_referenced_removals(cur, plan, candidate, published, owned)
             deleted = {
                 plan.table.name: _delete_removed(cur, plan, candidate, published, release_id)
                 for plan in reversed(plans)
