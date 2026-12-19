@@ -2683,6 +2683,26 @@
           }
         }
       }
+    },
+    "/health/freshness": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Three freshness signals for the external checker",
+        "description": "Whether the pipeline, the publication and the parliamentary record are current.\n\nThe external checker (ADR-054 layer 10) reads this address. `signals` holds\n`pipeline_run` (the last finished ingestion run), `publication` (the last\napproved publication) and `latest_vote` (the latest scrutin). Each carries\nits `status`, the `source` it was read from, its moment `at`, the oldest\nmoment it accepts (`required_since`) and its `threshold` in words.\n\nA signal is `ok`, `stale` (older than its threshold), `missing` (no row to\nread) or, for `latest_vote` only, `recess` (stale during the summer break,\nwhich is expected). Returns 200 when every signal is `ok` or `recess`, 503\nwith `status: stale` otherwise, and 503 with `status: unavailable` when the\ndatabase cannot be read. It is never cached and carries no personal data.",
+        "operationId": "healthFreshness",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

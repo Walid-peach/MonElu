@@ -1,0 +1,75 @@
+name: External checker
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: external-checker
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+      NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/external_check.py
+          sparse-checkout-cone-mode: false
+
+      - name: Check API, website and freshness
+        id: check
+        continue-on-error: true
+        env:
+          API_URL: ${{ vars.CHECK_API_URL || 'https://monelu-production.up.railway.app' }}
+          WEBSITE_URL: ${{ vars.CHECK_WEBSITE_URL || secrets.FRONTEND_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          status=0
+          python3 scripts/external_check.py --api "$API_URL" --website "$WEBSITE_URL" --report report.md || status=$?
+          printf '\nRun: %s\n' "$RUN_URL" >> report.md
+          exit "$status"
+
+      - name: Previous verdict
+        id: previous
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow external_checker.yml \
+            --status completed --limit 1 --json conclusion --jq '.[0].conclusion // ""' || true)
+          echo "Previous run: ${conclusion:-none}"
+          echo "conclusion=$conclusion" >> "$GITHUB_OUTPUT"
+
+      - name: Email when the verdict changes
+        if: >-
+          ${{ !cancelled() && env.MAIL_SERVER != '' && env.NOTIFY_EMAIL_TO != '' && (
+            (steps.check.outcome == 'failure' && steps.previous.outputs.conclusion != 'failure') ||
+            (steps.check.outcome == 'success' && steps.previous.outputs.conclusion == 'failure')
+          ) }}
+        continue-on-error: true
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "MonÉlu external checker: ${{ steps.check.outcome == 'failure' && 'red' || 'green again' }}"
+          to: ${{ secrets.NOTIFY_EMAIL_TO }}
+          from: MonÉlu checker <${{ secrets.MAIL_USERNAME }}>
+          body: file://report.md
+
+      - name: Verdict
+        if: ${{ steps.check.outcome == 'failure' }}
+        run: |
+          echo "::error::External checker is red, see the run summary."
+          exit 1
