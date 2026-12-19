@@ -27,12 +27,15 @@ The values (ADR-041 §5's note records them with their reasons):
 `/app/config` has its own, shorter policy: its remote switches (ADR-041 §5) must
 reach phones within a minute, while an outage may still serve the last day's.
 
-Allowlisted templates are matched on the request path, not on the routing scope,
-whose `route` names only an included router's own path; exact templates first,
+Allowlisted templates are matched on the request path (`api/route_templates.py`
+says why the routing scope cannot be used), exact templates first,
 so `/votes/latest` is never read as `/votes/{vote_id}`, and a `/v1` copy of a
 route (#791) shares its original's entry. `NEVER_CACHED_ROUTES` is not consulted
 at runtime, since anything off the allowlist is private: it holds the reason for
 each read that is not cached, for the OpenAPI test.
+
+A response is private, whatever its route, when it sets a cookie, carries
+`X-RateLimit-*` or already says `private` or `no-store` (#814 review).
 
 `Cache-Tag` names what a cached read depends on, in ADR-039's vocabulary
 (`scripts/_cache_scope.py`): every public read carries `api` (the full purge,
@@ -44,12 +47,12 @@ route that does not read it costs one extra miss, a missing one serves stale dat
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from starlette.requests import Request
 
 from api.auth import API_KEY_HEADER
+from api.route_templates import template_regex
 
 PRIVATE_NO_STORE = "private, no-store"
 
@@ -106,7 +109,7 @@ _EVERYTHING = ALL_FAMILIES
 _FOLLOWS = frozenset({"deputy_id", "deputies", "theme"})
 
 CACHEABLE_ROUTES: dict[str, CacheableRoute] = {
-    "/agenda": _civic(AGENDA),
+    "/agenda": _civic(AGENDA, VOTES),
     "/app/config": CacheableRoute(CONFIG, ()),
     "/circonscriptions/abroad": _civic(DEPUTIES),
     "/departments/{code}": _civic(*_EVERYTHING),
@@ -155,12 +158,9 @@ NEVER_CACHED_ROUTES: dict[str, str] = {
 IDENTIFYING_HEADERS = ("cookie", "authorization", API_KEY_HEADER.lower())
 
 
-def _compile(template: str) -> re.Pattern[str]:
-    pattern = re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^/]+)", re.escape(template))
-    return re.compile(f"^(?:{re.escape(VERSION_PREFIX)})?{pattern}$")
-
-
-_PARAMETRISED = [(_compile(t), entry) for t, entry in CACHEABLE_ROUTES.items() if "{" in t]
+_PARAMETRISED = [
+    (template_regex(t, VERSION_PREFIX), entry) for t, entry in CACHEABLE_ROUTES.items() if "{" in t
+]
 
 
 def match_allowlist(path: str) -> tuple[CacheableRoute, dict[str, str]] | None:
@@ -180,6 +180,16 @@ def _is_identified(request: Request) -> bool:
     return any(request.headers.get(name) for name in IDENTIFYING_HEADERS)
 
 
+def _is_personal_response(response_headers) -> bool:
+    """A response that sets a cookie, carries a caller's rate-limit headers, or
+    whose handler already chose `private` or `no-store`."""
+    names = {name.lower() for name in response_headers.keys()}
+    if "set-cookie" in names or any(name.startswith("x-ratelimit-") for name in names):
+        return True
+    directives = {d.strip().lower() for d in response_headers.get("cache-control", "").split(",")}
+    return bool(directives & {"private", "no-store"})
+
+
 def cacheable_route(
     request: Request, status_code: int, response_headers
 ) -> tuple[CacheableRoute, dict[str, str]] | None:
@@ -194,7 +204,7 @@ def cacheable_route(
     entry, _ = matched
     if entry.private_query & set(request.query_params.keys()):
         return None
-    if any(name.lower().startswith("x-ratelimit-") for name in response_headers.keys()):
+    if _is_personal_response(response_headers):
         return None
     return matched
 
@@ -211,8 +221,9 @@ def cache_tags(entry: CacheableRoute, params: dict[str, str]) -> str:
 async def add_cache_control(request: Request, call_next):
     """HTTP middleware: the allowlist's policy on public reads, `private, no-store` on the rest.
 
-    It overwrites whatever a handler set, so the allowlist is the only place a
-    response can become public.
+    The allowlist is the only place a response can become public: a handler's
+    `public` is overwritten, while its `private` or `no-store` is kept as
+    `private, no-store`, and so is any response that sets a cookie.
     """
     response = await call_next(request)
     matched = cacheable_route(request, response.status_code, response.headers)

@@ -1779,7 +1779,8 @@ Phones keep an installed version for months, and a release waits for App Review,
 
 **Amended by ADR-054 (2026-12-19, #792): an explicit allowlist, with an edge lifetime and `stale-if-error`.**
 Public is now opt-in: `CACHEABLE_ROUTES` in `api/cache_headers.py` names every public, anonymous `GET` the edge may cache, and every other response is `private, no-store`, errors, writes and unknown routes included.
-A request with a cookie, an `Authorization` header or an `X-API-Key`, a response carrying `X-RateLimit-*`, and `/feed` or `/feed/week` naming followed deputies or themes in the query are private even on an allowlisted route.
+A request with a cookie, an `Authorization` header or an `X-API-Key`, and `/feed` or `/feed/week` naming followed deputies or themes in the query are private even on an allowlisted route.
+So is a response that sets a cookie, carries `X-RateLimit-*`, or whose handler already said `private` or `no-store`: the request alone cannot prove a response is impersonal.
 `/account/*`, `/keys/*`, `/health`, `/search/*`, `/verify/*` and quiz share links are never allowlisted, each with its reason in `NEVER_CACHED_ROUTES`.
 A test walks the OpenAPI schema and fails on a read that is in neither list, so a new route is a decision rather than a default.
 The values and their reasons:
@@ -2349,7 +2350,11 @@ Each entry names the symbol, so a grep for it lands here.
 - The key-cache timestamp advances even when the reload fails (MON-229), keeping the stale cache, so a database blip does not make every keyed request repeat a blocking query on the event loop.
 
 **`api/cache_headers.py`**
-- `CACHEABLE_ROUTES` is matched on the request path, not on `scope["route"]`: with routers included under a prefix, FastAPI leaves only the router's own path there (`/config`, not `/app/config`).
+- `CACHEABLE_ROUTES` is matched on the request path, not on `scope["route"]`: with routers included under a prefix, FastAPI 0.142 leaves only the router's own path there (`/config`, not `/app/config`).
+- `/agenda` carries the `votes` tag as well as `agenda`: a point shows its scrutin's id and result once voted, and a vote-only run claims `votes` without `agenda`.
+
+**`api/route_templates.py`**
+- A request's route template is read from the app's OpenAPI paths, which are public and complete, rather than from FastAPI's private include structures; API key usage records it, so `/app/config` is no longer logged as `/config`.
 - Exact templates are matched before parametrised ones, so `/votes/latest` is never read as `/votes/{vote_id}`; a `/v1` prefix matches its original's entry (#791).
 - The middleware overwrites any `Cache-Control` a handler set, so the allowlist is the only way a response becomes public.
 - A 500 is answered by `ServerErrorMiddleware`, outside the middleware, so `_unhandled_exception_handler` sets `private, no-store` itself.

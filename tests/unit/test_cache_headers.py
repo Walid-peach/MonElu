@@ -234,3 +234,49 @@ def test_real_app_unhandled_error_is_private():
     request = SimpleNamespace(method="GET", url=SimpleNamespace(path="/votes/"))
     response = asyncio.run(_unhandled_exception_handler(request, RuntimeError("boom")))  # type: ignore[arg-type]
     assert response.headers["cache-control"] == PRIVATE_NO_STORE
+
+
+@pytest.fixture(scope="module")
+def handler_headers():
+    app = FastAPI()
+    app.middleware("http")(add_cache_control)
+
+    @app.get("/app/config")
+    def sets_a_cookie(response: Response):
+        response.set_cookie("monelu_session", "abc")
+        return {"ok": True}
+
+    @app.get("/votes/latest")
+    def says_private(response: Response):
+        response.headers["Cache-Control"] = "private, max-age=60"
+        return {"ok": True}
+
+    @app.get("/votes/{vote_id}")
+    def says_no_store(vote_id: str, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return {"ok": True}
+
+    return TestClient(app)
+
+
+def test_an_anonymous_response_setting_a_cookie_is_never_public(handler_headers):
+    """#814 review: request identity is not enough, the response can make itself personal."""
+    r = handler_headers.get("/app/config")
+    assert r.status_code == 200
+    assert "set-cookie" in r.headers
+    assert r.headers["cache-control"] == PRIVATE_NO_STORE
+    assert "cache-tag" not in r.headers
+
+
+@pytest.mark.parametrize("path", ["/votes/latest", "/votes/VT1"])
+def test_a_handlers_private_or_no_store_is_kept(handler_headers, path):
+    r = handler_headers.get(path)
+    assert r.headers["cache-control"] == PRIVATE_NO_STORE
+    assert "cache-tag" not in r.headers
+
+
+def test_the_agenda_is_purged_when_a_vote_lands(mirror):
+    """An agenda point links its scrutin's id and result once voted (api/routers/agenda.py),
+    and a vote-only run claims `votes` without `agenda` (ADR-039)."""
+    tags = set(mirror.get("/agenda").headers["cache-tag"].split(","))
+    assert {"agenda", "votes"} <= tags

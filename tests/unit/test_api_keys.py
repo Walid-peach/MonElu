@@ -157,3 +157,31 @@ def test_end_to_end_keyed_request_gets_higher_effective_limit():
             for _ in range(3):
                 assert tc.get("/_test_tiered_limit_endpoint", headers=headers).status_code == 200
             assert tc.get("/_test_tiered_limit_endpoint", headers=headers).status_code == 429
+
+
+@pytest.mark.parametrize(
+    "path, template",
+    [
+        ("/app/config", "/app/config"),
+        ("/votes/latest", "/votes/latest"),
+        ("/deputies/PA1/votes", "/deputies/{deputy_id}/votes"),
+    ],
+)
+def test_key_usage_records_the_full_route_template(client, mock_cursor, path, template):
+    """Not the included router's own path (`/config`), nor the raw path with its id."""
+    record = auth.ApiKeyRecord(id=7, label="Test", rate_limit_multiplier=1)
+    with (
+        patch("api.main.resolve_api_key", return_value=record),
+        patch("api.main.record_usage") as record_usage,
+    ):
+        client.get(path, headers={"X-API-Key": "k"})  # pragma: allowlist secret
+    record_usage.assert_called_once_with(7, template)
+
+
+def test_route_template_prefers_exact_templates():
+    from api.route_templates import template_for
+
+    templates = ("/votes/{vote_id}", "/votes/latest")
+    assert template_for(templates, "/votes/latest") == "/votes/latest"
+    assert template_for(templates, "/votes/VT1") == "/votes/{vote_id}"
+    assert template_for(templates, "/votes/VT1/extra") is None

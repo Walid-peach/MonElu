@@ -110,6 +110,7 @@ from api.db import (  # noqa: E402
     init_pool,
 )
 from api.limiter import limiter  # noqa: E402
+from api.route_templates import route_template  # noqa: E402
 from rag.chain.sql_router import warm_pool as _warm_sql_pool  # noqa: E402
 
 
@@ -394,9 +395,7 @@ async def _log_api_key_usage(request: Request, call_next):
     response = await call_next(request)
     record = await run_in_threadpool(resolve_api_key, request.headers.get(API_KEY_HEADER))
     if record:
-        route = request.scope.get("route")
-        endpoint = route.path if route is not None else request.url.path
-        await run_in_threadpool(record_usage, record.id, endpoint)
+        await run_in_threadpool(record_usage, record.id, route_template(request))
     return response
 
 
