@@ -238,9 +238,14 @@ enum HomeTabDefault {
 }
 
 /// One query's feed and, in « Pour vous », the recap card's week.
-struct FeedScreen: Sendable {
+struct FeedScreen: Codable, Sendable, PageSections {
     let page: FeedPage
     var week: FeedWeek?
+    var expectsWeek = false
+
+    var missingSections: [String] {
+        expectsWeek && week == nil ? ["le récapitulatif de la semaine"] : []
+    }
 }
 
 /// One feed query's loader, under the header that chooses it. Rebuilt for
@@ -269,7 +274,10 @@ private struct FeedLoaderView<Header: View>: View {
         _loader = State(initialValue: Loader(cacheKey: "feed:\(query)") {
             async let page = service.feed(query)
             async let week = HomeScreenRecap.recap(tab: query.tab, deputyIDs: deputyIDs, service: service)
-            return FeedScreen(page: try await page, week: await week)
+            return FeedScreen(
+                page: try await page, week: await week,
+                expectsWeek: query.tab == .pourVous && !deputyIDs.isEmpty
+            )
         })
         self.tab = tab
         self.deputyIDs = deputyIDs
@@ -287,7 +295,8 @@ private struct FeedLoaderView<Header: View>: View {
 
     var body: some View {
         FeedPageView(
-            state: loader.state, refreshFailure: loader.refreshFailure, tab: tab, deputyIDs: deputyIDs,
+            state: loader.state, refreshFailure: loader.refreshFailure, updatedAt: loader.updatedAt,
+            missingSections: loader.missingSections, tab: tab, deputyIDs: deputyIDs,
             deputyNames: deputyNames,
             followsNothing: followsNothing, retry: { await loader.load() },
             onOpenRecap: onOpenRecap, onFindDeputy: onFindDeputy
@@ -308,6 +317,8 @@ private struct FeedLoaderView<Header: View>: View {
 struct FeedPageView<Header: View>: View {
     let state: LoadState<FeedScreen>
     var refreshFailure: LoadFailure?
+    var updatedAt: Date?
+    var missingSections: [String] = []
     let tab: FeedTab
     var deputyIDs: [String] = []
     /// Followed deputies' names by id, once their profiles loaded.
@@ -349,8 +360,8 @@ struct FeedPageView<Header: View>: View {
         case .failed(let failure):
             FailureStateView(failure: failure, retry: retry)
         case .loaded(let screen):
-            if let refreshFailure {
-                RefreshFailureBanner(failure: refreshFailure)
+            if RefreshFailureBanner.isShown(failure: refreshFailure, missingSections: missingSections) {
+                RefreshFailureBanner(failure: refreshFailure, updatedAt: updatedAt, missingSections: missingSections)
             }
             FeedContent(
                 page: screen.page, tab: tab, deputyIDs: deputyIDs, deputyNames: deputyNames, week: screen.week,

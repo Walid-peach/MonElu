@@ -16,6 +16,9 @@ TARGETED_DEVICE_FAMILY = 1
 // `$()` keeps xcconfig from reading `//` as the start of a comment.
 MONELU_API_BASE_URL = https:/$()/monelu-production.up.railway.app
 
+MONELU_FALLBACK_ORIGINS =
+MONELU_ORIGIN_DISCOVERY_URL =
+
 // A developer's own signing team for installing on their iPhone, kept out of
 // git (`ios.sh device` writes it). Optional: Simulator builds need none.
 #include? "Local.xcconfig"

@@ -5,9 +5,9 @@ import Foundation
 ///
 /// A `Loader` given a key reads its last value here when it is created, shows
 /// it, and fetches again behind it; the fresh answer replaces what is on screen
-/// and what is stored. Nothing is written to disk: the HTTP cache
-/// (`MonEluAPI.configureURLCache`) already keeps responses between launches,
-/// and this only saves a screen from waiting for it.
+/// and what is stored. The app attaches a `PageStore` as `pages`, the disk
+/// tier a `Loader` reads when this one misses, so an opened page survives a
+/// relaunch offline (ADR-054 §1); a cache built by a test has none.
 ///
 /// Keys name the page and what it was asked for (`deputy:PA1008`,
 /// `votes:<criteria>`), so two screens never read each other's value; a value
@@ -22,9 +22,11 @@ public final class LoadCache {
     /// False makes every read a miss and drops every write, so a run can be
     /// measured without the cache.
     public var isEnabled = true
+    public var pages: PageStore?
 
     private struct Entry {
         var value: any Sendable
+        var updatedAt: Date
         var lastUsed: UInt64
     }
 
@@ -37,15 +39,25 @@ public final class LoadCache {
 
     public var count: Int { entries.count }
 
-    public func value<Value: Sendable>(for key: String, as type: Value.Type = Value.self) -> Value? {
-        guard isEnabled, let value = entries[key]?.value as? Value else { return nil }
-        entries[key]?.lastUsed = tick()
-        return value
+    public var persistentStore: PageStore? {
+        isEnabled ? pages : nil
     }
 
-    public func store<Value: Sendable>(_ value: Value, for key: String) {
+    public func value<Value: Sendable>(for key: String, as type: Value.Type = Value.self) -> Value? {
+        entry(for: key, as: type)?.value
+    }
+
+    public func entry<Value: Sendable>(
+        for key: String, as type: Value.Type = Value.self
+    ) -> (value: Value, updatedAt: Date)? {
+        guard isEnabled, let entry = entries[key], let value = entry.value as? Value else { return nil }
+        entries[key]?.lastUsed = tick()
+        return (value, entry.updatedAt)
+    }
+
+    public func store<Value: Sendable>(_ value: Value, for key: String, updatedAt: Date = Date()) {
         guard isEnabled else { return }
-        entries[key] = Entry(value: value, lastUsed: tick())
+        entries[key] = Entry(value: value, updatedAt: updatedAt, lastUsed: tick())
         while entries.count > capacity, let oldest = entries.min(by: { $0.value.lastUsed < $1.value.lastUsed }) {
             entries[oldest.key] = nil
         }

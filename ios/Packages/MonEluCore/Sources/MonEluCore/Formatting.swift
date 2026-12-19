@@ -74,6 +74,10 @@ public enum MonEluFormat {
         return "\(day.prefix(1).uppercased() + day.dropFirst()) · \(time(date))"
     }
 
+    public static func moment(_ date: Date) -> String {
+        "\(shortDay(date)) à \(time(date))"
+    }
+
     /// A count with French digit grouping: 5561 is "5 561".
     public static func count(_ value: Int) -> String {
         value.formatted(.number.locale(french))

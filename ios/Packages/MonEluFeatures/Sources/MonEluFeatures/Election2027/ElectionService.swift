@@ -3,7 +3,7 @@ import MonEluAPI
 import MonEluCore
 
 /// The legislature's headline figures, as `GET /election/2027` counted them.
-public struct ElectionFigures: Hashable, Sendable {
+public struct ElectionFigures: Codable, Hashable, Sendable {
     /// First date the figures cover (`YYYY-MM-DD`): the data horizon.
     public let coverageStart: String
     public let scrutins: Int
@@ -25,7 +25,7 @@ public struct ElectionFigures: Hashable, Sendable {
 
 /// A whole-text or motion scrutin that was close, with its margin as the API
 /// computed it.
-public struct ElectionKeyVote: Identifiable, Hashable, Sendable {
+public struct ElectionKeyVote: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     /// `Texte entier`, `Motion de censure` or `Motion`.
     public let kind: String
@@ -57,7 +57,7 @@ public struct ElectionKeyVote: Identifiable, Hashable, Sendable {
 
 /// How a group's majority voted on one key vote. `position` is nil when no
 /// member expressed one or two positions tied.
-public struct ElectionGridCell: Hashable, Sendable {
+public struct ElectionGridCell: Codable, Hashable, Sendable {
     public let voteID: String
     /// `pour`, `contre` or `abstention`.
     public let position: String?
@@ -74,7 +74,7 @@ public struct ElectionGridCell: Hashable, Sendable {
     }
 }
 
-public struct ElectionGridRow: Identifiable, Hashable, Sendable {
+public struct ElectionGridRow: Codable, Identifiable, Hashable, Sendable {
     public var id: String { label }
     public let label: String
     public let partyShort: String?
@@ -91,7 +91,7 @@ public struct ElectionGridRow: Identifiable, Hashable, Sendable {
 }
 
 /// Everything the 2027 tab shows from the API.
-public struct ElectionPage: Hashable, Sendable {
+public struct ElectionPage: Codable, Hashable, Sendable {
     public let figures: ElectionFigures
     public let keyVotes: [ElectionKeyVote]
     public let grid: [ElectionGridRow]

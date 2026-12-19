@@ -48,6 +48,10 @@ The work is tracked under epic #429, one phase epic at a time.
 - `APIDateTranscoder` reads every timestamp shape the API emits (`Z`, `+00:00`, no zone, microseconds); a missing zone means UTC.
 - `RetryMiddleware` retries `429` for any method (honouring `Retry-After`, capped at 10 s) and `502`/`503`/`504` or a dropped connection only for `GET`/`HEAD`.
 - The base URL is `MONELU_API_BASE_URL` in `Configs/App.xcconfig`, never a literal in Swift.
+- `ReleaseMiddleware` reads each response's `X-MonElu-Release` header into the `ReleaseRecorder` of the load that made it, and the page store keeps those release ids with the page (#797 names the header the API sends; change `ReleaseMiddleware.header` with it).
+- Fallback discovery (ADR-054 §16, F's fourth rule, #778) never calls the API: `FallbackDiscovery` knows `MONELU_FALLBACK_ORIGINS` from the build on a first launch, fetches the document at `MONELU_ORIGIN_DISCOVERY_URL` from the static site at each launch (`{"fallback_origins": ["https://…"]}`), and keeps the last one it read in Application Support.
+  It drops any origin that is not https or shares the API's host, and never fetches a document on the API's host.
+  Both settings are empty until the domain (#419) and F (#789) exist; reading through a fallback is F's work, not this one's.
 - `LaunchGate` opens on the cached `GET /app/config` (or `AppConfiguration.defaults` on a first launch), refreshes it, and shows `UpdateRequiredScreen` when `CFBundleShortVersionString` is below `min_ios_version`.
   Views read the feature switches and caveats from `@Environment(\.appConfiguration)`.
 - `ReferenceData` decodes `data/reference/*.json`, which `MonEluCore` bundles through the symlink `Sources/MonEluCore/Reference`.
@@ -81,10 +85,16 @@ The work is tracked under epic #429, one phase epic at a time.
 - Navigation to a deputy or a vote goes through `Router.open(_:)` with an `AppRoute`, from any tab.
   `AppRoute(url:)` parses `monelu://deputes/<id>`, `monelu://votes/<id>` and the website's own paths, so universal links will reuse it; a new linkable screen is a new `AppRoute` case and a `RouteDestination` branch.
 - `MonEluAPI.configureURLCache()` runs at launch, so the API's `Cache-Control` is honoured on device; do not add a second HTTP cache.
-- A screen reached by navigation gives its `Loader` a cache key (`Loader(cacheKey: "vote:\(id)")`), so opening it again shows what it last showed at once and fetches behind it (`LoadCache`, in memory, this launch only).
+- A screen reached by navigation gives its `Loader` a cache key (`Loader(cacheKey: "vote:\(id)")`), so opening it again shows what it last showed at once and fetches behind it (`LoadCache` in memory, and the page store on disk).
   The key names the page and everything it was asked for; a list builds it from its criteria, one first page per criteria.
   A model takes its `LoadCache` as a parameter, nil by default, and the screen passes `.shared`, so tests never share values.
   Never start a load from an initializer or log from one: SwiftUI builds a view's `@State` initial value every time its parent's body runs, and throws all but the first away.
+- The page store keeps every keyed page on disk (ADR-054 §1, #778): `MonEluApp` attaches a `PageStore` in Application Support, excluded from backups, to `LoadCache.shared.pages`, and a `Loader` that misses in memory reads it before the network, so a page opened once is readable offline after a relaunch.
+  It keeps a page at least 7 days (`PageStore.minimumRetention`) and drops it after 30 (`PageStore.retention`); pruning past `capacity` never removes a page younger than 7 days.
+  A page's value must be `Codable` to be stored, and a page made of several requests conforms to `PageSections`, naming what failed (`DeputyProfilePage`, `FeedScreen`); an incomplete answer never replaces a complete page, on screen, in memory or on disk, and its refresh reports `.server`.
+  `RefreshFailureBanner` dates the page on screen (`Loader.updatedAt`) and names its missing sections.
+  Only public civic pages get a cache key: chat, account and location screens (`Ask/`, `Quiz/` results, `MonDepute/`) never do, and their models are not `Codable`.
+  Launching a debug build with `MonEluOffline` makes every request fail as offline, which `maestro/offline.yaml` uses to open a stored vote.
 - A page made of several requests shows its required part first: its fetch calls `partial` with the page so far (`Loader`'s `progressive` form, `profilePage(id:partial:)`), never waits for the slowest request to show the fastest.
   Parts are shown only by a first load; a refresh keeps the whole page on screen until the whole answer is back.
 - `Loader` logs, at debug level, how long each page took to show and to complete (`fr.monelu.app.load`); launching a debug build with `MonEluNoLoadCache` turns the page cache off to compare.
@@ -176,7 +186,7 @@ A freshly booted Simulator needs a couple of minutes to settle before runs are f
 | `Packages/MonEluFeatures` | The screens: each feature's models, its service protocol with a live implementation on the generated client, and its views. Depends on Core, API and UI |
 | `Packages/MonEluAccount` | Sign-in and account data (#434) |
 | `scripts/ios.sh` | What the Makefile targets run |
-| `maestro/` | Maestro flows; `tabs.yaml`, `routes.yaml`, `votes.yaml` and `deputies.yaml` are the smoke flows, `election.yaml` (the 2027 tab), `home.yaml`, `follow.yaml` (following by name), `ask.yaml`, `quiz.yaml`, `loi.yaml`, `agenda.yaml`, `group.yaml`, `theme.yaml`, `department.yaml`, `compare.yaml`, `explore.yaml` and `settings.yaml` run on demand, and `store.yaml` makes the App Store screenshots (`make ios-store`) |
+| `maestro/` | Maestro flows; `tabs.yaml`, `routes.yaml`, `votes.yaml` and `deputies.yaml` are the smoke flows, `election.yaml` (the 2027 tab), `home.yaml`, `follow.yaml` (following by name), `ask.yaml`, `quiz.yaml`, `loi.yaml`, `agenda.yaml`, `group.yaml`, `theme.yaml`, `department.yaml`, `compare.yaml`, `explore.yaml`, `settings.yaml` and `offline.yaml` (a stored page opened offline) run on demand, and `store.yaml` makes the App Store screenshots (`make ios-store`) |
 | `scripts/install-maestro.sh` | Installs the pinned Maestro CLI after checking its SHA-256 |
 | [`../docs/app-store/`](../docs/app-store/README.md) | Outside `ios/`: the App Store Connect texts (review notes, privacy label, questionnaires, French and English listing); update them with the change that makes them wrong |
 

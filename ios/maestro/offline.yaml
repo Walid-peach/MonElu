@@ -1,0 +1,38 @@
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    arguments:
+      MonEluOpenURL: "monelu://votes/VTANR5L17V8434"
+- extendedWaitUntil:
+    visible:
+      id: "vote.detail"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${SCREENSHOT_PREFIX}1-vote-online
+
+- launchApp:
+    stopApp: true
+    arguments:
+      MonEluOpenURL: "monelu://votes/VTANR5L17V8434"
+      MonEluOffline: "1"
+- extendedWaitUntil:
+    visible:
+      id: "state.refresh-failed"
+    timeout: 20000
+- assertVisible: "Hors connexion : page du.*"
+- assertVisible:
+    id: "vote.detail"
+- waitForAnimationToEnd
+- takeScreenshot: ${SCREENSHOT_PREFIX}2-vote-offline
+
+- launchApp:
+    stopApp: true
+    arguments:
+      MonEluOpenURL: "monelu://votes/VTANR5L17V8433"
+      MonEluOffline: "1"
+- extendedWaitUntil:
+    visible: "Pas de connexion"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${SCREENSHOT_PREFIX}3-never-opened-offline

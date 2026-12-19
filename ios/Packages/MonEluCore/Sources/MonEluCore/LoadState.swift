@@ -100,6 +100,9 @@ public final class Loader<Value: Sendable> {
     public private(set) var isRefreshing = false
     /// Set when a refresh failed over loaded content; the content stays.
     public private(set) var refreshFailure: LoadFailure?
+    public private(set) var updatedAt: Date?
+    public private(set) var missingSections: [String] = []
+    public private(set) var releaseIDs: [String] = []
 
     private let fetch: @Sendable (@escaping Partial) async throws -> Value
     private let isEmpty: @Sendable (Value) -> Bool
@@ -107,6 +110,7 @@ public final class Loader<Value: Sendable> {
     private let key: @MainActor () -> String?
     /// The content on screen came from the cache and has not been fetched yet.
     private var isStale = false
+    private var isPartial = false
     /// Counts loads, so a part published by an abandoned one is dropped.
     private var generation = 0
     private let trace = LoadTrace()
@@ -146,8 +150,8 @@ public final class Loader<Value: Sendable> {
         self.isEmpty = isEmpty
         self.cache = cache
         self.key = key
-        if let cached = cachedValue() {
-            state = settle(cached)
+        if let cached = cachedEntry() {
+            show(cached.value, updatedAt: cached.updatedAt)
             isStale = true
         }
     }
@@ -169,8 +173,8 @@ public final class Loader<Value: Sendable> {
     /// fetch runs, and the loading state when it holds nothing.
     public func load() async {
         refreshFailure = nil
-        if let cached = cachedValue() {
-            state = settle(cached)
+        if let cached = cachedEntry() {
+            show(cached.value, updatedAt: cached.updatedAt)
             trace.restart()
             trace.shownAtOnce(key())
             return await revalidate()
@@ -180,9 +184,20 @@ public final class Loader<Value: Sendable> {
         isStale = false
         let (generation, key) = begin()
         trace.restart()
+        if let key, let stored = await storedPage(for: key) {
+            guard generation == self.generation else { return }
+            cache?.store(stored.value, for: key, updatedAt: stored.storedAt)
+            show(stored.value, updatedAt: stored.storedAt)
+            releaseIDs = stored.releaseIDs
+            trace.shown(key, from: "page store")
+            return await revalidate()
+        }
         do {
-            let value = try await fetch { [weak self] part in await self?.show(part, of: generation) }
-            finish(value, of: generation, for: key)
+            let recorder = ReleaseRecorder()
+            let value = try await ReleaseRecorder.$current.withValue(recorder) {
+                try await fetch { [weak self] part in await self?.show(part, of: generation) }
+            }
+            await finish(value, of: generation, for: key, releaseIDs: recorder.releaseIDs)
         } catch {
             // A newer load owns the screen now; this one has nothing to say.
             guard generation == self.generation else { return }
@@ -213,9 +228,10 @@ public final class Loader<Value: Sendable> {
         let (generation, key) = begin()
         defer { if generation == self.generation { isRefreshing = false } }
         do {
-            let value = try await fetch { _ in }
-            finish(value, of: generation, for: key)
-            if generation == self.generation { refreshFailure = nil }
+            let recorder = ReleaseRecorder()
+            let value = try await ReleaseRecorder.$current.withValue(recorder) { try await fetch { _ in } }
+            let replaced = await finish(value, of: generation, for: key, releaseIDs: recorder.releaseIDs)
+            if generation == self.generation { refreshFailure = replaced ? nil : .server }
         } catch {
             guard generation == self.generation else { return }
             if LoadFailure.isCancellation(error) {
@@ -240,21 +256,56 @@ public final class Loader<Value: Sendable> {
     private func show(_ part: Value, of generation: Int) {
         guard generation == self.generation else { return }
         state = settle(part)
+        isPartial = true
+        missingSections = []
         trace.shown(key(), from: "network, first part")
+    }
+
+    private func show(_ value: Value, updatedAt: Date) {
+        state = settle(value)
+        isPartial = false
+        self.updatedAt = updatedAt
+        missingSections = Self.missingSections(in: value)
+    }
+
+    private var hasCompletePage: Bool {
+        state.value != nil && !isPartial && missingSections.isEmpty
+    }
+
+    private static func missingSections(in value: Value) -> [String] {
+        (value as? any PageSections)?.missingSections ?? []
+    }
+
+    private func storedPage(for key: String) async -> StoredPage<Value>? {
+        guard let store = cache?.persistentStore else { return nil }
+        return await store.page(for: key, as: Value.self)
     }
 
     /// Keeps the answer under the key it was fetched for, and shows it unless
     /// a newer load has started since: that one owns the screen.
-    private func finish(_ value: Value, of generation: Int, for key: String?) {
-        if let key { cache?.store(value, for: key) }
-        guard generation == self.generation else { return }
-        state = settle(value)
-        trace.complete(key)
+    @discardableResult
+    private func finish(_ value: Value, of generation: Int, for key: String?, releaseIDs: [String]) async -> Bool {
+        let isCurrent = generation == self.generation
+        if !Self.missingSections(in: value).isEmpty, !isCurrent || hasCompletePage {
+            trace.complete(key)
+            return false
+        }
+        let now = Date()
+        if let key { cache?.store(value, for: key, updatedAt: now) }
+        if isCurrent {
+            show(value, updatedAt: now)
+            self.releaseIDs = releaseIDs
+            trace.complete(key)
+        }
+        if let key, let store = cache?.persistentStore {
+            await store.save(value, for: key, releaseIDs: releaseIDs, at: now)
+        }
+        return true
     }
 
-    private func cachedValue() -> Value? {
+    private func cachedEntry() -> (value: Value, updatedAt: Date)? {
         guard let cache, let key = key() else { return nil }
-        return cache.value(for: key)
+        return cache.entry(for: key)
     }
 
     private func settle(_ value: Value) -> LoadState<Value> {

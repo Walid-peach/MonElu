@@ -2,7 +2,7 @@ import Foundation
 import MonEluCore
 
 /// One week of the séance publique agenda, as `GET /agenda` returns it.
-public struct AgendaWeek: Hashable, Sendable {
+public struct AgendaWeek: Codable, Hashable, Sendable {
     /// The window the API answered for, `YYYY-MM-DD`.
     public let from: String
     public let to: String
@@ -45,7 +45,7 @@ public struct AgendaWeek: Hashable, Sendable {
 }
 
 /// One sitting day, `date` as the API grouped it (`YYYY-MM-DD`, Paris).
-public struct AgendaDay: Hashable, Sendable, Identifiable {
+public struct AgendaDay: Codable, Hashable, Sendable, Identifiable {
     public let date: String
     public let items: [AgendaEntry]
 
@@ -58,7 +58,7 @@ public struct AgendaDay: Hashable, Sendable, Identifiable {
 }
 
 /// One point of the ordre du jour.
-public struct AgendaEntry: Hashable, Sendable, Identifiable {
+public struct AgendaEntry: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let start: Date
     /// "Discussion", "Questions au Gouvernement".

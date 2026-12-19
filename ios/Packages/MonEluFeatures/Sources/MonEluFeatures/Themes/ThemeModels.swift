@@ -3,7 +3,7 @@ import MonEluCore
 
 /// A theme's page as `GET /themes/{slug}` returns it. Themes are MonÉlu's
 /// classification, not the Assemblée's; every figure is the API's.
-public struct ThemePage: Hashable, Sendable {
+public struct ThemePage: Codable, Hashable, Sendable {
     public let slug: String
     public let name: String
     public let voteCount: Int
@@ -30,7 +30,7 @@ public struct ThemePage: Hashable, Sendable {
 }
 
 /// The theme's narrowest pour/contre margin.
-public struct ThemeDividedVote: Hashable, Sendable {
+public struct ThemeDividedVote: Codable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let date: Date?
@@ -50,7 +50,7 @@ public struct ThemeDividedVote: Hashable, Sendable {
 }
 
 /// One group's positions summed across the theme's scrutins.
-public struct ThemePartyPosition: Hashable, Sendable, Identifiable {
+public struct ThemePartyPosition: Codable, Hashable, Sendable, Identifiable {
     /// Nil for deputies with no group, shown as non-inscrits.
     public let short: String?
     /// Share of "pour" among expressed positions, as the API computed it.

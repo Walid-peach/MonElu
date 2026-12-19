@@ -20,9 +20,29 @@ struct MonEluApp: App {
             LoadCache.shared.isEnabled = false
         }
         #endif
-        let client = MonEluAPI.client(baseURL: AppEnvironment.apiBaseURL)
+        let store = try? PageStore.inApplicationSupport()
+        LoadCache.shared.pages = store
+        let discovery = FallbackDiscovery.inApplicationSupport(
+            apiOrigin: AppEnvironment.apiBaseURL,
+            configuredOrigins: AppEnvironment.fallbackOrigins,
+            documentURL: AppEnvironment.originDiscoveryURL
+        )
+        Task.detached(priority: .utility) {
+            await store?.prune()
+            await discovery.refresh()
+        }
+        let client = Self.client()
         configService = AppConfigService(client: client)
         services = AppServices(client: client)
+    }
+
+    private static func client() -> Client {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains(where: { $0.hasSuffix("MonEluOffline") }) {
+            return MonEluAPI.client(baseURL: AppEnvironment.apiBaseURL, transport: OfflineTransport())
+        }
+        #endif
+        return MonEluAPI.client(baseURL: AppEnvironment.apiBaseURL)
     }
 
     var body: some Scene {

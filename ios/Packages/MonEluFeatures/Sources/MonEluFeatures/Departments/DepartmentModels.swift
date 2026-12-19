@@ -3,7 +3,7 @@ import MonEluCore
 
 /// A département's page as `GET /departments/{code}` returns it: its
 /// current deputies, the groups they sit in and the votes that split them.
-public struct DepartmentPage: Hashable, Sendable {
+public struct DepartmentPage: Codable, Hashable, Sendable {
     public let code: String
     public let name: String
     public let deputyCount: Int
@@ -27,7 +27,7 @@ public struct DepartmentPage: Hashable, Sendable {
 }
 
 /// How many of the département's deputies sit in one group.
-public struct DepartmentGroupCount: Hashable, Sendable, Identifiable {
+public struct DepartmentGroupCount: Codable, Hashable, Sendable, Identifiable {
     /// The group's full name; nil for deputies in no group.
     public let group: String?
     /// Its short label, from the département's own deputies.
@@ -44,7 +44,7 @@ public struct DepartmentGroupCount: Hashable, Sendable, Identifiable {
 }
 
 /// A deputy and their participation in scrutins solennels, as the API computed it.
-public struct DepartmentDeputy: Hashable, Sendable, Identifiable {
+public struct DepartmentDeputy: Codable, Hashable, Sendable, Identifiable {
     public let deputy: DeputyItem
     public let solennelRate: Double?
 

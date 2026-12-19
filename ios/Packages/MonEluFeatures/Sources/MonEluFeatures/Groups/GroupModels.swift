@@ -3,7 +3,7 @@ import MonEluCore
 
 /// A parliamentary group's page as `GET /groups/{slug}` returns it. Every
 /// rate and count is the API's: current members only (ADR-026).
-public struct GroupPage: Hashable, Sendable {
+public struct GroupPage: Codable, Hashable, Sendable {
     public let slug: String
     public let name: String
     /// The group's short label (`LFI`), from its members' `party_short`.
@@ -53,7 +53,7 @@ public struct GroupPage: Hashable, Sendable {
 }
 
 /// A member with the two rates the API computed for them.
-public struct GroupMember: Hashable, Sendable, Identifiable {
+public struct GroupMember: Codable, Hashable, Sendable, Identifiable {
     public let deputy: DeputyItem
     public let presenceRate: Double?
     public let dissidentRate: Double?
@@ -68,7 +68,7 @@ public struct GroupMember: Hashable, Sendable, Identifiable {
 }
 
 /// A scrutin that divided the group: its result, and the group's own split.
-public struct GroupDividedVote: Hashable, Sendable, Identifiable {
+public struct GroupDividedVote: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let title: String
     public let date: Date?
