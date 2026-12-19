@@ -35,7 +35,7 @@ from api.circonscriptions_data import (
 )
 from api.db import get_conn
 from api.departments_data import DEPT_NAMES, db_department_values
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from api.schemas import AbroadSeat, DeputySummary, LocateRequest, LocateResponse, Seat
 
 router = APIRouter()
@@ -179,7 +179,7 @@ def locate_circonscription(request: Request, body: LocateRequest):
     response_model_exclude_none=True,
     summary="The 11 seats for French people abroad, by region",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_abroad_circonscriptions(request: Request):
     """The 11 circonscriptions of Français établis hors de France, in order, each
     with its region in words and its sitting deputy.

@@ -100,7 +100,7 @@ function machineReadable(): string {
 - [Lineage dbt](https://walid-peach.github.io/MonElu/dbt-docs/) : le graphe de transformation des données.
 - [Code source](${REPO}) : ingestion, transformations et API.
 
-L'API est soumise à un rate-limiting (30 req/min, 10 req/min sur la recherche et les scorecards). Les colonnes des exports CSV sont documentées sur [/donnees](${SITE_URL}/donnees).`
+L'API est soumise à un rate-limiting par adresse (1 200 req/min partagées entre les lectures publiques, 10 req/min sur la recherche, la vérification et les exports CSV). Les colonnes des exports CSV sont documentées sur [/donnees](${SITE_URL}/donnees).`
 }
 
 function licence(): string {

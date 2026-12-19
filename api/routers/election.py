@@ -23,7 +23,7 @@ from api.an_links import an_scrutin_url
 from api.app_config_data import DATA_HORIZON
 from api.db import fetch_mart_rows, get_conn
 from api.groups_data import CANONICAL_SHORT_LABELS, GROUP_SLUGS
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.routers.groups import _majority_position
 from api.schemas import (
     Election2027Response,
@@ -181,7 +181,7 @@ def median_presence(rows: Optional[list[dict]]) -> Optional[float]:
     response_model=Election2027Response,
     summary="The legislature's record ahead of the 2027 presidential election",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_election_2027(request: Request):
     """What the Assemblée nationale voted, set out for the iPhone app's "2027" tab.
 

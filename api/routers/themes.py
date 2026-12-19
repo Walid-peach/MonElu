@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Query
 from starlette.requests import Request
 
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import ThemeDetail, ThemeMostDividedVote, ThemePartyPosition, ThemeVoteItem
 from api.themes_data import SLUGS_BY_NAME, normalize_slug
 
@@ -28,7 +28,7 @@ router = APIRouter()
     response_model=ThemeDetail,
     summary="Votes on one policy theme, with per-group positioning",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_theme(
     request: Request,
     slug: str,
