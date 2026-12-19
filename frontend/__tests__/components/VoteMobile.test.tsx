@@ -16,12 +16,7 @@ const hero = {
   result: 'rejeté',
   votedAt: '2026-10-20T00:00:00Z',
   theme: 'Économie & Budget',
-  votesFor: 200,
-  votesAgainst: 1300,
-  abstentions: 20,
-  pourPct: 13,
-  contrePct: 86,
-  abstPct: 1,
+  tally: { pour: 200, contre: 1300, abstention: 20, pourPct: 13, contrePct: 86, abstPct: 1 },
   majorityRequired: 751,
   dossierUrl: 'https://www.assemblee-nationale.fr/dyn/17/dossiers/DLR5L17N1',
 }
@@ -41,6 +36,20 @@ describe('VoteHeroMobile', () => {
     expect(screen.getByText(/Résumé généré par IA à partir du texte officiel/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Méthode' })).toHaveAttribute('href', '/methodologie#resumes')
     expect(screen.getByRole('link', { name: /dossier officiel/ })).toHaveAttribute('href', hero.dossierUrl)
+  })
+
+  it('says the tally and result are missing instead of showing zeros or a rejection', () => {
+    render(<VoteHeroMobile {...hero} tally={null} result={null} votedAt={null} />)
+    expect(screen.getByText('Décompte non renseigné.')).toBeInTheDocument()
+    expect(screen.getByText('Résultat non renseigné')).toBeInTheDocument()
+    expect(screen.getByText(/Date non renseignée/)).toBeInTheDocument()
+    expect(screen.queryByText('Rejeté')).not.toBeInTheDocument()
+    expect(screen.queryByText(/voix$/)).not.toBeInTheDocument()
+  })
+
+  it('shows a genuine zero count', () => {
+    render(<VoteHeroMobile {...hero} tally={{ pour: 0, contre: 12, abstention: 0, pourPct: 0, contrePct: 100, abstPct: 0 }} />)
+    expect(screen.getAllByText(/^0 voix$/)).toHaveLength(2)
   })
 
   it('shows no disclosure when the vote has no summary', () => {

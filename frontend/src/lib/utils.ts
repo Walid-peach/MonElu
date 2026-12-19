@@ -1,5 +1,7 @@
+import { DATE_MISSING_LABEL } from '@/lib/voteOutcome'
+
 export function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return 'date non renseignée'
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'long', year: 'numeric'
   })

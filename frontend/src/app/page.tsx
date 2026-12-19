@@ -9,6 +9,7 @@ import { PhoneAppSection } from '@/components/home/PhoneAppSection'
 import { UpcomingAgenda } from '@/components/home/UpcomingAgenda'
 import { addDays, parisToday } from '@/lib/agenda'
 import { canonicalUrl } from '@/lib/site'
+import { voteOutcome, voteTally } from '@/lib/voteOutcome'
 
 export const metadata: Metadata = {
   alternates: { canonical: canonicalUrl('/'), types: { 'application/rss+xml': canonicalUrl('/flux.xml') } },
@@ -44,12 +45,12 @@ async function getStats() {
     ])
 
     // Pick the vote with the most voters (most significant/representative scrutin)
-    const votes = (voteList?.items ?? []) as Vote[]
-    const featuredVote = votes.reduce<Vote | null>((best, v) => {
-      const total = v.total_voters || (v.votes_for ?? 0) + (v.votes_against ?? 0) + (v.abstentions ?? 0)
-      const bestTotal = best ? (best.total_voters || (best.votes_for ?? 0) + (best.votes_against ?? 0) + (best.abstentions ?? 0)) : 0
-      return total > bestTotal ? v : best
-    }, null) ?? votes[0] ?? null
+    const votes = (voteList?.items ?? []).filter(v => voteTally(v) && voteOutcome(v.result).tone !== 'unknown')
+    const voters = (v: Vote) => v.total_voters || (v.votes_for ?? 0) + (v.votes_against ?? 0) + (v.abstentions ?? 0)
+    const featuredVote = votes.reduce<Vote | null>(
+      (best, v) => (voters(v) > (best ? voters(best) : 0) ? v : best),
+      null,
+    ) ?? votes[0] ?? null
 
     // Pick a deputy who actually voted on the featured scrutin, so the "your
     // deputy" card reflects a real vote_positions row instead of an unrelated
@@ -167,14 +168,14 @@ export default async function Home() {
     lastUpdated,
   }
 
-  const resultLabel = (r: string | null | undefined) => r === 'adopté' ? 'Adopté' : 'Rejeté'
+  const featuredTally = featuredVote ? voteTally(featuredVote) : null
 
   const pulseVote = {
     title: featuredVote?.vote_title || 'Vote solennel',
-    result: featuredVote ? resultLabel(featuredVote.result) : 'Adopté',
-    votesFor: featuredVote?.votes_for ?? 289,
-    votesAgainst: featuredVote?.votes_against ?? 223,
-    abstentions: featuredVote?.abstentions ?? 58,
+    result: featuredVote ? voteOutcome(featuredVote.result).label : 'Adopté',
+    votesFor: featuredTally?.pour ?? 289,
+    votesAgainst: featuredTally?.contre ?? 223,
+    abstentions: featuredTally?.abstention ?? 58,
     href: featuredVote ? `/votes/${featuredVote.vote_id}` : undefined,
     votedAt: formatVoteDate(featuredVote?.voted_at),
     voteId: featuredVote?.vote_id ?? '',

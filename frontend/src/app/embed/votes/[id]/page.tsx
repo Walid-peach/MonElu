@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { api, nullIfMissing } from '@/lib/api'
 import { SITE_URL } from '@/lib/seo'
+import { TALLY_MISSING_LABEL, voteOutcome, voteTally, type OutcomeTone } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -9,6 +10,12 @@ export const revalidate = 86400
 const NAVY = '#1B2B50'
 const LINE = '#E4E6EA'
 const RED = '#C9302A'
+
+const BADGE: Record<OutcomeTone, { color: string; background: string }> = {
+  adopted: { color: '#1F8A5B', background: 'rgba(31,138,91,0.1)' },
+  rejected: { color: RED, background: 'rgba(201,48,42,0.1)' },
+  unknown: { color: '#4B5563', background: 'rgba(75,85,99,0.1)' },
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params
@@ -22,11 +29,8 @@ export default async function EmbedVotePage({ params }: { params: Promise<{ id: 
   const vote = await api.votes.get(id).catch(nullIfMissing)
   if (!vote) notFound()
 
-  const denom = vote.total_voters || 1
-  const pourPct = Math.round((vote.votes_for ?? 0) / denom * 100)
-  const contrePct = Math.round((vote.votes_against ?? 0) / denom * 100)
-  const abstPct = Math.round((vote.abstentions ?? 0) / denom * 100)
-  const adopted = vote.result === 'adopté'
+  const tally = voteTally(vote)
+  const outcome = voteOutcome(vote.result)
   const voteUrl = `${SITE_URL}/votes/${id}`
 
   return (
@@ -37,11 +41,10 @@ export default async function EmbedVotePage({ params }: { params: Promise<{ id: 
           style={{
             display: 'inline-flex', padding: '3px 12px', borderRadius: 999, fontSize: 12, fontWeight: 700,
             textTransform: 'uppercase', letterSpacing: '0.06em',
-            color: adopted ? '#1F8A5B' : RED,
-            background: adopted ? 'rgba(31,138,91,0.1)' : 'rgba(201,48,42,0.1)',
+            ...BADGE[outcome.tone],
           }}
         >
-          {adopted ? 'Adopté' : 'Rejeté'}
+          {outcome.label}
         </span>
         <span style={{ fontSize: 12, color: 'var(--dp-text-muted)' }}>
           {vote.voted_at && new Date(vote.voted_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
@@ -57,16 +60,22 @@ export default async function EmbedVotePage({ params }: { params: Promise<{ id: 
         {vote.vote_title}
       </a>
 
-      <div style={{ display: 'flex', height: 12, borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
-        <div style={{ width: `${pourPct}%`, background: '#1F8A5B' }} />
-        <div style={{ width: `${contrePct}%`, background: RED }} />
-        <div style={{ width: `${abstPct}%`, background: '#D1D5DB' }} />
-      </div>
-      <div style={{ display: 'flex', gap: 16, fontSize: 13, color: '#374151', marginBottom: 18 }}>
-        <span>Pour <strong>{pourPct}%</strong> ({vote.votes_for})</span>
-        <span>Contre <strong>{contrePct}%</strong> ({vote.votes_against})</span>
-        <span>Abst. <strong>{abstPct}%</strong> ({vote.abstentions})</span>
-      </div>
+      {tally ? (
+        <>
+          <div style={{ display: 'flex', height: 12, borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
+            <div style={{ width: `${tally.pourPct}%`, background: '#1F8A5B' }} />
+            <div style={{ width: `${tally.contrePct}%`, background: RED }} />
+            <div style={{ width: `${tally.abstPct}%`, background: '#D1D5DB' }} />
+          </div>
+          <div style={{ display: 'flex', gap: 16, fontSize: 13, color: '#374151', marginBottom: 18 }}>
+            <span>Pour <strong>{tally.pourPct}%</strong> ({tally.pour})</span>
+            <span>Contre <strong>{tally.contrePct}%</strong> ({tally.contre})</span>
+            <span>Abst. <strong>{tally.abstPct}%</strong> ({tally.abstention})</span>
+          </div>
+        </>
+      ) : (
+        <div style={{ fontSize: 13, color: '#374151', marginBottom: 18 }}>{TALLY_MISSING_LABEL}.</div>
+      )}
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 14, borderTop: `1px solid ${LINE}` }}>
         <span style={{ fontSize: 11.5, color: 'var(--dp-text-muted)' }}>

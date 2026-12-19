@@ -19,6 +19,7 @@ import type { VoteParticipation } from '@/lib/api'
 import { SummaryDisclosure } from '@/components/SummaryLabel'
 import { billPath } from '@/lib/lois'
 import type { VoteDossierRef } from '@/lib/api'
+import { DATE_MISSING_LABEL, OUTCOME_COLORS, TALLY_MISSING_LABEL, voteOutcome, type VoteTally } from '@/lib/voteOutcome'
 
 // The 3D replay is the default view. It is client-only and loaded as its own
 // chunk after hydration, so the vote page's server HTML and first bundle stay as they were.
@@ -78,15 +79,10 @@ interface Props {
   dossierId: string | null
   dossier: VoteDossierRef | null
   theme: string | null
-  votesFor: number
-  votesAgainst: number
-  abstentions: number
+  tally: VoteTally | null
   majorityRequired: number | null
   participation: VoteParticipation | null
   voteType: string | null
-  pourPct: number
-  contrePct: number
-  abstPct: number
   groups: GroupRow[]
   dissidents: Dissident[]
   related: RelatedVote[]
@@ -116,15 +112,14 @@ function ShareCell({ pct, count, color }: { pct: number; count: number; color: s
 }
 
 function shortDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return ''
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 export function VoteDetailClient(props: Props) {
   const {
     voteId, voteTitle, result, votedAt, summary, summaryBasis, dossierId, dossier, theme,
-    votesFor, votesAgainst, abstentions, majorityRequired, participation, voteType,
-    pourPct, contrePct, abstPct,
+    tally, majorityRequired, participation, voteType,
     groups, dissidents, related, apiUrl, deputyLookup, hemicycleDeputies,
   } = props
 
@@ -175,7 +170,8 @@ export function VoteDetailClient(props: Props) {
     obsRef.current.observe(el)
   }, [])
 
-  const adopted = result === 'adopté'
+  const outcome = voteOutcome(result)
+  const outcomeColors = OUTCOME_COLORS[outcome.tone]
   const headline = voteTitle
   // Shared with the vote's JSON-LD (MON-267): the link a reader clicks and the
   // `Event.about` a crawler reads must be the same URL, guard included.
@@ -205,11 +201,11 @@ export function VoteDetailClient(props: Props) {
             <span style={{ fontWeight: 600, fontSize: 15, color: 'var(--dp-text)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {headline}
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 999, background: adopted ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)', color: adopted ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)', flexShrink: 0 }}>
-              {adopted ? 'Adopté' : 'Rejeté'}
+            <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 999, ...outcomeColors, flexShrink: 0 }}>
+              {outcome.label}
             </span>
             <span className="font-mono hidden sm:inline" style={{ fontSize: 12.5, color: 'var(--dp-text-secondary)', flexShrink: 0 }}>
-              {votesFor} pour · {votesAgainst} contre
+              {tally ? `${tally.pour} pour · ${tally.contre} contre` : TALLY_MISSING_LABEL}
             </span>
           </div>
         </div>
@@ -224,12 +220,7 @@ export function VoteDetailClient(props: Props) {
         result={result}
         votedAt={votedAt}
         theme={theme}
-        votesFor={votesFor}
-        votesAgainst={votesAgainst}
-        abstentions={abstentions}
-        pourPct={pourPct}
-        contrePct={contrePct}
-        abstPct={abstPct}
+        tally={tally}
         majorityRequired={majorityRequired}
         dossierUrl={dossierUrl}
         billUrl={billUrl}
@@ -267,8 +258,8 @@ export function VoteDetailClient(props: Props) {
               </h1>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 13, fontWeight: 600, padding: '6px 14px', borderRadius: 999, background: adopted ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)', color: adopted ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)' }}>
-                  {adopted ? 'Adopté' : 'Rejeté'}
+                <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 13, fontWeight: 600, padding: '6px 14px', borderRadius: 999, ...outcomeColors }}>
+                  {outcome.label}
                 </span>
                 {theme && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', fontSize: 13, fontWeight: 600, padding: '6px 14px', borderRadius: 999, background: 'var(--dp-badge-info-bg)', color: 'var(--dp-badge-info-text)' }}>
@@ -306,34 +297,40 @@ export function VoteDetailClient(props: Props) {
                 Résultat du scrutin
               </div>
 
+              {tally ? (
+                <>
               {/* Big numbers */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 0, textAlign: 'center', marginBottom: 22 }}>
                 <div style={{ borderRight: '1px solid var(--dp-track-bg)', padding: '0 12px' }}>
-                  <div className="font-newsreader text-section-lg" style={{ fontWeight: 600, color: 'var(--dp-badge-pos-text)', letterSpacing: '-0.02em' }}>{pourPct}&nbsp;%</div>
+                  <div className="font-newsreader text-section-lg" style={{ fontWeight: 600, color: 'var(--dp-badge-pos-text)', letterSpacing: '-0.02em' }}>{tally.pourPct}&nbsp;%</div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--dp-badge-pos-text)', marginTop: 3, letterSpacing: '0.04em' }}>POUR</div>
-                  <div className="font-mono" style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginTop: 4 }}>{votesFor.toLocaleString('fr-FR')} voix</div>
+                  <div className="font-mono" style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginTop: 4 }}>{tally.pour.toLocaleString('fr-FR')} voix</div>
                 </div>
                 <div style={{ borderRight: '1px solid var(--dp-track-bg)', padding: '0 12px' }}>
-                  <div className="font-newsreader text-section-lg" style={{ fontWeight: 600, color: 'var(--dp-red)', letterSpacing: '-0.02em' }}>{contrePct}&nbsp;%</div>
+                  <div className="font-newsreader text-section-lg" style={{ fontWeight: 600, color: 'var(--dp-red)', letterSpacing: '-0.02em' }}>{tally.contrePct}&nbsp;%</div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--dp-red)', marginTop: 3, letterSpacing: '0.04em' }}>CONTRE</div>
-                  <div className="font-mono" style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginTop: 4 }}>{votesAgainst.toLocaleString('fr-FR')} voix</div>
+                  <div className="font-mono" style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginTop: 4 }}>{tally.contre.toLocaleString('fr-FR')} voix</div>
                 </div>
                 <div style={{ padding: '0 12px' }}>
-                  <div className="font-newsreader text-section-lg" style={{ fontWeight: 600, color: 'var(--dp-text-muted)', letterSpacing: '-0.02em' }}>{abstPct}&nbsp;%</div>
+                  <div className="font-newsreader text-section-lg" style={{ fontWeight: 600, color: 'var(--dp-text-muted)', letterSpacing: '-0.02em' }}>{tally.abstPct}&nbsp;%</div>
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--dp-text-muted)', marginTop: 3, letterSpacing: '0.04em' }}>ABST.</div>
-                  <div className="font-mono" style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginTop: 4 }}>{abstentions.toLocaleString('fr-FR')} voix</div>
+                  <div className="font-mono" style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginTop: 4 }}>{tally.abstention.toLocaleString('fr-FR')} voix</div>
                 </div>
               </div>
 
               {/* Stacked bar */}
               <div style={{ display: 'flex', height: 10, borderRadius: 999, overflow: 'hidden', marginBottom: 10 }}>
-                <div style={{ width: `${pourPct}%`, background: 'var(--dp-green)' }} />
-                <div style={{ width: `${contrePct}%`, background: 'var(--dp-red)' }} />
+                <div style={{ width: `${tally.pourPct}%`, background: 'var(--dp-green)' }} />
+                <div style={{ width: `${tally.contrePct}%`, background: 'var(--dp-red)' }} />
                 <div style={{ flex: 1, background: 'var(--dp-border)' }} />
               </div>
               <div style={{ fontSize: 12, color: 'var(--dp-text-muted)', marginBottom: 22 }}>
                 En part des votants (pour, contre et abstention).
               </div>
+                </>
+              ) : (
+                <div style={{ fontSize: 14, color: 'var(--dp-text-secondary)', marginBottom: 22 }}>{TALLY_MISSING_LABEL}.</div>
+              )}
 
               {/* Majority note (#627): half the votes cast plus one, or 289 on a censure motion */}
               {majorityRequired != null && (
@@ -370,7 +367,7 @@ export function VoteDetailClient(props: Props) {
                 </a>
                 <ShareButton
                   url={`/votes/${voteId}`}
-                  title={`${adopted ? 'Adopté' : 'Rejeté'} - ${headline}`}
+                  title={`${outcome.label} - ${headline}`}
                   text="Suivez ce scrutin sur MonÉlu"
                   ariaLabel="Partager ce vote"
                 />
@@ -610,7 +607,7 @@ export function VoteDetailClient(props: Props) {
                 <div style={{ font: '700 11px/1 var(--font-sans)', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--dp-text-muted)', marginBottom: 16 }}>Scrutins liés</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
                   {related.map((r) => {
-                    const rAdopted = r.result === 'adopté'
+                    const rOutcome = voteOutcome(r.result)
                     return (
                       <Link key={r.vote_id} href={`/votes/${r.vote_id}`} style={{ padding: '12px 0', borderBottom: '1px solid var(--dp-track-bg)', textDecoration: 'none' }}>
                         <div style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--dp-text)', lineHeight: 1.35 }}
@@ -621,8 +618,8 @@ export function VoteDetailClient(props: Props) {
                           <span suppressHydrationWarning className="font-mono" style={{ fontSize: 11, color: 'var(--dp-text-muted)' }}>
                             {shortDate(r.voted_at)}
                           </span>
-                          <span style={{ fontSize: 11.5, fontWeight: 600, padding: '3px 9px', borderRadius: 999, color: rAdopted ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)', background: rAdopted ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)' }}>
-                            {rAdopted ? 'Adopté' : 'Rejeté'}
+                          <span style={{ fontSize: 11.5, fontWeight: 600, padding: '3px 9px', borderRadius: 999, ...OUTCOME_COLORS[rOutcome.tone] }}>
+                            {rOutcome.label}
                           </span>
                         </div>
                       </Link>

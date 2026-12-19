@@ -12,6 +12,7 @@ import { SITE_URL, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
 import { DepartmentMobile } from './DepartmentMobile'
 import { CircoAnchorScroll } from './CircoAnchorScroll'
+import { voteOutcome } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -300,7 +301,7 @@ export default async function DepartmentPage(
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--dp-text-muted)', marginTop: 5 }}>
                       {v.voted_at ? formatDate(v.voted_at) : ''}
-                      {v.result ? ` · ${v.result === 'adopté' ? 'Adopté' : 'Rejeté'}` : ''}
+                      {v.result ? ` · ${voteOutcome(v.result).label}` : ''}
                     </div>
                   </Link>
                 ))}

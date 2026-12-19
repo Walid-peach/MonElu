@@ -10,6 +10,7 @@ import { JsonLd } from '@/components/JsonLd'
 import { SITE_URL, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
 import { GroupMobile } from './GroupMobile'
+import { voteOutcome } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -326,7 +327,7 @@ function VoteBreakdownList({ votes }: { votes: GroupVoteBreakdown[] }) {
           </div>
           <div style={{ fontSize: 12.5, color: 'var(--dp-text-muted)', marginTop: 5 }}>
             {v.voted_at ? formatDate(v.voted_at) : ''}
-            {v.result ? ` · ${v.result === 'adopté' ? 'Adopté' : 'Rejeté'}` : ''}
+            {v.result ? ` · ${voteOutcome(v.result).label}` : ''}
             {' · '}
             <span style={{ color: MAJORITY_COLOR[v.majority_position] ?? 'var(--dp-text-muted)' }}>
               Groupe majoritairement {MAJORITY_LABEL[v.majority_position] ?? v.majority_position}

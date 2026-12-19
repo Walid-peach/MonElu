@@ -6,6 +6,7 @@ import { anScrutinUrl } from '@/lib/an'
 import { groupSlug } from '@/lib/groups'
 import { Eyebrow, ResultBadge, SplitBar, cardClass } from '@/components/phone/kit'
 import { SummaryDisclosure } from '@/components/SummaryLabel'
+import { DATE_MISSING_LABEL, TALLY_MISSING_LABEL, voteOutcome, type VoteTally } from '@/lib/voteOutcome'
 
 // The vote page's phone pieces (canvas "Vote"). The body sections the two
 // layouts share (hemicycle, deputy lookup, dissidents, related votes) stay in
@@ -13,7 +14,7 @@ import { SummaryDisclosure } from '@/components/SummaryLabel'
 // with its side result card, and the six-column group table.
 
 function longDate(dateStr: string | null): string {
-  if (!dateStr) return 'date non renseignée'
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
@@ -26,12 +27,7 @@ export function VoteHeroMobile({
   result,
   votedAt,
   theme,
-  votesFor,
-  votesAgainst,
-  abstentions,
-  pourPct,
-  contrePct,
-  abstPct,
+  tally,
   majorityRequired,
   dossierUrl,
   billUrl = null,
@@ -45,18 +41,13 @@ export function VoteHeroMobile({
   result: string | null
   votedAt: string | null
   theme: string | null
-  votesFor: number
-  votesAgainst: number
-  abstentions: number
-  pourPct: number
-  contrePct: number
-  abstPct: number
+  tally: VoteTally | null
   majorityRequired: number | null
   dossierUrl: string | null
   billUrl?: string | null
   billTitle?: string | null
 }) {
-  const adopted = result === 'adopté'
+  const outcome = voteOutcome(result)
   const scrutinUrl = anScrutinUrl(voteId)
   return (
     <div className="flex flex-col gap-4 px-4 pb-2 pt-4 md:hidden">
@@ -83,28 +74,34 @@ export function VoteHeroMobile({
       </div>
 
       <div className={`${cardClass} flex flex-col gap-3.5 p-4`}>
-        <dl className="grid grid-cols-3 text-center">
-          <div className="flex flex-col-reverse">
-            <dt className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--dp-badge-pos-text)]">Pour</dt>
-            <dd className="font-mono text-xs text-[color:var(--dp-text-muted)]">{votesFor.toLocaleString('fr-FR')} voix</dd>
-            <dd className="font-newsreader text-[30px] font-semibold leading-tight">{pourPct}&nbsp;%</dd>
-          </div>
-          <div className="flex flex-col-reverse border-x border-[color:var(--dp-track-bg)]">
-            <dt className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--dp-red)]">Contre</dt>
-            <dd className="font-mono text-xs text-[color:var(--dp-text-muted)]">{votesAgainst.toLocaleString('fr-FR')} voix</dd>
-            <dd className="font-newsreader text-[30px] font-semibold leading-tight">{contrePct}&nbsp;%</dd>
-          </div>
-          <div className="flex flex-col-reverse">
-            <dt className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--dp-text-secondary)]">Abst.</dt>
-            <dd className="font-mono text-xs text-[color:var(--dp-text-muted)]">{abstentions.toLocaleString('fr-FR')} voix</dd>
-            <dd className="font-newsreader text-[30px] font-semibold leading-tight">{abstPct}&nbsp;%</dd>
-          </div>
-        </dl>
-        <SplitBar pour={votesFor} contre={votesAgainst} abstention={abstentions} />
-        <p className="text-[13px] leading-relaxed text-[color:var(--dp-text-secondary)]">
-          En part des votants (pour, contre et abstention).
-          {majorityRequired != null && <> Majorité requise : {majorityRequired.toLocaleString('fr-FR')} voix.</>}
-        </p>
+        {tally ? (
+          <>
+            <dl className="grid grid-cols-3 text-center">
+              <div className="flex flex-col-reverse">
+                <dt className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--dp-badge-pos-text)]">Pour</dt>
+                <dd className="font-mono text-xs text-[color:var(--dp-text-muted)]">{tally.pour.toLocaleString('fr-FR')} voix</dd>
+                <dd className="font-newsreader text-[30px] font-semibold leading-tight">{tally.pourPct}&nbsp;%</dd>
+              </div>
+              <div className="flex flex-col-reverse border-x border-[color:var(--dp-track-bg)]">
+                <dt className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--dp-red)]">Contre</dt>
+                <dd className="font-mono text-xs text-[color:var(--dp-text-muted)]">{tally.contre.toLocaleString('fr-FR')} voix</dd>
+                <dd className="font-newsreader text-[30px] font-semibold leading-tight">{tally.contrePct}&nbsp;%</dd>
+              </div>
+              <div className="flex flex-col-reverse">
+                <dt className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--dp-text-secondary)]">Abst.</dt>
+                <dd className="font-mono text-xs text-[color:var(--dp-text-muted)]">{tally.abstention.toLocaleString('fr-FR')} voix</dd>
+                <dd className="font-newsreader text-[30px] font-semibold leading-tight">{tally.abstPct}&nbsp;%</dd>
+              </div>
+            </dl>
+            <SplitBar pour={tally.pour} contre={tally.contre} abstention={tally.abstention} />
+            <p className="text-[13px] leading-relaxed text-[color:var(--dp-text-secondary)]">
+              En part des votants (pour, contre et abstention).
+              {majorityRequired != null && <> Majorité requise : {majorityRequired.toLocaleString('fr-FR')} voix.</>}
+            </p>
+          </>
+        ) : (
+          <p className="text-[13px] leading-relaxed text-[color:var(--dp-text-secondary)]">{TALLY_MISSING_LABEL}.</p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {scrutinUrl && (
             <a
@@ -126,7 +123,7 @@ export function VoteHeroMobile({
           </a>
           <ShareButton
             url={`/votes/${voteId}`}
-            title={`${adopted ? 'Adopté' : 'Rejeté'} - ${headline}`}
+            title={`${outcome.label} - ${headline}`}
             text="Suivez ce scrutin sur MonÉlu"
             ariaLabel="Partager ce vote"
           />

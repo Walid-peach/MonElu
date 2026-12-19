@@ -82,9 +82,11 @@ export function LoisIndexClient({ items }: { items: LoiListItem[] }) {
                   <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-[color:var(--dp-text-secondary)]">
                     {item.theme && <span>{item.theme}</span>}
                     {item.last_scrutin_at && <span>Dernier vote le {formatDate(item.last_scrutin_at)}</span>}
-                    <span>
-                      {item.headline_scrutin_count ?? 0} vote{(item.headline_scrutin_count ?? 0) > 1 ? 's' : ''} sur le texte
-                    </span>
+                    {item.headline_scrutin_count != null && (
+                      <span>
+                        {item.headline_scrutin_count} vote{item.headline_scrutin_count > 1 ? 's' : ''} sur le texte
+                      </span>
+                    )}
                   </span>
                 </Link>
               </li>

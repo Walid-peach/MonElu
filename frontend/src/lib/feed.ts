@@ -8,6 +8,7 @@
 import type { Vote } from '@/lib/api'
 import { SITE_URL } from '@/lib/site'
 import { summaryDisclosure } from '@/lib/summaryLabel'
+import { TALLY_MISSING_LABEL, voteOutcome, voteTally } from '@/lib/voteOutcome'
 
 export const FEED_PATH = '/flux.xml'
 export const FEED_ITEM_COUNT = 50
@@ -29,10 +30,13 @@ export function rfc822(timestamp: string): string {
 }
 
 function description(vote: Vote): string {
-  const result = vote.result === 'adopté' ? 'Adopté' : vote.result === 'rejeté' ? 'Rejeté' : vote.result ?? 'Résultat non renseigné'
+  const result = voteOutcome(vote.result).label
+  const tally = voteTally(vote)
   const lines = [
-    `${result} : ${vote.votes_for ?? 0} pour, ${vote.votes_against ?? 0} contre, ` +
-      `${vote.abstentions ?? 0} abstention${(vote.abstentions ?? 0) > 1 ? 's' : ''}.`,
+    tally
+      ? `${result} : ${tally.pour} pour, ${tally.contre} contre, ` +
+        `${tally.abstention} abstention${tally.abstention > 1 ? 's' : ''}.`
+      : `${result} : ${TALLY_MISSING_LABEL.toLowerCase()}.`,
   ]
   if (vote.summary_plain) {
     lines.push(`${vote.summary_plain} (${summaryDisclosure(vote.summary_basis)})`)

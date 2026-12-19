@@ -3,10 +3,13 @@ import { useState, useEffect, useRef, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { api, type DeputyListItem, type Vote } from '@/lib/api'
 import { getInitials, partyHex } from '@/lib/utils'
+import { voteOutcome, type OutcomeTone, type VoteOutcome } from '@/lib/voteOutcome'
+
+const SEARCH_OUTCOME_COLOR: Record<OutcomeTone, string> = { adopted: '#1F8A5B', rejected: '#C9302A', unknown: '#4B5563' }
 
 type ResultRow =
   | { type: 'deputy'; key: string; id: string; label: string; sub: string | null }
-  | { type: 'vote'; key: string; id: string; label: string; adopted: boolean }
+  | { type: 'vote'; key: string; id: string; label: string; outcome: VoteOutcome }
   | { type: 'ai'; key: string; query: string }
 
 // Simple heuristic: French interrogatives at the start, or a trailing "?".
@@ -101,7 +104,7 @@ export function GlobalSearch({ hideTrigger = false }: { hideTrigger?: boolean })
 
   const rows: ResultRow[] = [
     ...deputies.map(d => ({ type: 'deputy' as const, key: `d-${d.deputy_id}`, id: d.deputy_id, label: d.full_name, sub: d.party ?? null })),
-    ...votes.map(v => ({ type: 'vote' as const, key: `v-${v.vote_id}`, id: v.vote_id, label: v.vote_title, adopted: v.result === 'adopté' })),
+    ...votes.map(v => ({ type: 'vote' as const, key: `v-${v.vote_id}`, id: v.vote_id, label: v.vote_title, outcome: voteOutcome(v.result) })),
     ...(isQuestion ? [{ type: 'ai' as const, key: 'ai', query: query.trim() }] : []),
   ]
 
@@ -200,7 +203,7 @@ export function GlobalSearch({ hideTrigger = false }: { hideTrigger?: boolean })
                       {row.type === 'vote' && (
                         <>
                           <span style={{ fontWeight: 500, color: '#1B2B50', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.label}</span>
-                          <span style={{ fontSize: 12, fontWeight: 600, flexShrink: 0, color: row.adopted ? '#1F8A5B' : '#C9302A' }}>{row.adopted ? 'Adopté' : 'Rejeté'}</span>
+                          <span style={{ fontSize: 12, fontWeight: 600, flexShrink: 0, color: SEARCH_OUTCOME_COLOR[row.outcome.tone] }}>{row.outcome.label}</span>
                         </>
                       )}
                       {row.type === 'ai' && (

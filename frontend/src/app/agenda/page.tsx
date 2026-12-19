@@ -19,6 +19,7 @@ import { canonicalUrl } from '@/lib/site'
 import { AgendaMobile } from './AgendaMobile'
 import { ScrollToToday } from './ScrollToToday'
 import { SummaryTag } from '@/components/SummaryLabel'
+import { OUTCOME_COLORS, voteOutcome } from '@/lib/voteOutcome'
 
 // The agenda table only changes when `ingest_agenda.py` runs, and that run
 // POSTs /api/revalidate, which invalidates this path - so the timer below is
@@ -225,12 +226,10 @@ function Row({ item, last }: { item: AgendaItem; last: boolean }) {
               fontWeight: 600,
               padding: '2px 8px',
               borderRadius: 999,
-              color: item.result === 'adopté' ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)',
-              background:
-                item.result === 'adopté' ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)',
+              ...OUTCOME_COLORS[voteOutcome(item.result).tone],
             }}
           >
-            {item.result === 'adopté' ? 'Adopté' : 'Rejeté'}
+            {voteOutcome(item.result).label}
           </span>
         )}
       </div>

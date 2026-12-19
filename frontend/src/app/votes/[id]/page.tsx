@@ -8,6 +8,7 @@ import { JsonLd } from '@/components/JsonLd'
 import { SITE_URL, buildVoteJsonLd, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
 import { oembedDiscoveryUrl } from '@/lib/oembed'
+import { TALLY_MISSING_LABEL, voteOutcome, voteTally } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -30,9 +31,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
   const vote = await api.votes.get(id).catch(() => null)
   if (!vote) return { alternates }
-  const result = vote.result === 'adopté' ? 'Adopté' : 'Rejeté'
+  const result = voteOutcome(vote.result).label
   const shortTitle = vote.vote_title.length > 80 ? vote.vote_title.slice(0, 80) + '…' : vote.vote_title
-  const description = `${result} · ${vote.votes_for} pour · ${vote.votes_against} contre · ${vote.abstentions} abstentions.`
+  const tally = voteTally(vote)
+  const description = tally
+    ? `${result} · ${tally.pour} pour · ${tally.contre} contre · ${tally.abstention} abstentions.`
+    : `${result} · ${TALLY_MISSING_LABEL}.`
   return {
     title: `${result} - ${shortTitle} - MonÉlu`,
     description,
@@ -60,12 +64,7 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
   const vote = await api.votes.get(id).catch(nullIfMissing)
   if (!vote) notFound()
 
-  const votesFor = vote.votes_for ?? 0
-  const votesAgainst = vote.votes_against ?? 0
-  const abstentions = vote.abstentions ?? 0
-  const pourPct   = Math.round(votesFor     / (vote.total_voters || 1) * 100)
-  const contrePct = Math.round(votesAgainst / (vote.total_voters || 1) * 100)
-  const abstPct   = Math.round(abstentions  / (vote.total_voters || 1) * 100)
+  const tally = voteTally(vote)
 
   // Each group's turnout, keyed the way groupVotesByParty keys its rows (#627).
   const membersByParty: Record<string, number> = {}
@@ -197,15 +196,10 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
           dossierId={vote.dossier_id ?? null}
           dossier={vote.dossier ?? null}
           theme={vote.theme ?? null}
-          votesFor={votesFor}
-          votesAgainst={votesAgainst}
-          abstentions={abstentions}
+          tally={tally}
           majorityRequired={vote.majority_required ?? null}
           participation={vote.participation ?? null}
           voteType={vote.vote_type ?? null}
-          pourPct={pourPct}
-          contrePct={contrePct}
-          abstPct={abstPct}
           groups={groups}
           dissidents={dissidents}
           related={related}

@@ -6,9 +6,10 @@ import { themeColors } from '@/lib/utils'
 import { Pill, PhonePageHeader, ResultBadge, SplitBar, cardClass } from '@/components/phone/kit'
 import { SummaryTag } from '@/components/SummaryLabel'
 import { BillLink } from '@/components/BillLink'
+import { DATE_MISSING_LABEL, TALLY_MISSING_LABEL, voteTally } from '@/lib/voteOutcome'
 
 function shortDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return ''
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
@@ -99,6 +100,7 @@ export function VotesMobile({
         <ul className="flex flex-col gap-2 px-4" aria-label="Liste des scrutins">
           {votes.map(v => {
             const tc = themeColors(v.theme ?? null)
+            const tally = voteTally(v)
             return (
               // The card holds two sibling links, the vote and its bill (#371), never one inside the other.
               <li key={v.vote_id} className={`${cardClass} overflow-hidden`}>
@@ -121,10 +123,10 @@ export function VotesMobile({
                     </span>
                   )}
                   <span className="text-xs text-[color:var(--dp-text-secondary)]">Scrutin n°{v.vote_id}</span>
-                  <SplitBar pour={v.votes_for ?? 0} contre={v.votes_against ?? 0} abstention={v.abstentions ?? 0} height={8} />
+                  {tally && <SplitBar pour={tally.pour} contre={tally.contre} abstention={tally.abstention} height={8} />}
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[color:var(--dp-text-secondary)]">
                     <ResultBadge result={v.result} />
-                    <span>{v.votes_for} pour · {v.votes_against} contre</span>
+                    <span>{tally ? `${tally.pour} pour · ${tally.contre} contre` : TALLY_MISSING_LABEL}</span>
                   </span>
                 </Link>
                 <BillLink vote={v} className="block border-t border-[color:var(--dp-border)] px-4 py-2.5 text-[13px] font-semibold text-[color:var(--dp-red)]" />
