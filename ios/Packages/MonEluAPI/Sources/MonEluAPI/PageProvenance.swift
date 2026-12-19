@@ -23,6 +23,7 @@ public struct ReleaseMiddleware: ClientMiddleware {
     }
 }
 
+#if DEBUG
 public struct OfflineTransport: ClientTransport {
     public init() {}
 
@@ -35,3 +36,4 @@ public struct OfflineTransport: ClientTransport {
         throw URLError(.notConnectedToInternet)
     }
 }
+#endif
