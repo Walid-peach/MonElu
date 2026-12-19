@@ -27,11 +27,18 @@ public final class LoadCache {
     private struct Entry {
         var value: any Sendable
         var updatedAt: Date
+        var releaseIDs: [String]
         var lastUsed: UInt64
     }
 
     private var entries: [String: Entry] = [:]
     private var clock: UInt64 = 0
+    private static var lastFetchStart = Date.distantPast
+
+    public static func fetchStart(now: Date = Date()) -> Date {
+        lastFetchStart = max(now, lastFetchStart.addingTimeInterval(0.000_001))
+        return lastFetchStart
+    }
 
     public init(capacity: Int = 200) {
         self.capacity = max(1, capacity)
@@ -49,18 +56,25 @@ public final class LoadCache {
 
     public func entry<Value: Sendable>(
         for key: String, as type: Value.Type = Value.self
-    ) -> (value: Value, updatedAt: Date)? {
+    ) -> (value: Value, updatedAt: Date, releaseIDs: [String])? {
         guard isEnabled, let entry = entries[key], let value = entry.value as? Value else { return nil }
         entries[key]?.lastUsed = tick()
-        return (value, entry.updatedAt)
+        return (value, entry.updatedAt, entry.releaseIDs)
     }
 
-    public func store<Value: Sendable>(_ value: Value, for key: String, updatedAt: Date = Date()) {
-        guard isEnabled else { return }
-        entries[key] = Entry(value: value, updatedAt: updatedAt, lastUsed: tick())
+    @discardableResult
+    public func store<Value: Sendable>(
+        _ value: Value, for key: String, updatedAt: Date = Date(), releaseIDs: [String] = []
+    ) -> Bool {
+        guard isEnabled else { return false }
+        if let existing = entries[key], existing.updatedAt > updatedAt, existing.updatedAt <= Date().addingTimeInterval(PageStore.clockTolerance) {
+            return false
+        }
+        entries[key] = Entry(value: value, updatedAt: updatedAt, releaseIDs: releaseIDs, lastUsed: tick())
         while entries.count > capacity, let oldest = entries.min(by: { $0.value.lastUsed < $1.value.lastUsed }) {
             entries[oldest.key] = nil
         }
+        return true
     }
 
     public func removeAll() {

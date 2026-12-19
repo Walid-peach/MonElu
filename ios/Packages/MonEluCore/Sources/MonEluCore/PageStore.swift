@@ -20,6 +20,7 @@ public protocol PageSections {
 public actor PageStore {
     public static let minimumRetention: TimeInterval = 7 * 24 * 3600
     public static let retention: TimeInterval = 30 * 24 * 3600
+    public static let clockTolerance: TimeInterval = 300
 
     public let directory: URL
     public let capacity: Int
@@ -76,6 +77,11 @@ public actor PageStore {
         guard let codable = value as? any Codable else { return false }
         let date = storedAt ?? now()
         let file = file(for: key)
+        if let data = try? Data(contentsOf: file),
+           let existing = try? JSONDecoder().decode(Stamp.self, from: data),
+           existing.storedAt > date, existing.storedAt <= now().addingTimeInterval(Self.clockTolerance) {
+            return false
+        }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let data = try Self.encode(codable, key: key, storedAt: date, releaseIDs: releaseIDs)

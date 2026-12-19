@@ -37,6 +37,49 @@ private final class Fetches<Value: Sendable>: @unchecked Sendable {
     }
 }
 
+private actor Gate {
+    private var opened = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if opened { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        opened = true
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
+    }
+}
+
+private final class OrderedFetches: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls = 0
+    let gate = Gate()
+    var count: Int { lock.withLock { calls } }
+
+    func next() async -> Profile {
+        let call: Int = lock.withLock {
+            calls += 1
+            return calls
+        }
+        switch call {
+        case 1: return Profile(name: "first", votes: [1])
+        case 2:
+            await gate.wait()
+            return Profile(name: "A", votes: [2])
+        default: return Profile(name: "B", votes: [3])
+        }
+    }
+
+    func waitForCalls(_ expected: Int) async {
+        for _ in 0..<1000 where count < expected {
+            await Task.yield()
+        }
+    }
+}
+
 private func temporaryDirectory() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "PageStoreTests-\(UUID().uuidString)", directoryHint: .isDirectory)
 }
@@ -96,6 +139,23 @@ struct PageStoreTests {
         await store.prune()
         #expect(await store.count == 2)
         #expect(await store.page(for: "old", as: Profile.self) == nil)
+    }
+
+    @Test func anOlderPageNeverReplacesANewerOne() async {
+        let store = PageStore(directory: temporaryDirectory())
+        let newer = Date(timeIntervalSinceNow: -60)
+        await store.save(Profile(name: "newer", votes: []), for: "a", at: newer)
+        #expect(await store.save(Profile(name: "older", votes: []), for: "a", at: newer.addingTimeInterval(-1)) == false)
+        #expect(await store.page(for: "a", as: Profile.self)?.value.name == "newer")
+        #expect(await store.save(Profile(name: "later", votes: []), for: "a", at: newer.addingTimeInterval(1)))
+        #expect(await store.page(for: "a", as: Profile.self)?.value.name == "later")
+    }
+
+    @Test func aPageDatedAfterNowDoesNotBlockWrites() async {
+        let store = PageStore(directory: temporaryDirectory())
+        await store.save(Profile(name: "future", votes: []), for: "a", at: Date(timeIntervalSinceNow: 2 * PageStore.clockTolerance))
+        #expect(await store.save(Profile(name: "now", votes: []), for: "a"))
+        #expect(await store.page(for: "a", as: Profile.self)?.value.name == "now")
     }
 
     @Test func theRecorderCollectsReleasesInsideItsTask() async {
@@ -221,6 +281,48 @@ struct StoredLoaderTests {
         await loader.loadIfNeeded()
         #expect(loader.state.value?.name == "A")
         #expect(await store.count == 0)
+    }
+
+    @Test func refreshesThatFinishOutOfOrderKeepTheNewest() async {
+        let directory = temporaryDirectory()
+        let cache = cache(PageStore(directory: directory))
+        let fetches = OrderedFetches()
+        let loader = Loader<Profile>(cacheKey: "deputy:PA1", cache: cache) { await fetches.next() }
+        await loader.loadIfNeeded()
+        #expect(loader.state.value?.name == "first")
+
+        let refreshA = Task { await loader.refresh() }
+        await fetches.waitForCalls(2)
+        await loader.refresh()
+        #expect(loader.state.value?.name == "B")
+        let updatedAtB = loader.updatedAt
+
+        await fetches.gate.open()
+        await refreshA.value
+
+        #expect(loader.state.value?.name == "B")
+        #expect(loader.updatedAt == updatedAtB)
+        #expect(loader.refreshFailure == nil)
+        #expect(cache.value(for: "deputy:PA1", as: Profile.self)?.name == "B")
+        let second = Loader<Profile>(cacheKey: "deputy:PA1", cache: cache) { Profile(name: "unused", votes: []) }
+        #expect(second.state.value?.name == "B")
+        let fresh = PageStore(directory: directory)
+        let stored = await fresh.page(for: "deputy:PA1", as: Profile.self)
+        #expect(stored?.value.name == "B")
+        #expect(stored?.storedAt == updatedAtB)
+    }
+
+    @Test func aPageReopenedFromMemoryKeepsItsReleases() async {
+        let store = PageStore(directory: temporaryDirectory())
+        await store.save(Profile(name: "A", votes: [1]), for: "deputy:PA1", releaseIDs: ["r5"], at: Date(timeIntervalSinceNow: -60))
+        let cache = cache(store)
+        await loader(Fetches([.failure(URLError(.notConnectedToInternet))]), cache: cache).loadIfNeeded()
+
+        let again = loader(Fetches([.failure(URLError(.notConnectedToInternet))]), cache: cache)
+        #expect(again.releaseIDs == ["r5"])
+        await again.loadIfNeeded()
+        #expect(again.releaseIDs == ["r5"])
+        #expect(cache.entry(for: "deputy:PA1", as: Profile.self)?.releaseIDs == ["r5"])
     }
 
     @Test func aPageOpenedAgainInTheSameLaunchKeepsItsStoredDate() async {

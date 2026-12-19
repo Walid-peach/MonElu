@@ -152,6 +152,7 @@ public final class Loader<Value: Sendable> {
         self.key = key
         if let cached = cachedEntry() {
             show(cached.value, updatedAt: cached.updatedAt)
+            releaseIDs = cached.releaseIDs
             isStale = true
         }
     }
@@ -175,6 +176,7 @@ public final class Loader<Value: Sendable> {
         refreshFailure = nil
         if let cached = cachedEntry() {
             show(cached.value, updatedAt: cached.updatedAt)
+            releaseIDs = cached.releaseIDs
             trace.restart()
             trace.shownAtOnce(key())
             return await revalidate()
@@ -182,11 +184,11 @@ public final class Loader<Value: Sendable> {
         let previous = state
         state = .loading
         isStale = false
-        let (generation, key) = begin()
+        let (generation, key, startedAt) = begin()
         trace.restart()
         if let key, let stored = await storedPage(for: key) {
             guard generation == self.generation else { return }
-            cache?.store(stored.value, for: key, updatedAt: stored.storedAt)
+            cache?.store(stored.value, for: key, updatedAt: stored.storedAt, releaseIDs: stored.releaseIDs)
             show(stored.value, updatedAt: stored.storedAt)
             releaseIDs = stored.releaseIDs
             trace.shown(key, from: "page store")
@@ -197,7 +199,7 @@ public final class Loader<Value: Sendable> {
             let value = try await ReleaseRecorder.$current.withValue(recorder) {
                 try await fetch { [weak self] part in await self?.show(part, of: generation) }
             }
-            await finish(value, of: generation, for: key, releaseIDs: recorder.releaseIDs)
+            await finish(value, of: generation, for: key, startedAt: startedAt, releaseIDs: recorder.releaseIDs)
         } catch {
             // A newer load owns the screen now; this one has nothing to say.
             guard generation == self.generation else { return }
@@ -225,12 +227,14 @@ public final class Loader<Value: Sendable> {
     private func revalidate() async {
         isStale = false
         isRefreshing = true
-        let (generation, key) = begin()
+        let (generation, key, startedAt) = begin()
         defer { if generation == self.generation { isRefreshing = false } }
         do {
             let recorder = ReleaseRecorder()
             let value = try await ReleaseRecorder.$current.withValue(recorder) { try await fetch { _ in } }
-            let replaced = await finish(value, of: generation, for: key, releaseIDs: recorder.releaseIDs)
+            let replaced = await finish(
+                value, of: generation, for: key, startedAt: startedAt, releaseIDs: recorder.releaseIDs
+            )
             if generation == self.generation { refreshFailure = replaced ? nil : .server }
         } catch {
             guard generation == self.generation else { return }
@@ -248,9 +252,9 @@ public final class Loader<Value: Sendable> {
     /// key it is fetching for. The key is read now, not when the answer is
     /// back: a list whose criteria changed meanwhile must not file this answer
     /// under the new criteria.
-    private func begin() -> (generation: Int, key: String?) {
+    private func begin() -> (generation: Int, key: String?, startedAt: Date) {
         generation += 1
-        return (generation, key())
+        return (generation, key(), LoadCache.fetchStart())
     }
 
     private func show(_ part: Value, of generation: Int) {
@@ -284,26 +288,27 @@ public final class Loader<Value: Sendable> {
     /// Keeps the answer under the key it was fetched for, and shows it unless
     /// a newer load has started since: that one owns the screen.
     @discardableResult
-    private func finish(_ value: Value, of generation: Int, for key: String?, releaseIDs: [String]) async -> Bool {
+    private func finish(
+        _ value: Value, of generation: Int, for key: String?, startedAt: Date, releaseIDs: [String]
+    ) async -> Bool {
         let isCurrent = generation == self.generation
         if !Self.missingSections(in: value).isEmpty, !isCurrent || hasCompletePage {
             trace.complete(key)
             return false
         }
-        let now = Date()
-        if let key { cache?.store(value, for: key, updatedAt: now) }
+        if let key { cache?.store(value, for: key, updatedAt: startedAt, releaseIDs: releaseIDs) }
         if isCurrent {
-            show(value, updatedAt: now)
+            show(value, updatedAt: startedAt)
             self.releaseIDs = releaseIDs
             trace.complete(key)
         }
         if let key, let store = cache?.persistentStore {
-            await store.save(value, for: key, releaseIDs: releaseIDs, at: now)
+            await store.save(value, for: key, releaseIDs: releaseIDs, at: startedAt)
         }
         return true
     }
 
-    private func cachedEntry() -> (value: Value, updatedAt: Date)? {
+    private func cachedEntry() -> (value: Value, updatedAt: Date, releaseIDs: [String])? {
         guard let cache, let key = key() else { return nil }
         return cache.entry(for: key)
     }

@@ -92,6 +92,8 @@ The work is tracked under epic #429, one phase epic at a time.
 - The page store keeps every keyed page on disk (ADR-054 §1, #778): `MonEluApp` attaches a `PageStore` in Application Support, excluded from backups, to `LoadCache.shared.pages`, and a `Loader` that misses in memory reads it before the network, so a page opened once is readable offline after a relaunch.
   It keeps a page at least 7 days (`PageStore.minimumRetention`) and drops it after 30 (`PageStore.retention`); pruning past `capacity` never removes a page younger than 7 days.
   A page's value must be `Codable` to be stored, and a page made of several requests conforms to `PageSections`, naming what failed (`DeputyProfilePage`, `FeedScreen`); an incomplete answer never replaces a complete page, on screen, in memory or on disk, and its refresh reports `.server`.
+  A page is dated by when its fetch started (`LoadCache.fetchStart()`, which only moves forward), and neither `LoadCache` nor `PageStore` lets an older start replace a newer one, so refreshes that finish out of order keep the newest; a date more than `PageStore.clockTolerance` (5 min) ahead of the clock does not block writes, so a clock set back recovers.
+  The memory entry carries the page's release ids too, so a page reopened from memory keeps them.
   `RefreshFailureBanner` dates the page on screen (`Loader.updatedAt`) and names its missing sections.
   Only public civic pages get a cache key: chat, account and location screens (`Ask/`, `Quiz/` results, `MonDepute/`) never do, and their models are not `Codable`.
   Launching a debug build with `MonEluOffline` makes every request fail as offline, which `maestro/offline.yaml` uses to open a stored vote.
