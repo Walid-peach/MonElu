@@ -60,7 +60,8 @@ The API tier is fully stateless. All state lives in Supabase (managed Postgres w
 Full interactive reference at `/docs`; the raw spec agents and generated clients should read is at `/openapi.json`.
 Every route carries a summary and a description written for that reader - what it returns, in what units, and the domain caveat that applies (MON-260).
 Each operationId is the handler's name in camelCase (`listDeputies`, `getVote`), so generated clients get readable method names; renaming a handler is therefore an API change (ADR-041 §5).
-Successful public `GET` responses carry `Cache-Control: public, max-age=300`, so a CDN or a client cache may keep them for five minutes; `/account/*`, `/keys/*`, `/health`, writes and errors never do.
+Successful anonymous `GET` responses on the routes allowlisted in `api/cache_headers.py` carry `Cache-Control: public, max-age=300, s-maxage=3600, stale-if-error=604800` and a `Cache-Tag` for purging; every other response is `private, no-store`.
+A request with a cookie, an `Authorization` header or an `X-API-Key` is never answered public, and neither are `/account/*`, `/keys/*`, `/health`, `/search`, `/verify`, writes and errors.
 Rate limits are per endpoint (column *rpm*) - see [Rate Limiting](#rate-limiting).
 
 ### Core data

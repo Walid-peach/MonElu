@@ -98,7 +98,7 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 from api import groq_health  # noqa: E402
 from api.auth import API_KEY_HEADER, record_usage, resolve_api_key  # noqa: E402
-from api.cache_headers import add_public_cache_control  # noqa: E402
+from api.cache_headers import PRIVATE_NO_STORE, add_cache_control  # noqa: E402
 from api.client_address import TrustedClientMiddleware  # noqa: E402
 from api.db import (  # noqa: E402
     POOL_WAIT_SECONDS,
@@ -382,6 +382,7 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSON
     return JSONResponse(
         status_code=500,
         content={"error": "Internal server error", "status": 500},
+        headers={"Cache-Control": PRIVATE_NO_STORE},
     )
 
 
@@ -399,7 +400,7 @@ async def _log_api_key_usage(request: Request, call_next):
     return response
 
 
-app.middleware("http")(add_public_cache_control)
+app.middleware("http")(add_cache_control)
 
 
 ALLOWED_ORIGINS = [o for o in os.getenv("CORS_ORIGINS", "").split(",") if o]
