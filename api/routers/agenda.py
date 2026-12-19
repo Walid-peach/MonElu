@@ -25,7 +25,7 @@ from starlette.requests import Request
 
 from api.agenda_visibility import visible_agenda_predicate
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.routers.lois import lois_url
 from api.schemas import AgendaDay, AgendaItem, AgendaResponse
 
@@ -96,7 +96,7 @@ def _resolve_window(from_date: Optional[date], to_date: Optional[date]) -> tuple
     response_model=AgendaResponse,
     summary="Upcoming séance publique sittings, grouped by day",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_agenda(
     request: Request,
     from_date: Optional[date] = Query(None, alias="from"),

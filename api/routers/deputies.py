@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from api.csv_export import csv_response
 from api.db import MART_UNAVAILABLE, get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from api.schemas import (
     DeputyAlignment,
     DeputyDetail,
@@ -96,7 +96,7 @@ def _fetch_scorecard_rows() -> list[dict]:
     response_model=DeputyListResponse,
     summary="List deputies, with name / department / party filters",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_deputies(
     request: Request,
     limit: int = Query(50, ge=1, le=200),
@@ -184,7 +184,7 @@ def list_deputies(
     response_model=DeputyStats,
     summary="Chamber-wide (or single-party) averages, for putting one deputy in context",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_deputy_stats(
     request: Request,
     party: str = Query(
@@ -279,7 +279,7 @@ def export_scorecards_csv(request: Request):
     response_model=DeputyDetail,
     summary="One deputy's profile",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_deputy(request: Request, deputy_id: str):
     """Identity and mandate for a single deputy - name, group, constituency, photo.
 
@@ -305,7 +305,7 @@ def get_deputy(request: Request, deputy_id: str):
     response_model=DeputyVotesResponse,
     summary="How one deputy voted, most recent first",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_deputy_votes(
     request: Request,
     deputy_id: str,
@@ -408,7 +408,7 @@ def export_deputy_votes_csv(request: Request, deputy_id: str):
     response_model=DeputyScorecard,
     summary="One deputy's participation and voting figures",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_scorecard(request: Request, deputy_id: str):
     """Computed activity figures for a single deputy. All rates are 0-1 floats.
 
@@ -525,7 +525,7 @@ NO_ALIGNMENT_DETAIL = "No party-line alignment for this deputy: they have no par
     response_model=DeputyAlignment,
     summary="How often one deputy votes with their own group",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_alignment(request: Request, deputy_id: str):
     """Party-line alignment for a single deputy, as 0-1 rates.
 
@@ -584,7 +584,7 @@ def get_alignment(request: Request, deputy_id: str):
     response_model=DeputyDissidentVotesResponse,
     summary="The specific votes where one deputy broke with their group",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_dissident_votes(
     request: Request,
     deputy_id: str,
@@ -650,7 +650,7 @@ def get_dissident_votes(
     response_model=DeputyDivergingVotesResponse,
     summary="Head-to-head: the votes where two deputies disagreed",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_diverging_votes(
     request: Request,
     deputy_id: str,

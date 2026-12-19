@@ -274,6 +274,13 @@ VALUES ('<hash from above>', '<customer/org name>', '<their email>', 4);
 Send the customer the raw key over a private channel (email) — it is never
 recoverable from the database afterwards.
 
+Issue a key only to a holder that keeps it on a server (ADR-054 §4, rule 37).
+Never insert a row for an identifier that ships inside the website, the app or
+any other client: it is public, and a recognised key puts every request that
+carries it into one bucket, so every install would share one quota (#777).
+Such an identifier labels traffic for metrics only, and the limiter treats a
+request carrying it exactly like an anonymous one.
+
 ### Step 3 — bump the multiplier
 
 `contact_email` is neither unique nor required, so confirm the exact row
