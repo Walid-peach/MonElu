@@ -1,8 +1,11 @@
 """
 `/v1` answers every public route exactly as its unversioned path (ADR-054 layer 4, #791).
 
-The route list comes from the OpenAPI document, so a router added later is
-covered without touching this file. Operational endpoints stay unversioned.
+The route walk takes its list from the OpenAPI document, so a router added later
+is covered without touching this file; it checks the path rewrite only. A few
+endpoints are also called end to end through the real app: the cache header,
+a private route and the trailing-slash redirects. Operational endpoints stay
+unversioned.
 """
 
 import asyncio
@@ -11,8 +14,14 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from api import cache_headers
 from api.main import app
-from api.versioning import UNVERSIONED_PREFIXES, VersionPrefixMiddleware, unversioned_path
+from api.versioning import (
+    UNVERSIONED_PREFIXES,
+    VersionPrefixMiddleware,
+    unversioned_path,
+    versioned_location,
+)
 
 _PARAM = re.compile(r"\{[^}]+\}")
 
@@ -75,11 +84,73 @@ def test_the_real_app_answers_identically():
 
 
 def test_a_private_route_stays_private_under_v1():
+    """Both spellings share one non-public policy: `private, no-store` once #814 names it."""
     client = TestClient(app)
     old = client.get("/account/me")
     new = client.get("/v1/account/me")
     assert new.status_code == old.status_code == 401
-    assert "cache-control" not in new.headers
+    policy = new.headers.get("cache-control")
+    assert policy == old.headers.get("cache-control")
+    assert "public" not in (policy or "") and "s-maxage" not in (policy or "")
+    private = getattr(cache_headers, "PRIVATE_NO_STORE", None)
+    if private is not None:
+        assert policy == private
+
+
+@pytest.mark.parametrize(
+    "path, location",
+    [
+        ("/v1/deputies", "http://testserver/v1/deputies/"),
+        ("/v1/votes", "http://testserver/v1/votes/"),
+        ("/v1/votes?limit=1&offset=2", "http://testserver/v1/votes/?limit=1&offset=2"),
+        ("/v1/app/config/", "http://testserver/v1/app/config"),
+        ("/v1/app/config/?platform=ios", "http://testserver/v1/app/config?platform=ios"),
+    ],
+)
+def test_a_slash_redirect_stays_under_v1(path, location):
+    response = TestClient(app).get(path, follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == location
+
+
+@pytest.mark.parametrize(
+    "path, location",
+    [
+        ("/deputies", "http://testserver/deputies/"),
+        ("/app/config/", "http://testserver/app/config"),
+    ],
+)
+def test_an_unversioned_redirect_is_left_alone(path, location):
+    response = TestClient(app).get(path, follow_redirects=False)
+    assert response.headers["location"] == location
+
+
+def test_following_a_v1_redirect_lands_on_v1():
+    response = TestClient(app).get("/v1/app/config/?platform=ios")
+    assert response.status_code == 200
+    assert response.url.path == "/v1/app/config"
+    assert response.url.query == b"platform=ios"
+
+
+@pytest.mark.parametrize(
+    "location, host, expected",
+    [
+        ("/deputies/", "api.example", "/v1/deputies/"),
+        ("https://api.example/votes/?a=1", "api.example", "https://api.example/v1/votes/?a=1"),
+        ("https://API.example/votes/", "api.example", "https://API.example/v1/votes/"),
+        ("https://monelu.example/", "api.example", None),
+        ("https://elsewhere.example/votes/", "api.example", None),
+        ("https://api.example/votes/", None, None),
+        ("//elsewhere.example/votes/", "api.example", None),
+        ("/v1/votes/", "api.example", None),
+        ("/health", "api.example", None),
+        ("/docs", "api.example", None),
+        ("/", "api.example", None),
+        ("votes/", "api.example", None),
+    ],
+)
+def test_versioned_location(location, host, expected):
+    assert versioned_location(location, host) == expected
 
 
 @pytest.mark.parametrize(

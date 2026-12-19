@@ -2289,6 +2289,7 @@ Each entry names the symbol, so a grep for it lands here.
 - `status` ignores `dbt_marts` (absent on every fresh deploy) and a Groq `unknown` (an inconclusive probe, GH #385), so neither trips Railway's health check.
 - `GZipMiddleware(minimum_size=1000)` is the outermost middleware (#775), so it compresses what the cache-header and CORS middlewares produced and adds `Vary: Accept-Encoding`; a response under 1 KB is not worth the CPU.
 - `VersionPrefixMiddleware` sits just inside it (#791): it rewrites `/v1<path>` to `<path>` rather than mounting every router twice, so the limiter, the cache-header allowlist and API key usage see one path per route, the OpenAPI document keeps one operation per operationId, and a router added later is versioned with no extra line.
+  A redirect it answers to a `/v1` request, such as the trailing-slash redirect, gets the prefix back in its `Location` when it points at the same host, so a client is never sent out of `/v1`.
 - `_database_busy_handler` answers `DatabaseBusy` with 503 and `Retry-After` (#775), never the catch-all 500; a write route that turns its own failures into 500 re-raises `DatabaseBusy` first.
 
 **`api/db.py`**
