@@ -19,10 +19,11 @@ import numpy as np
 import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
-from openai import OpenAI, RateLimitError
+from openai import RateLimitError
 from pgvector.psycopg2 import register_vector
 from psycopg2 import sql
 
+from rag.ai_ledger import MeteredOpenAI
 from rag.constants import EMBEDDING_MODEL
 from rag.db_utils import connect_with_retry
 
@@ -38,7 +39,7 @@ def content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def _embed_batch(client: OpenAI, texts: list[str], max_retries: int = 3):
+def _embed_batch(client: MeteredOpenAI, texts: list[str], max_retries: int = 3):
     """Returns (embeddings, tokens_used). Retries on 429 with exponential backoff."""
     for attempt in range(max_retries):
         try:
@@ -132,7 +133,7 @@ def embed_and_store(chunks: list[dict], batch_size: int = 100, table: str = LIVE
     Returns counts of the chunks `reused` from the live index and `embedded`
     anew, and the `tokens` the embedding calls used.
     """
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+    client = MeteredOpenAI("index", retries=0)
     insert_query = sql.SQL("INSERT INTO {} (content, metadata, embedding) VALUES %s").format(
         sql.Identifier(table)
     )

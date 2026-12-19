@@ -13,10 +13,10 @@ import numpy as np
 import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
-from openai import OpenAI
 from pgvector.psycopg2 import register_vector
 from rank_bm25 import BM25Okapi
 
+from rag.ai_ledger import MeteredOpenAI
 from rag.chain.retriever import detect_recency_intent
 from rag.constants import EMBEDDING_MODEL
 from rag.db_utils import connect_with_retry
@@ -34,7 +34,7 @@ def _tokenize(text: str) -> list[str]:
 
 
 def _embed(question: str) -> np.ndarray:
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+    client = MeteredOpenAI("retrieval", timeout=10.0)
     response = client.embeddings.create(input=[question], model=EMBEDDING_MODEL)
     return np.array(response.data[0].embedding, dtype=np.float32)
 

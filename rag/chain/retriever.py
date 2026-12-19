@@ -16,9 +16,9 @@ import psycopg2
 import psycopg2.extras
 import psycopg2.pool
 from dotenv import load_dotenv
-from openai import OpenAI
 from pgvector.psycopg2 import register_vector
 
+from rag.ai_ledger import MeteredOpenAI
 from rag.constants import EMBEDDING_MODEL
 
 log = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-_openai_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+_openai_client = MeteredOpenAI("retrieval", timeout=10.0)
 
 _retriever_pool: psycopg2.pool.ThreadedConnectionPool | None = None
 _retriever_pool_lock = threading.Lock()

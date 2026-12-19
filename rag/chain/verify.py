@@ -15,17 +15,16 @@ Hard guards force the "inverifiable" verdict (never a guess) when:
 
 import json
 import logging
-import os
 import re
 import threading
 import time
 
 import psycopg2.extras
 from dotenv import load_dotenv
-from groq import Groq
 
 load_dotenv()
 
+from rag.ai_ledger import MeteredGroq  # noqa: E402
 from rag.chain.prompts import (  # noqa: E402
     VERIFY_TEMPLATE,
     build_verify_system_prompt,
@@ -37,7 +36,7 @@ from rag.constants import LLM_MAX_TOKENS, LLM_MODEL  # noqa: E402
 
 log = logging.getLogger(__name__)
 
-_groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"), timeout=30.0)
+_groq_client = MeteredGroq("verify", timeout=30.0)
 
 VERDICTS = {"vrai", "faux", "trompeur", "inverifiable"}
 

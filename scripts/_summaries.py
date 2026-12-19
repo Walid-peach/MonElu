@@ -17,8 +17,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from rag.ai_ledger import AISpendRefused  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -233,6 +238,8 @@ def call_groq(
                 reasoning_effort=REASONING_EFFORT,
             )
             return resp.choices[0].message.content.strip()
+        except AISpendRefused:
+            raise
         except Exception as exc:
             status = getattr(exc, "status_code", None)
             if status == 429 and attempt < max_retries - 1:

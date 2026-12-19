@@ -14,12 +14,11 @@ returns None and the caller falls back to standard RAG retrieval.
 
 import json
 import logging
-import os
 import re
 
 from dotenv import load_dotenv
-from groq import Groq
 
+from rag.ai_ledger import MeteredGroq
 from rag.chain.sql_router import (
     _RESULT_WORDS,
     SQL_QUERIES,
@@ -43,7 +42,7 @@ _CLASSIFIER_REASONING_EFFORT = "low"
 _CLASSIFIER_MAX_TOKENS = 512
 _CLASSIFIER_TIMEOUT = 5.0
 
-_groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"), timeout=_CLASSIFIER_TIMEOUT)
+_groq_client = MeteredGroq("chat", timeout=_CLASSIFIER_TIMEOUT)
 
 # Human descriptions keep the tool schema self-documenting for the model.
 INTENT_DESCRIPTIONS = {

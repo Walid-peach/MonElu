@@ -11,9 +11,25 @@ from pydantic import BaseModel, Field, field_validator
 from api.config import frontend_base_url
 from api.db import DatabaseBusy, get_conn
 from api.limiter import limiter, public_read_limit, tiered_limit
+from rag.ai_ledger import AISpendRefused
 from rag.chain.rag_chain import ask
 
 logger = logging.getLogger(__name__)
+
+AI_REFUSED_DETAIL = (
+    "Les réponses de l'IA sont indisponibles pour le moment. Réessayez plus tard : "
+    "les votes et les députés restent consultables."
+)
+
+
+def ai_refused(refusal: AISpendRefused) -> HTTPException:
+    """The "try later" answer to a model call the AI ledger refused (ADR-054 §5 and §8)."""
+    return HTTPException(
+        status_code=503,
+        detail=AI_REFUSED_DETAIL,
+        headers={"Retry-After": str(refusal.retry_after)},
+    )
+
 
 router = APIRouter()
 
@@ -77,7 +93,8 @@ def search(request: Request, body: SearchRequest):
     A `suggested_action` of `verify` means the question reads as a factual claim
     rather than a question - `POST /verify/` is the endpoint that checks claims
     against the record. Nothing is verified here. 503 when the server has no LLM
-    credentials configured.
+    credentials configured, or when the month's AI budget or the ledger that holds
+    it refuses the call: try again after `Retry-After` seconds (ADR-054 §8).
     """
     try:
         result = ask(
@@ -96,6 +113,8 @@ def search(request: Request, body: SearchRequest):
             caveat=result.get("caveat"),
             suggested_action=result.get("suggested_action"),
         )
+    except AISpendRefused as e:
+        raise ai_refused(e) from e
     except groq.APITimeoutError as e:
         raise HTTPException(
             status_code=504,

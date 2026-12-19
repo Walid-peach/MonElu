@@ -20,6 +20,8 @@ from pydantic import BaseModel, Field
 from api.config import frontend_base_url, is_placeholder
 from api.db import get_conn
 from api.limiter import limiter, public_read_limit, tiered_limit
+from api.routers.search import ai_refused
+from rag.ai_ledger import AISpendRefused
 from rag.chain.verify import verify_claim
 
 logger = logging.getLogger(__name__)
@@ -105,7 +107,8 @@ def verify(request: Request, body: VerifyRequest):
     Every cited `vote_id` is checked against the database before the response is
     returned, so citations point at real scrutins. Verdicts are stored immutably
     and readable at `/verifier/v/<id>`. Costs an LLM call; 10/min; 503 when the
-    server has no LLM credentials.
+    server has no LLM credentials, or with `Retry-After` when the month's AI budget
+    or the ledger that holds it refuses the call (ADR-054 §8).
     """
     if is_placeholder(os.getenv("GROQ_API_KEY")) or is_placeholder(os.getenv("OPENAI_API_KEY")):
         raise HTTPException(
@@ -114,6 +117,8 @@ def verify(request: Request, body: VerifyRequest):
         )
     try:
         result = verify_claim(body.claim)
+    except AISpendRefused as e:
+        raise ai_refused(e) from e
     except groq.APITimeoutError as e:
         raise HTTPException(
             status_code=504,
