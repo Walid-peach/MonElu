@@ -20,6 +20,18 @@ Health check: `GET /health` — returns DB status, record counts, `last_ingestio
 
 **Moving to a new domain** takes two environment variables, not one (MON-254, MON-274): `FRONTEND_BASE_URL` on Railway (backend — the `GET /` redirect and every share URL) and `NEXT_PUBLIC_SITE_URL` on Vercel (frontend — `metadataBase`, canonicals, sitemap, robots, OG cards). Same origin under two names; the Vercel one is inlined at build time, so it only takes effect on the next build. Every frontend route builds its `alternates.canonical` from `canonicalUrl()` in `frontend/src/lib/site.ts` (MON-269), so the move carries the canonicals with it; `frontend/__tests__/app/canonical.test.ts` fails if a new `page.tsx` ships without one or hardcodes the origin instead. The only allowlisted exceptions are `~offline` (service-worker fallback) and `embed/votes/[id]` (already `robots: noindex`). The reuse-attribution line that `/donnees`, `/licence-donnees` and `/llms.txt` all print is `DATA_ATTRIBUTION` in the same file (MON-261) - it is built from `SITE_HOST`, so the move cannot leave the site asking reusers to credit a host it no longer answers on.
 
+**Every public route also answers under `/v1`** (#791, ADR-054 layer 4).
+`api/versioning.py` hands `/v1<path>` on as `<path>` before any other middleware reads it, so both spellings share one route, one rate-limit bucket and one `Cache-Control` decision; `/health`, `/docs`, `/redoc` and `/openapi.json` stay unversioned, and `/v1/health` is a 404.
+`tests/unit/test_versioned_paths.py` walks the OpenAPI route list to prove it.
+Today's paths keep answering until installed app builds have moved to `/v1`, with the minimum version raised in `GET /app/config` (ADR-041 §5).
+
+**Moving the API is one setting per client** (#791, ADR-054 §16).
+The website reads its API origin from `NEXT_PUBLIC_API_URL` on Vercel, through `frontend/src/config/api.ts`, which holds the only default; set it and rebuild, since it is inlined at build time.
+The iPhone app reads `MONELU_API_BASE_URL`: `ios/Configs/Debug.xcconfig` names the Railway host for Simulator and device builds, and `ios/Configs/Release.xcconfig`, which archives use, holds the public origin, empty until `api.<domain>` exists (#419).
+A Release build refuses an empty, non-https or Railway origin (rule 26), so no archive, TestFlight included, can carry the Railway host into a binary that could be promoted to the App Store.
+`tests/unit/test_api_origin_config.py` fails when an API hostname appears anywhere else in `frontend/src` or `ios/`.
+Serving the API on `api.<domain>` beside the Railway hostname waits on the domain (#419).
+
 **The App Store badge turns on with one Vercel variable, after one file is committed** (#597).
 `NEXT_PUBLIC_IOS_APP_STORE_ID` (the digits after `id` in the App Store URL) replaces the iPhone "arrive bientôt" message on the homepage section and `/application` with Apple's badge linking to `https://apps.apple.com/app/id<ID>`, and adds Safari's Smart App Banner (`smartAppBannerMetadata()` in `frontend/src/lib/appStore.ts`).
 It is inlined at build time, so setting it takes a redeploy - and since Vercel only builds when `frontend/` changes (#356), a manual one.

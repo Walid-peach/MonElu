@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { API_BASE } from '@/config/api'
 import { SITE_HOST } from '@/lib/site'
 
 export const runtime = 'edge'
@@ -19,7 +20,7 @@ type ShareBest = {
 export default async function OGImage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const share = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL ?? 'https://monelu-production.up.railway.app'}/quiz/share/${id}`,
+    `${API_BASE}/quiz/share/${id}`,
     { signal: AbortSignal.timeout(5000) }
   )
     .then(r => (r.ok ? r.json() : null))

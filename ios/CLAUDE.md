@@ -29,7 +29,8 @@ The work is tracked under epic #429, one phase epic at a time.
    If an app change needs a different API shape, add a field or route; never rename, retype or remove one the app reads.
    operationIds are handler names in camelCase, so renaming a handler is an API change.
 6. **No Railway hostname in a public App Store build.**
-   TestFlight builds may use it; the public release waits for the API subdomain (#419, #433).
+   Debug builds use it, from `Configs/Debug.xcconfig`; `Configs/Release.xcconfig`, which archives use, holds the public origin, empty until the API subdomain exists (#419, #433, #791).
+   A Release build fails its "Check the API origin" phase on an empty, non-https or Railway origin, so no archive, TestFlight included, can be uploaded before that subdomain exists.
 7. **Reading never requires an account** (ADR-040 §6).
    When accounts reach the app (#434), the session lives in the Keychain and FastAPI gets the bearer token (ADR-041 §6); nothing else changes for anonymous reading.
 8. **No push, no analytics SDK.**
@@ -47,7 +48,7 @@ The work is tracked under epic #429, one phase epic at a time.
   A nullable field is therefore always a Swift optional, even when the API always sends it.
 - `APIDateTranscoder` reads every timestamp shape the API emits (`Z`, `+00:00`, no zone, microseconds); a missing zone means UTC.
 - `RetryMiddleware` retries `429` for any method (honouring `Retry-After`, capped at 10 s) and `502`/`503`/`504` or a dropped connection only for `GET`/`HEAD`.
-- The base URL is `MONELU_API_BASE_URL` in `Configs/App.xcconfig`, never a literal in Swift.
+- The base URL is `MONELU_API_BASE_URL` in `Configs/Debug.xcconfig` and `Configs/Release.xcconfig`, never a literal in Swift; `tests/unit/test_api_origin_config.py` fails on an API hostname anywhere else under `ios/`.
 - `LaunchGate` opens on the cached `GET /app/config` (or `AppConfiguration.defaults` on a first launch), refreshes it, and shows `UpdateRequiredScreen` when `CFBundleShortVersionString` is below `min_ios_version`.
   Views read the feature switches and caveats from `@Environment(\.appConfiguration)`.
 - `ReferenceData` decodes `data/reference/*.json`, which `MonEluCore` bundles through the symlink `Sources/MonEluCore/Reference`.
@@ -168,6 +169,7 @@ A freshly booted Simulator needs a couple of minutes to settle before runs are f
 | `Project.swift`, `Tuist.swift` | Tuist manifests; the only place the project structure is defined |
 | `mise.toml` | Pins the Tuist version; `scripts/ios.sh` installs it through mise |
 | `Configs/App.xcconfig` | Bundle id, version numbers. The bundle id is a placeholder until the publisher is decided (#451) |
+| `Configs/Debug.xcconfig`, `Configs/Release.xcconfig` | The API origin per configuration; each includes `App.xcconfig` (#791) |
 | `MonElu/Sources` | The app target: entry point, `LaunchGate`, the root tab bar, and Info.plist reads |
 | `MonElu/Tests` | Tests of the app target |
 | `Packages/MonEluCore` | Plain Swift models and domain types, no UI and no networking: `AppVersion`, `AppConfiguration`, `ReferenceData` |
