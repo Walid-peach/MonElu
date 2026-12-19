@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { EMBEDDING_MODEL, LLM_MODEL, LLM_PROVIDER } from '@/lib/aiModels'
 import { buildFaqJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
+import { API_DOCS_URL } from '@/config/api'
 
 export const metadata: Metadata = {
   title: 'À propos - MonÉlu',
@@ -171,7 +172,7 @@ export default async function AProposPage() {
                 Explorer les données
               </Link>
               <a
-                href="https://monelu-production.up.railway.app/docs"
+                href={API_DOCS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ border: '1.5px solid var(--dp-border)', color: 'var(--dp-text-secondary)', padding: '13px 26px', borderRadius: '8px', fontWeight: 600, fontSize: '15px', background: 'var(--dp-card-bg)', textDecoration: 'none' }}
@@ -363,7 +364,7 @@ export default async function AProposPage() {
               ))}
             </div>
             <a
-              href="https://monelu-production.up.railway.app/docs"
+              href={API_DOCS_URL}
               target="_blank"
               rel="noopener noreferrer"
               style={{ background: '#C9302C', color: '#fff', padding: '13px 26px', borderRadius: '8px', fontWeight: 600, fontSize: '15px', textDecoration: 'none', display: 'inline-block' }}

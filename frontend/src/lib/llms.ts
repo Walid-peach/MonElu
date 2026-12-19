@@ -1,4 +1,5 @@
 import { SITE_URL, DATA_ATTRIBUTION, CONTACT_EMAIL } from '@/lib/site'
+import { API_BASE, API_OPENAPI_URL, API_DOCS_URL } from '@/config/api'
 import { THEME_ENTRIES } from '@/lib/themes'
 import { GROUP_ENTRIES } from '@/lib/groups'
 
@@ -19,8 +20,6 @@ import { GROUP_ENTRIES } from '@/lib/groups'
  * `API_BASE` for the REST surface, and the group/theme maps for the index,
  * so a new group or theme cannot silently fall out of the file.
  */
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://monelu-production.up.railway.app'
 
 const REPO = 'https://github.com/Walid-peach/MonElu'
 
@@ -92,7 +91,7 @@ function machineReadable(): string {
 - [Plan du site](${SITE_URL}/sitemap.xml) : toutes les URL indexables.
 - [Flux RSS des derniers scrutins](${SITE_URL}/flux.xml) : les 50 votes les plus récents, mis à jour chaque jour ouvré.
 - Jumeau Markdown de chaque fiche : ajoutez \`.md\` à l'URL d'une fiche député ou d'un scrutin (ex. \`/deputes/{id}.md\`, \`/votes/{id}.md\`) pour le contenu seul, sans mise en page - définitions et mises en garde incluses. [/methodologie.md](${SITE_URL}/methodologie.md) réunit toutes les définitions de calcul.
-- [Spécification OpenAPI](${API_BASE}/openapi.json) de l'API REST publique, et sa [documentation interactive](${API_BASE}/docs).
+- [Spécification OpenAPI](${API_OPENAPI_URL}) de l'API REST publique, et sa [documentation interactive](${API_DOCS_URL}).
 - CSV - scorecard de tous les députés : \`GET ${API_BASE}/deputies/scorecard.csv\`
 - CSV - historique de vote d'un député : \`GET ${API_BASE}/deputies/{deputy_id}/votes.csv\`
 - CSV - positions des 577 députés sur un scrutin : \`GET ${API_BASE}/votes/{vote_id}/positions.csv\`

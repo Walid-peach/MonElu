@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { API_DOCS_URL } from '@/config/api'
 
 // Shared information architecture for the top nav (desktop dropdowns) and the
 // mobile menu drawer, so both surfaces stay in sync.
@@ -28,8 +29,6 @@ export interface NavSection {
   /** Lay the entries out as a 2-column grid instead of a single column. */
   grid?: boolean
 }
-
-export const API_DOCS_URL = 'https://monelu-production.up.railway.app/docs'
 
 const iconProps = {
   width: 18,
