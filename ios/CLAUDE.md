@@ -48,13 +48,13 @@ The work is tracked under epic #429, one phase epic at a time.
 - `APIDateTranscoder` reads every timestamp shape the API emits (`Z`, `+00:00`, no zone, microseconds); a missing zone means UTC.
 - `RetryMiddleware` retries `429` for any method (honouring `Retry-After`, capped at 10 s) and `502`/`503`/`504` or a dropped connection only for `GET`/`HEAD`.
 - The base URL is `MONELU_API_BASE_URL` in `Configs/App.xcconfig`, never a literal in Swift.
+- `LaunchGate` opens on the cached `GET /app/config` (or `AppConfiguration.defaults` on a first launch), refreshes it, and shows `UpdateRequiredScreen` when `CFBundleShortVersionString` is below `min_ios_version`.
+  Views read the feature switches and caveats from `@Environment(\.appConfiguration)`.
+- `ReferenceData` decodes `data/reference/*.json`, which `MonEluCore` bundles through the symlink `Sources/MonEluCore/Reference`.
 - `ReleaseMiddleware` reads each response's `X-MonElu-Release` header into the `ReleaseRecorder` of the load that made it, and the page store keeps those release ids with the page (#797 names the header the API sends; change `ReleaseMiddleware.header` with it).
 - Fallback discovery (ADR-054 §16, F's fourth rule, #778) never calls the API: `FallbackDiscovery` knows `MONELU_FALLBACK_ORIGINS` from the build on a first launch, fetches the document at `MONELU_ORIGIN_DISCOVERY_URL` from the static site at each launch (`{"fallback_origins": ["https://…"]}`), and keeps the last one it read in Application Support.
   It drops any origin that is not https or shares the API's host, and never fetches a document on the API's host.
   Both settings are empty until the domain (#419) and F (#789) exist; reading through a fallback is F's work, not this one's.
-- `LaunchGate` opens on the cached `GET /app/config` (or `AppConfiguration.defaults` on a first launch), refreshes it, and shows `UpdateRequiredScreen` when `CFBundleShortVersionString` is below `min_ios_version`.
-  Views read the feature switches and caveats from `@Environment(\.appConfiguration)`.
-- `ReferenceData` decodes `data/reference/*.json`, which `MonEluCore` bundles through the symlink `Sources/MonEluCore/Reference`.
 
 ## Building a screen
 
