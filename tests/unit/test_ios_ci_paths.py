@@ -3,9 +3,10 @@ Guards the split between the web checks and the iOS checks (ADR-041 §3, #449).
 
 `ci.yml` skips PRs confined to `ios/`, and `ios.yml` runs only on PRs that can
 affect the app. A filter that drifts fails silently in one of two ways: web
-jobs burn minutes on every Swift change, or - worse - an API change stops
-building the app whose client is generated from it. Both filters are pinned
-here, alongside the deploy filters in test_ios_deploy_isolation.py.
+jobs burn minutes on every Swift change, or - worse - a change to the OpenAPI
+snapshot the app's client is generated from stops building the app. Both
+filters are pinned here, alongside the deploy filters in
+test_ios_deploy_isolation.py.
 """
 
 import fnmatch
@@ -18,7 +19,7 @@ yaml = pytest.importorskip("yaml")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
-IOS_PATHS = ["ios/**", "api/**", "data/reference/**", ".github/workflows/ios.yml"]
+IOS_PATHS = ["ios/**", "data/reference/**", ".github/workflows/ios.yml"]
 
 
 def _triggers(name: str) -> dict:
@@ -66,7 +67,8 @@ def test_ios_workflow_runs_on_prs_that_can_affect_the_app():
     [
         (["ios/MonElu/Sources/RootTabView.swift"], False, True),
         (["frontend/src/app/page.tsx"], True, False),
-        (["api/routers/votes.py"], True, True),
+        (["api/routers/votes.py"], True, False),
+        (["api/routers/votes.py", SNAPSHOT], True, True),
         (["data/reference/groups.json"], True, True),
         (["ios/Project.swift", "frontend/src/lib/api.ts"], True, True),
         # The snapshot's drift test lives in ci.yml, so a hand edit runs it.
@@ -97,10 +99,9 @@ def _jobs() -> dict:
 def test_tests_and_smoke_run_as_parallel_jobs():
     """#469: the smoke flows do not wait for the unit and snapshot tests."""
     jobs = _jobs()
-    assert set(jobs) == {"changes", "test", "smoke"}
+    assert set(jobs) == {"test", "smoke"}
     assert any(step.get("run", "").startswith("make ios-test") for step in jobs["test"]["steps"])
-    assert jobs["smoke"]["needs"] == "changes"
-    assert "test" not in str(jobs["smoke"].get("needs"))
+    assert "needs" not in jobs["smoke"]
 
 
 def test_test_shards_cover_the_app_and_every_package_once():
@@ -116,27 +117,21 @@ def test_test_shards_cover_the_app_and_every_package_once():
     assert 'make ios-test PKG="${{ matrix.targets }}"' in runs
 
 
-def test_only_the_app_shard_saves_the_build_cache():
-    """Without the cache every package compiles its dependencies from scratch
-    (#469). Every Xcode job restores it; only the app test shard saves it, so
-    parallel jobs do not race to save one key."""
-    jobs = _jobs()
-    saves = [s for s in jobs["test"]["steps"] if s.get("uses") == "actions/cache@v4"]
-    restores = [s for s in jobs["test"]["steps"] if s.get("uses") == "actions/cache/restore@v4"]
-    assert [s["if"] for s in saves] == ["matrix.shard == 'app'"]
-    assert [s["if"] for s in restores] == ["matrix.shard != 'app'"]
-    smoke = [step.get("uses", "") for step in jobs["smoke"]["steps"]]
-    assert "actions/cache/restore@v4" in smoke
-    assert "actions/cache@v4" not in smoke
+def test_no_job_restores_a_build_cache():
+    """ADR-055, #756: on the xcode-27 image a 2 GB build cache took 5 to 45
+    minutes to restore, more than the build it saved, and its key never
+    changed, so it was never refreshed. Every job builds from scratch."""
+    for job in _jobs().values():
+        for step in job["steps"]:
+            assert not step.get("uses", "").startswith("actions/cache"), step
 
 
-def test_smoke_runs_only_when_the_app_changed():
-    """The smoke flows hit the production API, so an API-only PR cannot be
-    tested by them; it still builds and tests the app."""
+def test_every_job_fits_its_timeout():
+    """The macOS jobs take about 20 minutes without the cache; the timeout
+    stops a hung Simulator well before the queue behind it grows."""
     jobs = _jobs()
-    assert jobs["smoke"]["if"] == "needs.changes.outputs.app == 'true'"
-    detect = next(step for step in jobs["changes"]["steps"] if step.get("id") == "diff")["run"]
-    assert "^(ios/|data/reference/|\\.github/workflows/ios\\.yml$)" in detect
+    assert jobs["test"]["timeout-minutes"] == 45
+    assert jobs["smoke"]["timeout-minutes"] == 45
 
 
 def test_smoke_is_light_only_on_pull_requests():

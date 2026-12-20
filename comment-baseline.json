@@ -4,7 +4,7 @@
   ".github/workflows/dbt_docs.yml": 1,
   ".github/workflows/deploy.yml": 2,
   ".github/workflows/ingest_prod.yml": 111,
-  ".github/workflows/ios.yml": 47,
+  ".github/workflows/ios.yml": 34,
   ".github/workflows/llm_contract.yml": 20,
   ".github/workflows/summarize_backfill.yml": 49,
   ".pre-commit-config.yaml": 10,

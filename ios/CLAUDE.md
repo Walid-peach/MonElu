@@ -138,13 +138,13 @@ The work is tracked under epic #429, one phase epic at a time.
 
 ## CI
 
-`.github/workflows/ios.yml` runs on every PR touching `ios/`, `api/` or `data/reference/`, and `ci.yml` skips PRs confined to `ios/` - except one touching the OpenAPI snapshot, whose drift test lives in `ci.yml`.
+`.github/workflows/ios.yml` runs on every PR touching `ios/` or `data/reference/`, and `ci.yml` skips PRs confined to `ios/` - except one touching the OpenAPI snapshot, whose drift test lives in `ci.yml`.
+An API-only PR does not run it (ADR-055): an API change the app can see has to refresh the snapshot under `ios/`, and that triggers it.
 It has three parallel Xcode jobs: `test (app)` (the app and MonEluFeatures), `test (packages)` (the other packages) and `smoke` (the Maestro flows).
 The two test shards are listed in the workflow's matrix, and `tests/unit/test_ios_ci_paths.py` fails when a package under `Packages/` is in neither.
-`smoke` runs in light mode only on a PR, since the snapshots already cover dark mode, and in both appearances after a merge; it is skipped when a change touches neither `ios/` nor `data/reference/`, because it runs against the production API.
+`smoke` runs in light mode only on a PR, since the snapshots already cover dark mode, and in both appearances after a merge.
 Every job pins Xcode 27.0 and an iPhone 18 Pro on iOS 27.0, the only combination the snapshot references match; moving to a new Xcode or Simulator means re-recording every snapshot in the same PR.
-Every job restores the build cache and only `test (app)` saves it (#469).
-Restoring costs 5 to 7 minutes, but without it every package compiles its dependencies from scratch and a single test job took 22 to 37 minutes.
+No job uses a build cache (ADR-055, #756): the 2 GB build folder took 5 to 45 minutes to restore on this image, as long as the build it saved.
 When a snapshot fails, the `snapshot-diffs-<shard>` artifact holds the image the test produced and the `xcresult-<shard>` artifact holds the reference, failure and difference images; compare them before re-recording anything.
 
 ## Simulators and parallel worktrees

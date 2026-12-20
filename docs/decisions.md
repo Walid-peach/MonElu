@@ -2710,6 +2710,55 @@ The rest of ADR-029 (donations first, the manual supporter tier, grants) stands;
 
 ---
 
+## ADR-055 - The iOS workflow builds without a cache and leaves API-only PRs to the snapshot (#756)
+
+**Status:** Accepted, 2026-12-20.
+
+### Context
+
+From 2026-12-18 to 2026-12-20 every `ios.yml` run was cancelled: 30 runs in a row, on six open PRs and on `master`.
+Two causes compounded.
+
+- **The build cache had become the slowest step.**
+  Its key hashes only the package manifests, which had not changed since 2026-09-30, so every job got an exact hit and `actions/cache` never saved again.
+  The cache was a 1,966 MB copy of September's build folders.
+  Restoring it took 4 to 5 minutes on 2026-10-01, 7 minutes on 2026-12-05 (run 47575891986), and 20 to 45 minutes on 2026-12-20 (runs 50538664417, 50545180173, 50584152333), where it hit the 45-minute job timeout before any test ran.
+  It no longer saved much either: on 2026-12-05 `test (app)` built and tested for 18 minutes behind the restore, against 7 minutes on 2026-10-01 with a fresh cache, and the 2026-09-30 run without any cache built and tested everything in one 21-minute job.
+- **API-only PRs filled the macOS queue.**
+  `api/**` was in the trigger list because the app's client is generated from the API's spec, so each API PR started three `xcode-27` jobs.
+  Six of the seven PRs blocked on 2026-12-19 changed only the API.
+  macOS jobs share one concurrency limit across the account, so their jobs queued behind each other for one to three hours before they started.
+  The concurrency group `ios-${{ github.ref }}` cancels a superseded run on the same branch only, by design: one PR's push must not cancel another PR's run.
+
+The app reads the API's contract only through the committed snapshot `ios/Packages/MonEluAPI/Sources/MonEluAPI/openapi.json` (ADR-041 §4).
+`tests/unit/test_openapi_snapshot.py` runs in `ci.yml` on every API PR and fails when the API's spec and that snapshot differ.
+An API PR that changes what the app compiles against therefore has to change a file under `ios/`, and that change triggers `ios.yml`.
+An API PR that leaves the snapshot alone changes nothing the app builds, and its runtime behavior against production was never tested here: `smoke` already skipped API-only PRs.
+
+### Decision
+
+1. **`ios.yml` no longer triggers on `api/**`.**
+   Its paths are `ios/**`, `data/reference/**` and the workflow itself, pinned by `tests/unit/test_ios_ci_paths.py`.
+   The guarantee that an API change builds the app now rests on the snapshot drift test, which is what made it true before.
+2. **No build cache.**
+   Every Xcode job builds from scratch; `test_ios_ci_paths.py` fails if a job uses `actions/cache`.
+   A cache that is refreshed would still have to move about 2 GB through a download that has been measured between 5 and 45 minutes on this image, which is the length of a full build.
+3. **The `changes` job goes.**
+   With `api/**` out of the trigger list, every run touches the app, so `smoke` runs on every run.
+4. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, about twice a job's expected length, so a hung Simulator fails before it holds a runner for long.
+
+### Consequences
+
+- An API PR runs `ci.yml` only, and does not wait on macOS runners.
+- An `ios/` PR builds every dependency in each job; the first measured run of this shape is recorded in #756.
+- If the snapshot drift test is ever removed or moved out of `ci.yml`, `api/**` has to come back into `ios.yml`'s paths.
+
+### Would reopen this
+
+A job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for the build folder, or the app starts reading anything from the API that is not in the snapshot.
+
+---
+
 ## Rules for future development sessions
 
 1. Read this file before writing any code
