@@ -136,3 +136,92 @@ def test_pipeline_error_log_does_not_name_the_text(client, caplog, path, target,
     assert caplog.records, "the error is still logged"
     for record in caplog.records:
         assert TYPED_TEXT not in record.getMessage()
+
+
+def test_sentry_envelopes_exclude_private_request_data():
+    import httpx
+    import sentry_sdk
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sentry_sdk.transport import Transport
+
+    envelopes = []
+    attached_body = "privateAttachedBody"
+    attached_query = "q=privateAttachedQuery"
+
+    class Capture(Transport):
+        def capture_envelope(self, envelope):
+            envelopes.append(envelope)
+
+    app = FastAPI()
+
+    def attach_request_data(event, hint):
+        event.setdefault("request", {})["data"] = {"question": attached_body}
+        return event
+
+    @app.post("/boom")
+    async def boom(payload: dict):
+        raise RuntimeError("synthetic failure")
+
+    @app.get("/out")
+    async def outbound():
+        sentry_sdk.get_current_span().set_attribute("http.query", attached_query)
+        transport = httpx.MockTransport(lambda request: httpx.Response(200))
+        async with httpx.AsyncClient(transport=transport) as client:
+            await client.get("https://example.invalid/lookup?q=privateOutbound")
+
+    options = sentry_sdk.get_client().options
+    sdk = sentry_sdk.Client(
+        dsn="https://public@example.invalid/1",
+        transport=Capture(),
+        traces_sample_rate=1.0,
+        **{
+            key: options[key]
+            for key in (
+                "data_collection",
+                "max_request_body_size",
+                "before_send",
+                "before_send_span",
+            )
+        },
+    )
+    with sentry_sdk.isolation_scope() as scope:
+        scope.set_client(sdk)
+        scope.add_event_processor(attach_request_data)
+        try:
+            with TestClient(app, raise_server_exceptions=False) as client:
+                response = client.post(
+                    "/boom?deputies=privateError",
+                    json={"question": "privateQuestion"},
+                    headers={"X-Forwarded-For": "192.0.2.42", "Cookie": "a=privateCookie"},
+                )
+                assert response.status_code == 500
+                assert client.get("/out?deputies=privateInbound").status_code == 200
+        finally:
+            sdk.close()
+
+    items = [item for envelope in envelopes for item in envelope.items]
+    (event,) = [item.get_event() for item in items if item.type == "event"]
+    request = event["request"]
+    assert request["method"] == "POST"
+    assert request["url"] == "http://testserver/boom"
+    assert not {"data", "cookies", "query_string"}.intersection(request)
+    headers = {key.lower(): value for key, value in request["headers"].items()}
+    assert headers["x-forwarded-for"] == headers["cookie"] == "[Filtered]"
+    frames = event["exception"]["values"][-1]["stacktrace"]["frames"]
+    assert frames and all("vars" not in frame for frame in frames)
+
+    spans = [span for item in items if item.type == "span" for span in item.payload.json["items"]]
+    assert {"/out", "GET https://example.invalid/lookup"} <= {span["name"] for span in spans}
+    wire = b"".join(envelope.serialize() for envelope in envelopes)
+    for value in (
+        b"privateError",
+        b"privateQuestion",
+        b"privateCookie",
+        b"192.0.2.42",
+        b"privateInbound",
+        b"privateOutbound",
+        b"privateAttachedBody",
+        b"privateAttachedQuery",
+    ):
+        assert value not in wire

@@ -26,6 +26,7 @@ const searchResult: SearchResult = {
   chunks_retrieved: 3,
   confidence: 'high',
   data_source: 'votes',
+  query_type: 'rag',
   sources: [],
 }
 

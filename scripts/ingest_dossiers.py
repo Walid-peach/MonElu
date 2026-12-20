@@ -9,9 +9,10 @@ The AN only began tagging scrutins with a dossier in March 2026 (ADR-035 §1),
 so four bills in five have no scrutin history before that date, while the acte
 tree is complete from the start of the legislature.
 
-Refresh is upsert-only, as everywhere else (CLAUDE.md decision 8): every touched
-row is stamped with `last_seen_at`, nothing is ever deleted, and an acte that
-vanishes from the export keeps its stale stamp for readers to filter out.
+Refresh is upsert-only, as everywhere else (ADR-053 decision 8): every touched
+row is stamped with `last_seen_at` and `last_seen_run_id`, nothing is ever
+deleted, and an acte that vanishes from the export keeps its stale run id for
+readers to filter out.
 
 The whole run - ~2 900 dossier upserts, ~21 000 acte upserts and the has_scrutins
 recompute - commits as a single transaction. That is deliberate and not an
@@ -40,8 +41,10 @@ from dotenv import load_dotenv
 
 try:
     from scripts._http import SKIP_RATE_THRESHOLD, connect_with_retry, download_with_retry
+    from scripts._runs import run_alone
 except ImportError:  # running as a plain file: python scripts/ingest_dossiers.py
     from _http import SKIP_RATE_THRESHOLD, connect_with_retry, download_with_retry
+    from _runs import run_alone
 
 load_dotenv()
 
@@ -456,12 +459,12 @@ INSERT INTO dossiers (
     dossier_uid, legislature, titre, titre_chemin,
     procedure_code, procedure_label, initiateur,
     status, status_label, current_stage, parcours_start, parcours_end,
-    last_seen_at, ingested_at, changed_at
+    last_seen_at, last_seen_run_id, ingested_at, changed_at
 ) VALUES (
     %(dossier_uid)s, %(legislature)s, %(titre)s, %(titre_chemin)s,
     %(procedure_code)s, %(procedure_label)s, %(initiateur)s,
     %(status)s, %(status_label)s, %(current_stage)s, %(parcours_start)s, %(parcours_end)s,
-    NOW(), NOW(), NOW()
+    NOW(), %(run_id)s, NOW(), NOW()
 )
 ON CONFLICT (dossier_uid) DO UPDATE SET
     legislature     = EXCLUDED.legislature,
@@ -476,6 +479,7 @@ ON CONFLICT (dossier_uid) DO UPDATE SET
     parcours_start  = EXCLUDED.parcours_start,
     parcours_end    = EXCLUDED.parcours_end,
     last_seen_at    = NOW(),
+    last_seen_run_id = EXCLUDED.last_seen_run_id,
     ingested_at     = NOW(),
     -- `has_scrutins` is absent on purpose: it is recomputed from `votes` at the
     -- end of the run (ADR-035 §6), not carried in the export.
@@ -498,11 +502,11 @@ UPSERT_ACTE_SQL = """
 INSERT INTO dossier_actes (
     dossier_uid, acte_uid, parent_uid, depth, ordinal,
     code_acte, acte_type, libelle, date_acte, statut_label, organe_ref,
-    last_seen_at, ingested_at, changed_at
+    last_seen_at, last_seen_run_id, ingested_at, changed_at
 ) VALUES (
     %(dossier_uid)s, %(acte_uid)s, %(parent_uid)s, %(depth)s, %(ordinal)s,
     %(code_acte)s, %(acte_type)s, %(libelle)s, %(date_acte)s, %(statut_label)s, %(organe_ref)s,
-    NOW(), NOW(), NOW()
+    NOW(), %(run_id)s, NOW(), NOW()
 )
 ON CONFLICT (dossier_uid, acte_uid) DO UPDATE SET
     parent_uid   = EXCLUDED.parent_uid,
@@ -515,6 +519,7 @@ ON CONFLICT (dossier_uid, acte_uid) DO UPDATE SET
     statut_label = EXCLUDED.statut_label,
     organe_ref   = EXCLUDED.organe_ref,
     last_seen_at = NOW(),
+    last_seen_run_id = EXCLUDED.last_seen_run_id,
     ingested_at  = NOW(),
     changed_at   = CASE WHEN (
                      dossier_actes.parent_uid, dossier_actes.depth, dossier_actes.ordinal,
@@ -546,8 +551,14 @@ WHERE d.dossier_uid = computed.dossier_uid
 """
 
 
-def upsert_dossiers(dossier_rows: list[dict], acte_rows: list[dict]) -> int:
-    """Upsert both tables and recompute has_scrutins. Returns the flipped count."""
+def upsert_dossiers(dossier_rows: list[dict], acte_rows: list[dict], run_id: int) -> int:
+    """Upsert both tables and recompute has_scrutins. Returns the flipped count.
+
+    Every row is stamped with `run_id`, the run that saw it: a bill page shows
+    an acte only when the run that last saw its dossier saw it too.
+    """
+    dossier_rows = [{**row, "run_id": run_id} for row in dossier_rows]
+    acte_rows = [{**row, "run_id": run_id} for row in acte_rows]
     conn = connect_with_retry(DATABASE_URL)
     try:
         with conn:
@@ -586,16 +597,32 @@ def main() -> None:
         default=None,
         help="Path to an already-downloaded Dossiers_Legislatifs.json.zip (skips the download).",
     )
+    parser.add_argument(
+        "--run-id",
+        type=int,
+        default=None,
+        help="The ingestion run this step belongs to. Without it the step is a run of its own.",
+    )
     args = parser.parse_args()
 
     if not DATABASE_URL:
         raise EnvironmentError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
 
-    log.info("=== Starting dossier ingestion ===")
-    dossiers = fetch_all_dossiers(zip_path=args.zip_path)
-    dossier_rows, acte_rows = parse_dossiers(dossiers)
-    upsert_dossiers(dossier_rows, acte_rows)
-    log.info("=== Dossier ingestion finished ===")
+    def ingest(run_id: int) -> None:
+        log.info("=== Starting dossier ingestion (run %d) ===", run_id)
+        dossiers = fetch_all_dossiers(zip_path=args.zip_path)
+        dossier_rows, acte_rows = parse_dossiers(dossiers)
+        upsert_dossiers(dossier_rows, acte_rows, run_id)
+        log.info("=== Dossier ingestion finished ===")
+
+    if args.run_id is not None:
+        ingest(args.run_id)
+        return
+    conn = connect_with_retry(DATABASE_URL)
+    try:
+        run_alone(conn, __file__, None, ingest)
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

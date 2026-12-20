@@ -1,0 +1,67 @@
+{
+  "output": "sample",
+  "scenes": [
+    {
+      "layout": "bar",
+      "label": "The audit",
+      "min_dur": 4.6,
+      "title": [
+        "<span class=\"o\">42%</span> of the file",
+        "was redundant."
+      ],
+      "parts": [
+        {
+          "name": "Already a test",
+          "value": 42,
+          "display": "42%"
+        },
+        {
+          "name": "Everything else",
+          "value": 58,
+          "display": "58%",
+          "color": "rule"
+        }
+      ],
+      "inside": "42%",
+      "at": {
+        "build": 0,
+        "pulse": [
+          0,
+          2.4
+        ]
+      }
+    },
+    {
+      "layout": "dots",
+      "label": "The proof",
+      "min_dur": 3.8,
+      "title": [
+        "<span class=\"o\">108</span> tests.",
+        "All green."
+      ],
+      "rows": 9,
+      "cols": 12,
+      "caption": "108 hidden tests · every version",
+      "at": {
+        "fill": 0,
+        "chime": 1
+      }
+    },
+    {
+      "layout": "arrow-pill",
+      "label": "The lesson",
+      "min_dur": 4.4,
+      "title": [
+        "The lesson:",
+        "<span class=\"o\">fail the build.</span>"
+      ],
+      "pill": "build fails",
+      "icon": "x",
+      "sound": "buzz",
+      "at": {
+        "arrow": 1,
+        "pill": 2
+      }
+    }
+  ]
+}

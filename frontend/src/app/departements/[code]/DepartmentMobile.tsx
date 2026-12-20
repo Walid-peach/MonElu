@@ -5,7 +5,7 @@ import { groupSlug } from '@/lib/groups'
 import { DeputyAvatar } from '@/components/DeputyAvatar'
 import { PhonePageHeader, PhoneSection, ResultBadge, SplitBar, StatTile, cardClass } from '@/components/phone/kit'
 
-function circoNumber(circonscription: string | null): number | null {
+function circoNumber(circonscription: string | null | undefined): number | null {
   if (!circonscription) return null
   const n = parseInt(circonscription, 10)
   return Number.isNaN(n) ? null : n

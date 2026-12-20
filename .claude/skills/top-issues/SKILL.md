@@ -1,6 +1,7 @@
 ---
 name: top-issues
 description: Surfaces the top 10 GitHub issues to attack next, ranked by effort vs impact, with a separate section for issues that need manual/external setup before code can start. Use as /top-issues, or /top-issues filter to scope by milestone, label, or priority (e.g. /top-issues frontend, /top-issues M2).
+disable-model-invocation: true
 ---
 
 Triage the open MonÉlu backlog in GitHub and hand back a ranked shortlist to attack next - not a full backlog dump, a decision aid.

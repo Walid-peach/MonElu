@@ -19,6 +19,7 @@ from api import db
 from api.main import app
 from api.routers.groups import SQL_GROUP_VOTES
 from scripts.ingest_dossiers import UPSERT_DOSSIER_SQL
+from tests.integration.conftest import DOSSIERS_STEP, ingestion_run
 
 GROUP = "/groups/rassemblement-national"
 DEPARTMENT = "/departments/83"
@@ -44,6 +45,7 @@ def seeded(db_conn):
                 "current_stage": "AN1",
                 "parcours_start": "2026-04-01",
                 "parcours_end": "2026-06-01",
+                "run_id": ingestion_run(cur, DOSSIERS_STEP),
             },
         )
         cur.execute("UPDATE dossiers SET has_scrutins = TRUE WHERE dossier_uid = %s", (LOI,))

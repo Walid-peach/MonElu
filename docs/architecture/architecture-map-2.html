@@ -1,0 +1,3064 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MonÉlu — Interactive Visual Architecture Map</title>
+  <style>
+    :root {
+      /* Surface & Ink — Editorial Light Theme */
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f1f4f8;
+      --surface-elevated: #ffffff;
+      --border: #dce2ea;
+      --border-strong: #c2ccd8;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-subtle: #64748b;
+
+      /* Layer Color Coding */
+      --web: #0284c7;
+      --web-bg: #e0f2fe;
+      --web-border: #38bdf8;
+      --ios: #4f46e5;
+      --ios-bg: #eef2ff;
+      --ios-border: #818cf8;
+      --backend: #059669;
+      --backend-bg: #d1fae5;
+      --backend-border: #34d399;
+      --storage: #d97706;
+      --storage-bg: #fef3c7;
+      --storage-border: #fbbf24;
+      --gap: #e11d48;
+      --gap-bg: #ffe4e6;
+      --gap-border: #fb7185;
+
+      /* Shadows & Radii */
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --surface-elevated: #172033;
+      --border: #243044;
+      --border-strong: #364761;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-subtle: #64748b;
+
+      --web: #38bdf8;
+      --web-bg: #0c2a3e;
+      --web-border: #0284c7;
+      --ios: #a5b4fc;
+      --ios-bg: #1e1b4b;
+      --ios-border: #6366f1;
+      --backend: #34d399;
+      --backend-bg: #063026;
+      --backend-border: #10b981;
+      --storage: #fbbf24;
+      --storage-bg: #3b2406;
+      --storage-border: #d97706;
+      --gap: #fda4af;
+      --gap-bg: #3f0e1c;
+      --gap-border: #f43f5e;
+
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sticky Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0d1f3c 0%, #0284c7 55%, #059669 100%);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .commit-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 999px;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .legend-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+    .legend-chip .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    .chip-web { background: var(--web-bg); color: var(--web); border-color: var(--web-border); }
+    .chip-web .dot { background: var(--web); }
+    .chip-ios { background: var(--ios-bg); color: var(--ios); border-color: var(--ios-border); }
+    .chip-ios .dot { background: var(--ios); }
+    .chip-backend { background: var(--backend-bg); color: var(--backend); border-color: var(--backend-border); }
+    .chip-backend .dot { background: var(--backend); }
+    .chip-storage { background: var(--storage-bg); color: var(--storage); border-color: var(--storage-border); }
+    .chip-storage .dot { background: var(--storage); }
+    .chip-gap { background: var(--gap-bg); color: var(--gap); border-color: var(--gap-border); }
+    .chip-gap .dot { background: var(--gap); }
+
+    .btn {
+      appearance: none;
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .btn:hover { background: var(--surface); border-color: var(--border-strong); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: #0d1f3c;
+      color: #ffffff;
+      border-color: #0d1f3c;
+    }
+    html[data-theme="dark"] .btn-primary {
+      background: #0284c7;
+      border-color: #0284c7;
+    }
+
+    /* Main Workspace Layout */
+    .shell {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr) 360px;
+      min-height: calc(100vh - 59px);
+    }
+    .shell.inspector-collapsed {
+      grid-template-columns: 248px minmax(0, 1fr) 0px;
+    }
+
+    /* Left Sticky Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 59px;
+      height: calc(100vh - 59px);
+      overflow-y: auto;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .nav-section-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-subtle);
+      padding: 0 10px 6px;
+    }
+    .tab-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 9px 10px;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-bottom: 4px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .tab-btn:hover { background: var(--surface-alt); }
+    .tab-btn.active {
+      background: var(--surface-alt);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+    .tab-btn-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .tab-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .tab-btn-desc {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 0 4px;
+    }
+    .metric-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .metric-val {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .metric-lbl {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .sidebar-note {
+      margin-top: auto;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .sidebar-note code {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--gap);
+    }
+
+    /* Center Stage */
+    .stage {
+      padding: 20px 24px 48px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .offline-banner {
+      display: none;
+      background: var(--storage-bg);
+      color: var(--text);
+      border: 1px solid var(--storage-border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 12.5px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .offline-banner.visible { display: flex; }
+
+    .view-panel { display: none; flex-direction: column; gap: 16px; }
+    .view-panel.active { display: flex; }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .panel-header h2 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .panel-header p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      max-width: 78ch;
+    }
+
+    .subtabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .subtab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .subtab-btn.active {
+      background: var(--text);
+      color: var(--surface);
+      border-color: var(--text);
+    }
+
+    /* Interactive Diagram Viewport */
+    .diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .diagram-card.is-fullscreen {
+      position: fixed;
+      inset: 14px;
+      z-index: 300;
+      box-shadow: var(--shadow-md);
+    }
+    .diagram-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .diagram-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .diagram-hint {
+      font-size: 11.5px;
+      color: var(--text-subtle);
+      font-weight: 500;
+    }
+    .zoom-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .zoom-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: var(--mono);
+    }
+    .zoom-btn:hover { border-color: var(--border-strong); }
+    .zoom-readout {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      min-width: 44px;
+      text-align: center;
+    }
+
+    .diagram-viewport {
+      position: relative;
+      height: 540px;
+      overflow: hidden;
+      cursor: grab;
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 20px 20px;
+      user-select: none;
+    }
+    .diagram-card.is-fullscreen .diagram-viewport {
+      height: calc(100vh - 82px);
+    }
+    .diagram-viewport:active { cursor: grabbing; }
+    .diagram-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      padding: 28px;
+      min-width: 100%;
+    }
+    .diagram-canvas svg {
+      max-width: none !important;
+      height: auto;
+      display: block;
+    }
+    .diagram-canvas .node,
+    .diagram-canvas .cluster,
+    .diagram-canvas g.entityBox {
+      cursor: pointer;
+    }
+    .diagram-canvas .node:hover rect,
+    .diagram-canvas .node:hover polygon,
+    .diagram-canvas .node:hover path {
+      filter: brightness(0.95);
+    }
+
+    /* Quick Node Directory inside each tab */
+    .quick-nodes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      align-items: center;
+    }
+    .quick-nodes-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-subtle);
+      margin-right: 4px;
+    }
+    .node-pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.15s;
+    }
+    .node-pill:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+    .node-pill.selected { outline: 2px solid var(--web); outline-offset: 1px; }
+    .node-pill[data-layer="web"] { border-color: var(--web-border); background: var(--web-bg); color: var(--web); }
+    .node-pill[data-layer="ios"] { border-color: var(--ios-border); background: var(--ios-bg); color: var(--ios); }
+    .node-pill[data-layer="backend"] { border-color: var(--backend-border); background: var(--backend-bg); color: var(--backend); }
+    .node-pill[data-layer="storage"] { border-color: var(--storage-border); background: var(--storage-bg); color: var(--storage); }
+    .node-pill[data-layer="gap"] { border-color: var(--gap-border); background: var(--gap-bg); color: var(--gap); }
+
+    /* Offline Fallback Visual Graph */
+    .fallback-graph {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 20px;
+      max-width: 1100px;
+    }
+    .fallback-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .fallback-col h4 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-subtle);
+    }
+    .fallback-node {
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 7px;
+      padding: 7px 9px;
+      margin-bottom: 7px;
+      font-size: 12px;
+      background: var(--surface-alt);
+      cursor: pointer;
+    }
+    .fallback-node[data-layer="web"] { border-left-color: var(--web); }
+    .fallback-node[data-layer="ios"] { border-left-color: var(--ios); }
+    .fallback-node[data-layer="backend"] { border-left-color: var(--backend); }
+    .fallback-node[data-layer="storage"] { border-left-color: var(--storage); }
+    .fallback-node[data-layer="gap"] { border-left-color: var(--gap); }
+    .fallback-node small { display: block; color: var(--text-muted); font-size: 11px; }
+
+    .source-drawer {
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+      padding: 8px 12px;
+    }
+    .source-drawer summary {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .source-drawer pre {
+      margin: 8px 0 0;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--text);
+    }
+
+    /* Tables & Mismatch Matrix */
+    .card-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-section h3 {
+      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 800;
+    }
+    .card-section .section-sub {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .filter-input {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--text);
+      min-width: 220px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-subtle);
+      background: var(--surface-alt);
+    }
+    td code {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+      word-break: break-word;
+    }
+    .sev-tag {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .sev-drift { background: var(--gap-bg); color: var(--gap); border: 1px solid var(--gap-border); }
+    .sev-rename { background: var(--storage-bg); color: var(--storage); border: 1px solid var(--storage-border); }
+    .sev-drop { background: var(--ios-bg); color: var(--ios); border: 1px solid var(--ios-border); }
+    .sev-missing { background: var(--web-bg); color: var(--web); border: 1px solid var(--web-border); }
+
+    .callout-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--backend);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+    .callout.web { border-left-color: var(--web); }
+    .callout.ios { border-left-color: var(--ios); }
+    .callout.storage { border-left-color: var(--storage); }
+    .callout.gap { border-left-color: var(--gap); }
+    .callout h4 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .callout p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Right Sticky Inspector Drawer */
+    .inspector {
+      position: sticky;
+      top: 59px;
+      height: calc(100vh - 59px);
+      overflow-y: auto;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: opacity 0.15s;
+    }
+    .shell.inspector-collapsed .inspector {
+      padding: 0;
+      overflow: hidden;
+      border-left: none;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .inspector-head h3 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-subtle);
+    }
+    .detail-title {
+      margin: 4px 0 4px;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+    .detail-summary {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .detail-group {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .detail-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-subtle);
+      margin-bottom: 6px;
+    }
+    .detail-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .detail-list li {
+      font-size: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: var(--mono);
+      word-break: break-word;
+    }
+    .detail-list.prose li {
+      font-family: var(--sans);
+      color: var(--text);
+    }
+    .inferred-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--gap-bg);
+      color: var(--gap);
+      border: 1px solid var(--gap-border);
+    }
+    .verified-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--backend-bg);
+      color: var(--backend);
+      border: 1px solid var(--backend-border);
+    }
+
+    .inspector-search {
+      width: 100%;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .catalog-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .catalog-item {
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 6px 8px;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .catalog-item:hover { background: var(--surface-alt); border-color: var(--border); }
+    .catalog-item.active { background: var(--surface-alt); border-color: var(--border-strong); font-weight: 700; }
+
+    /* Responsive */
+    @media (max-width: 1180px) {
+      .shell { grid-template-columns: 220px minmax(0, 1fr); }
+      .inspector {
+        position: static;
+        height: auto;
+        grid-column: 1 / -1;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+      .shell.inspector-collapsed { grid-template-columns: 220px minmax(0, 1fr); }
+      .shell.inspector-collapsed .inspector { display: none; }
+    }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .diagram-viewport { height: 420px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">MÉ</div>
+      <div>
+        <h1>MonÉlu — Interactive Architecture Map</h1>
+        <div class="brand-sub">
+          <span>Full-Stack Read-Only Codebase Audit</span>
+          <span class="commit-pill">master @ 9a845207</span>
+          <span class="commit-pill">FastAPI · Next.js 15 · SwiftUI (iOS 17) · Supabase</span>
+        </div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="legend-strip" aria-label="Color legend">
+        <span class="legend-chip chip-web"><span class="dot"></span>Web</span>
+        <span class="legend-chip chip-ios"><span class="dot"></span>iOS</span>
+        <span class="legend-chip chip-backend"><span class="dot"></span>Backend / Network</span>
+        <span class="legend-chip chip-storage"><span class="dot"></span>Storage / External</span>
+        <span class="legend-chip chip-gap"><span class="dot"></span>Gap / Planned / Drift</span>
+      </div>
+      <button class="btn" id="toggleInspectorBtn" title="Toggle right-hand details inspector">Inspector</button>
+      <button class="btn" id="themeToggleBtn" title="Switch light / dark theme">Dark Mode</button>
+    </div>
+  </header>
+
+  <div class="shell" id="appShell">
+    <!-- Sticky Sidebar Navigation -->
+    <aside class="sidebar" aria-label="Architecture views">
+      <div>
+        <div class="nav-section-title">Architecture Views</div>
+        <button class="tab-btn active" data-tab="topology">
+          <span class="tab-btn-head"><span>1. System &amp; Network</span><span class="tab-badge">flowchart</span></span>
+          <span class="tab-btn-desc">Clients, Edge, Auth, API, DBs, Caches &amp; 3rd-party APIs</span>
+        </button>
+        <button class="tab-btn" data-tab="sequence">
+          <span class="tab-btn-head"><span>2. Request &amp; Auth Flow</span><span class="tab-badge">sequence</span></span>
+          <span class="tab-btn-desc">Auth/Token lifecycle, RLS writes, ISR reads &amp; RAG verify</span>
+        </button>
+        <button class="tab-btn" data-tab="web">
+          <span class="tab-btn-head"><span>3. Web App (Next.js)</span><span class="tab-badge">frontend/</span></span>
+          <span class="tab-btn-desc">App Router, Pages/Islands, Stores, API Client &amp; Storage</span>
+        </button>
+        <button class="tab-btn" data-tab="ios">
+          <span class="tab-btn-head"><span>4. iOS App (SwiftUI)</span><span class="tab-badge">ios/</span></span>
+          <span class="tab-btn-desc">5 SwiftPM packages, @Observable VMs, OpenAPI &amp; Persistence</span>
+        </button>
+        <button class="tab-btn" data-tab="erd">
+          <span class="tab-btn-head"><span>5. ER &amp; Data Models</span><span class="tab-badge">erDiagram</span></span>
+          <span class="tab-btn-desc">Postgres + dbt + RLS tables &amp; cross-client DTO drift</span>
+        </button>
+      </div>
+
+      <div>
+        <div class="nav-section-title">Verified Codebase Scope</div>
+        <div class="metrics-grid">
+          <div class="metric-card"><div class="metric-val">18</div><div class="metric-lbl">API Routers</div></div>
+          <div class="metric-card"><div class="metric-val">24</div><div class="metric-lbl">SQL Migrations</div></div>
+          <div class="metric-card"><div class="metric-val">59</div><div class="metric-lbl">Web Client Islands</div></div>
+          <div class="metric-card"><div class="metric-val">15</div><div class="metric-lbl">iOS Feature Modules</div></div>
+        </div>
+      </div>
+
+      <div class="sidebar-note">
+        <strong>Audit Convention</strong><br />
+        Every file path, endpoint, table, and DTO field was verified directly in the repo. Any architectural piece documented in ADRs or inferred rather than wired in runtime code is explicitly marked <code>[inferred]</code>.
+      </div>
+    </aside>
+
+    <!-- Center Main Stage -->
+    <main class="stage">
+      <div class="offline-banner" id="offlineBanner" role="status">
+        <div>
+          <strong>Offline / CDN Fallback Mode Active:</strong> External Mermaid CDN was unreachable or blocked. Rendering built-in interactive architecture cards + raw Mermaid source below.
+        </div>
+        <button class="btn" id="retryCdnBtn">Retry Mermaid</button>
+      </div>
+
+      <!-- TAB 1: HIGH-LEVEL SYSTEM & NETWORK TOPOLOGY -->
+      <section class="view-panel active" id="panel-topology">
+        <div class="panel-header">
+          <div>
+            <h2>1. High-Level System &amp; Network Topology</h2>
+            <p>
+              End-to-end production topology spanning Vercel (Next.js 15 + PWA), native iOS 17+ SwiftUI app, Railway (FastAPI + Uvicorn + RAG), Supabase (PostgreSQL + pgvector + GoTrue Auth + Supavisor pooler), GitHub Actions daily batch ingestion/dbt pipelines, and privacy-isolated French government geocoding APIs.
+            </p>
+          </div>
+        </div>
+
+        <div class="diagram-card" data-diagram="topology">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>System &amp; Protocol Topology (<code>flowchart LR</code>)</span>
+              <span class="diagram-hint">Drag to pan · Scroll / buttons to zoom · Click nodes or pills to inspect</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-canvas" id="canvas-topology"></div>
+          </div>
+          <div class="quick-nodes">
+            <span class="quick-nodes-label">Inspect Node:</span>
+            <button class="node-pill" data-node="web_client" data-layer="web">Web Client &amp; PWA</button>
+            <button class="node-pill" data-node="vercel_edge" data-layer="web">Vercel Edge / ISR</button>
+            <button class="node-pill" data-node="ios_client" data-layer="ios">iOS App (SwiftUI)</button>
+            <button class="node-pill" data-node="fastapi_gw" data-layer="backend">Railway FastAPI</button>
+            <button class="node-pill" data-node="rag_engine" data-layer="backend">RAG &amp; Verify Chain</button>
+            <button class="node-pill" data-node="supabase_auth" data-layer="gap">Supabase Auth (JWKS)</button>
+            <button class="node-pill" data-node="supabase_pg" data-layer="storage">Supabase Postgres + RLS</button>
+            <button class="node-pill" data-node="gh_actions" data-layer="storage">GitHub Actions + dbt</button>
+            <button class="node-pill" data-node="llm_apis" data-layer="storage">Groq &amp; OpenAI APIs</button>
+            <button class="node-pill" data-node="geo_apis" data-layer="storage">BAN &amp; geo.api.gouv.fr</button>
+          </div>
+          <details class="source-drawer">
+            <summary>View / Copy Mermaid Source</summary>
+            <pre id="src-topology"></pre>
+          </details>
+        </div>
+
+        <div class="callout-grid">
+          <div class="callout web">
+            <h4>No Reverse-Proxy API Gateway on Web</h4>
+            <p>Both SSR Server Components and browser clients fetch <code>NEXT_PUBLIC_API_URL</code> (<code>monelu-production.up.railway.app</code>) directly over HTTPS REST. Next.js Route Handlers only proxy AN portraits (<code>/api/portraits/[id]</code>), oEmbed, AASA, and CI ISR purges (<code>/api/revalidate</code>).</p>
+          </div>
+          <div class="callout">
+            <h4>Dual Postgres Connection Pools + Supavisor</h4>
+            <p><code>api/db.py</code> separates the owner pool (<code>DATABASE_URL</code>, autocommit, <code>SET LOCAL statement_timeout='5s'</code>) from the lazy restricted account pool (<code>ACCOUNT_DATABASE_URL</code>, <code>monelu_app_user</code>, <code>NOBYPASSRLS</code>, <code>SET LOCAL app.user_id</code>).</p>
+          </div>
+          <div class="callout gap">
+            <h4>Auth Backend Shipped · Clients Not Wired Yet</h4>
+            <p>FastAPI enforces Supabase ES256/RS256 JWKS verification + 17 <code>/account/*</code> RLS routes, and iOS OpenAPI already generated those client methods — but <code>MonEluAccount</code> is an empty stub (#434) and Web has zero Supabase/auth code yet.</p>
+          </div>
+          <div class="callout storage">
+            <h4>Privacy-Isolated Geocoding (ADR-047)</h4>
+            <p>Both Web and iOS call IGN BAN (<code>data.geopf.fr</code>) and <code>geo.api.gouv.fr</code> directly from the user's device (iOS uses ephemeral URLSession; Web Sentry scrubs query strings), sending only WGS84 <code>(lat, lon)</code> to <code>POST /circonscriptions/locate</code>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: END-TO-END REQUEST & AUTH SEQUENCE -->
+      <section class="view-panel" id="panel-sequence">
+        <div class="panel-header">
+          <div>
+            <h2>2. End-to-End Request &amp; Auth Sequences</h2>
+            <p>
+              Step-by-step protocol sequences across Web, iOS, FastAPI, Supabase Auth, external LLM/Geo APIs, and PostgreSQL. Switch between the <strong>Auth &amp; Account RLS Write</strong> flow (ADR-040/041) and the <strong>Live Primary Read / AI Verification Write</strong> flow.
+            </p>
+          </div>
+          <div class="subtabs" role="tablist">
+            <button class="subtab-btn active" data-subtab="seq-auth">A. Login, Token Refresh &amp; Account Write</button>
+            <button class="subtab-btn" data-subtab="seq-primary">B. Primary Read (ISR/Cache) &amp; Verify/RAG Write</button>
+          </div>
+        </div>
+
+        <div class="diagram-card" data-diagram="seqAuth" id="card-seq-auth">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Auth, Token Refresh &amp; Authenticated Write (<code>sequenceDiagram</code>)</span>
+              <span class="diagram-hint">Backend verified in code · Client OTP/Refresh marked [inferred · ADR-040/041]</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-canvas" id="canvas-seqAuth"></div>
+          </div>
+          <div class="quick-nodes">
+            <span class="quick-nodes-label">Inspect Step Components:</span>
+            <button class="node-pill" data-node="supabase_auth" data-layer="gap">Supabase GoTrue &amp; JWKS</button>
+            <button class="node-pill" data-node="account_auth" data-layer="backend">api/account_auth.py</button>
+            <button class="node-pill" data-node="account_router" data-layer="backend">api/routers/account.py</button>
+            <button class="node-pill" data-node="db_pools" data-layer="storage">Dual DB Pools &amp; RLS</button>
+            <button class="node-pill" data-node="ios_account" data-layer="gap">MonEluAccount (Stub)</button>
+          </div>
+          <details class="source-drawer">
+            <summary>View / Copy Mermaid Source</summary>
+            <pre id="src-seqAuth"></pre>
+          </details>
+        </div>
+
+        <div class="diagram-card" data-diagram="seqPrimary" id="card-seq-primary" style="display:none;">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Live Public Read (ISR / iOS Cache) &amp; Fact-Check Write (<code>sequenceDiagram</code>)</span>
+              <span class="diagram-hint">100% live in production across Web, iOS, FastAPI, OpenAI, Groq &amp; Postgres</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-canvas" id="canvas-seqPrimary"></div>
+          </div>
+          <div class="quick-nodes">
+            <span class="quick-nodes-label">Inspect Step Components:</span>
+            <button class="node-pill" data-node="web_api_client" data-layer="web">frontend/src/lib/api.ts</button>
+            <button class="node-pill" data-node="ios_network" data-layer="ios">MonEluAPI + LoadCache</button>
+            <button class="node-pill" data-node="rag_engine" data-layer="backend">RAG &amp; Verify Chain</button>
+            <button class="node-pill" data-node="revalidate_api" data-layer="web">POST /api/revalidate</button>
+            <button class="node-pill" data-node="llm_apis" data-layer="storage">OpenAI + Groq</button>
+          </div>
+          <details class="source-drawer">
+            <summary>View / Copy Mermaid Source</summary>
+            <pre id="src-seqPrimary"></pre>
+          </details>
+        </div>
+      </section>
+
+      <!-- TAB 3: WEB APP ARCHITECTURE GRAPH -->
+      <section class="view-panel" id="panel-web">
+        <div class="panel-header">
+          <div>
+            <h2>3. Web App Architecture Graph (<code>frontend/</code>)</h2>
+            <p>
+              Next.js 15 App Router architecture showing Routing &amp; BFF Route Handlers → Server Pages &amp; 59 Client Islands → External Stores / Reducers / SWR → Typed API Client &amp; Cache Tag Revalidation → Local Browser Storage &amp; Workbox PWA Service Worker.
+            </p>
+          </div>
+        </div>
+
+        <div class="diagram-card" data-diagram="web">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Web Layer Dependency Graph (<code>flowchart TD</code>)</span>
+              <span class="diagram-hint">Routing → Pages/Components → State/Store → API Client → Local Storage</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-canvas" id="canvas-web"></div>
+          </div>
+          <div class="quick-nodes">
+            <span class="quick-nodes-label">Inspect Layer:</span>
+            <button class="node-pill" data-node="web_routing" data-layer="web">Next.js App Router &amp; Config</button>
+            <button class="node-pill" data-node="web_bff" data-layer="web">Route Handlers &amp; Machine APIs</button>
+            <button class="node-pill" data-node="web_pages" data-layer="web">SSR Pages &amp; Client Islands</button>
+            <button class="node-pill" data-node="web_state" data-layer="web">State, Stores &amp; SWR</button>
+            <button class="node-pill" data-node="web_api_client" data-layer="web">lib/api.ts &amp; Cache Tags</button>
+            <button class="node-pill" data-node="web_storage" data-layer="storage">localStorage / SW / Zero Cookies</button>
+          </div>
+          <details class="source-drawer">
+            <summary>View / Copy Mermaid Source</summary>
+            <pre id="src-web"></pre>
+          </details>
+        </div>
+
+        <div class="card-section">
+          <h3>Web Browser Storage &amp; Caching Key Inventory</h3>
+          <p class="section-sub">Verified across <code>frontend/src/</code> — zero <code>document.cookie</code> reads/writes and zero auth tokens stored in the browser.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Store</th><th>Key / Mechanism</th><th>Source File</th><th>Purpose &amp; Notes</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>localStorage</code></td><td><code>monelu-theme</code></td><td><code>frontend/src/lib/theme.ts</code></td><td><code>'light' | 'dark'</code> read synchronously in <code>&lt;head&gt;</code> before first paint; synced via <code>useSyncExternalStore</code>.</td></tr>
+                <tr><td><code>localStorage</code></td><td><code>monelu-followed-deputy</code></td><td><code>frontend/src/lib/mon-depute.ts</code></td><td>Single followed <code>deputy_id</code> (e.g. <code>PA720892</code>). <em>Diverges from iOS (up to 10 deputies).</em></td></tr>
+                <tr><td><code>localStorage</code></td><td><code>monelu-last-seen-${id}</code></td><td><code>frontend/src/lib/mon-depute.ts</code></td><td>ISO timestamp for "since last visit" diff on <code>/mon-depute</code>.</td></tr>
+                <tr><td><code>localStorage</code></td><td><code>monelu-conversations</code></td><td><code>frontend/src/app/chat/ChatClient.tsx</code></td><td>Up to 50 JSON <code>StoredConv</code> Q&amp;A / Verify threads.</td></tr>
+                <tr><td><code>localStorage</code></td><td><code>monelu-menu-seen</code></td><td><code>frontend/src/components/BottomNav.tsx</code></td><td><code>'1'</code> clears the mobile menu install badge dot.</td></tr>
+                <tr><td><code>sessionStorage</code></td><td><code>monelu-install-event-*</code></td><td><code>frontend/src/lib/installEvents.ts</code></td><td>Deduplicates <code>standalone_visit</code> and <code>install_prompt_available</code> telemetry per tab session.</td></tr>
+                <tr><td><code>Next.js ISR</code></td><td><code>revalidate = 86400</code> + tags</td><td><code>frontend/src/lib/cacheTags.ts</code></td><td>24h site-wide floor set by root-layout <code>FreshnessBadge</code> (<code>/health/</code>); purged on-demand via <code>POST /api/revalidate</code>.</td></tr>
+                <tr><td><code>Service Worker</code></td><td><code>@ducanh2912/next-pwa</code></td><td><code>frontend/next.config.mjs</code></td><td>Frontend nav caching + offline fallback page <code>/~offline</code>; disabled in dev.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: iOS APP ARCHITECTURE GRAPH -->
+      <section class="view-panel" id="panel-ios">
+        <div class="panel-header">
+          <div>
+            <h2>4. iOS App Architecture Graph (<code>ios/</code>)</h2>
+            <p>
+              Tuist-generated Swift 6 (<code>STRICT_CONCURRENCY = complete</code>, iOS 17+, iPhone portrait-only) modular app structured into 5 SwiftPM packages around ADR-041 ("The API computes, the app shows").
+            </p>
+          </div>
+        </div>
+
+        <div class="diagram-card" data-diagram="ios">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>iOS Modular Layer Graph (<code>flowchart TD</code>)</span>
+              <span class="diagram-hint">Views (SwiftUI) → ViewModels/State → Services/Repos → Network Layer → Local Persistence</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-canvas" id="canvas-ios"></div>
+          </div>
+          <div class="quick-nodes">
+            <span class="quick-nodes-label">Inspect Package / Layer:</span>
+            <button class="node-pill" data-node="ios_shell" data-layer="ios">MonElu App Shell &amp; Router</button>
+            <button class="node-pill" data-node="ios_views" data-layer="ios">15 Feature Screens + MonEluUI</button>
+            <button class="node-pill" data-node="ios_state" data-layer="ios">@Observable VMs &amp; Loader</button>
+            <button class="node-pill" data-node="ios_services" data-layer="ios">Live*Service Adapters</button>
+            <button class="node-pill" data-node="ios_network" data-layer="ios">MonEluAPI (OpenAPI + Retry)</button>
+            <button class="node-pill" data-node="ios_account" data-layer="gap">MonEluAccount (Stub #434)</button>
+            <button class="node-pill" data-node="ios_persistence" data-layer="storage">UserDefaults, URLCache &amp; JSON</button>
+          </div>
+          <details class="source-drawer">
+            <summary>View / Copy Mermaid Source</summary>
+            <pre id="src-ios"></pre>
+          </details>
+        </div>
+
+        <div class="card-section">
+          <h3>iOS Persistence, Caching &amp; Security Inventory</h3>
+          <p class="section-sub">Verified across <code>ios/MonElu</code> and all 5 SwiftPM packages — Keychain, SwiftData, CoreData, and Sentry are not linked yet.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Store</th><th>Key / Scope</th><th>Owner File</th><th>Purpose &amp; Status</th></tr>
+              </thead>
+              <tbody>
+                <tr><td><code>UserDefaults</code></td><td><code>monelu.appConfiguration</code></td><td><code>MonEluAPI/.../AppConfigService.swift</code></td><td>Cached JSON <code>AppConfiguration</code> for instant launch &amp; <code>minIOSVersion</code> gate.</td></tr>
+                <tr><td><code>UserDefaults</code></td><td><code>monelu.appearance</code></td><td><code>MonEluFeatures/.../SettingsScreen.swift</code></td><td><code>@AppStorage</code> theme override (<code>system | light | dark</code>) applied to all UIWindowScenes.</td></tr>
+                <tr><td><code>UserDefaults</code></td><td><code>monelu.followedDeputyIDs</code></td><td><code>MonEluFeatures/.../FollowedDeputyStore.swift</code></td><td>Ordered <code>[String]</code> up to cap <strong>10</strong> (auto-migrates legacy singular <code>monelu.followedDeputyID</code>).</td></tr>
+                <tr><td><code>UserDefaults</code></td><td><code>monelu.lastSeenVoteAt.&lt;id&gt;</code></td><td><code>MonEluFeatures/.../FollowedDeputyStore.swift</code></td><td><code>Date</code> cursor driving story-style unread rings per followed deputy.</td></tr>
+                <tr><td><code>UserDefaults</code></td><td><code>monelu.followedThemes</code> &amp; <code>themeLastSeenAt.&lt;slug&gt;</code></td><td><code>MonEluFeatures/.../FollowedThemesStore.swift</code></td><td>Validated against bundled <code>data/reference/themes.json</code> + unread ring cursor.</td></tr>
+                <tr><td><code>URLCache</code></td><td>8 MB RAM / 64 MB Disk</td><td><code>MonEluAPI/.../Caching.swift</code></td><td>Configured at launch; respects FastAPI <code>Cache-Control: public, max-age=300</code>.</td></tr>
+                <tr><td><code>RAM LRU</code></td><td><code>LoadCache.shared</code> (200 cap)</td><td><code>MonEluCore/.../LoadCache.swift</code></td><td>Launch-scoped stale-while-revalidate page cache for instant back navigation.</td></tr>
+                <tr><td><code>Bundle JSON</code></td><td><code>data/reference/*.json</code></td><td><code>MonEluCore/.../ReferenceData.swift</code></td><td>Bundled departments, groups, themes, positions, dossier statuses &amp; stages.</td></tr>
+                <tr><td><code>Keychain</code></td><td><em>Not implemented yet</em></td><td><code>MonEluAccount/MonEluAccount.swift</code></td><td><span class="inferred-tag">[inferred · ADR-041 §6]</span> Planned for <code>supabase-swift</code> session tokens in issue #434.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ENTITY-RELATIONSHIP & SHARED DATA MODEL GRAPH -->
+      <section class="view-panel" id="panel-erd">
+        <div class="panel-header">
+          <div>
+            <h2>5. Entity-Relationship &amp; Shared Data Model Graph</h2>
+            <p>
+              Core PostgreSQL schema (<code>public.*</code>, <code>app_private.*</code> RLS, and dbt <code>analytics_marts.*</code>) mapped end-to-end against FastAPI Pydantic schemas, Web TypeScript DTOs, and iOS OpenAPI/Domain structs — highlighting every verified field mismatch.
+            </p>
+          </div>
+        </div>
+
+        <div class="diagram-card" data-diagram="erd">
+          <div class="diagram-toolbar">
+            <div class="diagram-title">
+              <span>Database ER &amp; Mart Lineage Diagram (<code>erDiagram</code>)</span>
+              <span class="diagram-hint">Migrations 001–024 · All tables have RLS enabled · Click pills below to inspect</span>
+            </div>
+            <div class="zoom-controls">
+              <button class="zoom-btn" data-action="zoom-out">−</button>
+              <span class="zoom-readout">100%</span>
+              <button class="zoom-btn" data-action="zoom-in">+</button>
+              <button class="zoom-btn" data-action="fit">Fit</button>
+              <button class="zoom-btn" data-action="reset">100%</button>
+              <button class="zoom-btn" data-action="fullscreen">⤢</button>
+            </div>
+          </div>
+          <div class="diagram-viewport">
+            <div class="diagram-canvas" id="canvas-erd"></div>
+          </div>
+          <div class="quick-nodes">
+            <span class="quick-nodes-label">Inspect Entity:</span>
+            <button class="node-pill" data-node="ent_deputy" data-layer="storage">public.deputies &amp; mandates</button>
+            <button class="node-pill" data-node="ent_vote" data-layer="storage">public.votes &amp; positions</button>
+            <button class="node-pill" data-node="ent_dossier" data-layer="storage">dossiers, actes &amp; agenda</button>
+            <button class="node-pill" data-node="ent_marts" data-layer="backend">dbt analytics_marts.*</button>
+            <button class="node-pill" data-node="ent_rag" data-layer="backend">document_chunks &amp; snapshots</button>
+            <button class="node-pill" data-node="ent_account" data-layer="gap">app_private.* (RLS)</button>
+          </div>
+          <details class="source-drawer">
+            <summary>View / Copy Mermaid Source</summary>
+            <pre id="src-erd"></pre>
+          </details>
+        </div>
+
+        <!-- Cross-Layer DTO Mapping & Field Mismatch Matrix -->
+        <div class="card-section">
+          <h3>Cross-Layer DTO Mapping &amp; Verified Field Mismatches</h3>
+          <p class="section-sub">
+            Exact field-level comparison across <code>data/migrations/*.sql</code> + <code>transform/models/marts/</code>, <code>api/schemas.py</code>, <code>frontend/src/lib/api.ts</code>, and <code>ios/Packages/MonEluAPI</code> + <code>MonEluFeatures</code>.
+          </p>
+          <div class="filter-row">
+            <input type="search" id="mismatchSearch" class="filter-input" placeholder="Filter by model, field, or layer..." />
+            <button class="subtab-btn active" data-mfilter="all">All (12)</button>
+            <button class="subtab-btn" data-mfilter="drift">Nullability / Type Drift</button>
+            <button class="subtab-btn" data-mfilter="missing">Missing on Web / iOS</button>
+            <button class="subtab-btn" data-mfilter="rename">DB ↔ API Renames</button>
+            <button class="subtab-btn" data-mfilter="gap">Unwired / Asymmetric</button>
+          </div>
+          <div class="table-wrap">
+            <table id="mismatchTable">
+              <thead>
+                <tr>
+                  <th>Model / Entity</th>
+                  <th>Category</th>
+                  <th>DB / dbt → FastAPI Pydantic</th>
+                  <th>Web TypeScript (<code>frontend/src/lib/api.ts</code>)</th>
+                  <th>iOS Swift (<code>MonEluAPI</code> → <code>MonEluFeatures</code>)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-cat="missing drift">
+                  <td><strong>Deputy List vs Detail</strong><br/><code>public.deputies</code></td>
+                  <td><span class="sev-tag sev-drift">LIST SHAPE DRIFT</span></td>
+                  <td><code>DeputyListItem</code> returns <code>party_short</code>, <code>circonscription</code>, <code>last_name?</code> (no <code>first_name</code> / <code>mandate_*</code>). <code>DeputyDetail</code> adds <code>first_name</code>, <code>mandate_start</code>, <code>mandate_end</code>, <code>ingested_at</code>.</td>
+                  <td>Single <code>Deputy</code> type reused for <em>both</em> list &amp; detail! Declares <code>first_name: string</code> &amp; <code>mandate_*</code> (actually <code>undefined</code> on list!), while <strong>omitting</strong> <code>party_short</code>, <code>circonscription</code>, <code>ingested_at</code>.</td>
+                  <td><code>Components.Schemas.DeputyListItem</code> &amp; <code>DeputyDetail</code> match API accurately. Maps <code>party → group</code>, <code>party_short → groupShort</code>; <code>DeputyProfile</code> drops <code>first_name</code> &amp; <code>ingested_at</code>.</td>
+                </tr>
+                <tr data-cat="drift">
+                  <td><strong>Vote Summary</strong><br/><code>public.votes</code></td>
+                  <td><span class="sev-tag sev-drift">NULLABILITY DRIFT</span></td>
+                  <td><code>VoteSummary</code>: <code>voted_at?</code>, <code>result?</code>, <code>votes_for?</code>, <code>votes_against?</code>, <code>abstentions?</code>, <code>total_voters?</code> are all <code>Optional</code> (per migration 003).</td>
+                  <td><code>Vote</code> types all 6 fields as <strong>non-nullable</strong> (<code>string</code> / <code>number</code>) — stricter than backend contract. Also omits <code>dossier_id</code> on <code>Vote</code> (only on <code>VoteDetail</code>).</td>
+                  <td>Generated <code>VoteSummary</code> preserves all optionals; <code>VoteItem</code> keeps them optional (<code>Date?</code>, <code>String?</code>, <code>Int?</code>).</td>
+                </tr>
+                <tr data-cat="missing rename">
+                  <td><strong>Vote Detail</strong><br/><code>public.votes</code> + <code>vote_positions</code></td>
+                  <td><span class="sev-tag sev-missing">MISSING ON WEB</span></td>
+                  <td>DB <code>suffrages_requis</code> → API <code>majority_required</code>. <code>VoteDetail</code> also returns <code>an_url</code>, <code>pct_pour</code>, <code>pct_contre</code>, <code>pct_abstention</code>, <code>ingested_at</code>, <code>participation</code>.</td>
+                  <td><code>VoteDetail</code> <strong>omits</strong> <code>an_url</code>, <code>pct_pour</code>, <code>pct_contre</code>, <code>pct_abstention</code>, and <code>ingested_at</code>.</td>
+                  <td>Maps all fields (<code>an_url → officialURL</code>, <code>participation → turnout</code>); drops <code>ingested_at</code> and top-level <code>dossier_id</code> (uses <code>dossier?.dossierUid</code>).</td>
+                </tr>
+                <tr data-cat="rename missing">
+                  <td><strong>Deputy Scorecard</strong><br/><code>mart_deputy_scorecard</code></td>
+                  <td><span class="sev-tag sev-rename">6 DB→API RENAMES</span></td>
+                  <td>dbt columns renamed in API: <code>total_votes_cast → total_votes</code>, <code>total_pour → votes_for</code>, <code>total_contre → votes_against</code>, <code>total_abstention → abstentions</code>, <code>total_solennels_cast → solennels_cast</code>, <code>total_voting_days_present → voting_days_present</code>. <code>present_votes</code> is computed; <code>eligible_votes</code> &amp; <code>total_nonvotant</code> dropped.</td>
+                  <td><code>Scorecard</code> matches FastAPI <code>DeputyScorecard</code> 1:1 (all 16 fields).</td>
+                  <td><code>DeputyScorecard</code> renames <code>votes_for_pct → votesForRate</code> and <strong>drops</strong> <code>present_votes</code> &amp; <code>abstention_pct</code>.</td>
+                </tr>
+                <tr data-cat="missing">
+                  <td><strong>Deputy Vote Item</strong><br/><code>vote_positions</code> JOIN <code>votes</code></td>
+                  <td><span class="sev-tag sev-drop">ASYMMETRIC DROP</span></td>
+                  <td><code>DeputyVoteItem</code> returns <code>scrutin_kind?</code>, <code>summary_plain?</code>, <code>summary_basis?</code>.</td>
+                  <td><code>DeputyVoteItem</code> <strong>omits</strong> <code>scrutin_kind</code> (keeps <code>summary_plain</code> &amp; <code>summary_basis</code>).</td>
+                  <td><code>DeputyVote</code> keeps <code>scrutinKind</code>, but <strong>drops</strong> <code>summary_plain</code> &amp; <code>summary_basis</code>.</td>
+                </tr>
+                <tr data-cat="drift missing">
+                  <td><strong>RAG Search Result</strong><br/><code>POST /search/</code></td>
+                  <td><span class="sev-tag sev-drift">TYPE &amp; FIELD DRIFT</span></td>
+                  <td><code>SearchResponse</code>: <code>query_type: str</code>, <code>sources[].metadata: dict</code> (arbitrary JSONB values), <code>confidence</code>, <code>data_source</code>.</td>
+                  <td><code>SearchResult</code> <strong>omits</strong> <code>query_type</code> and narrows <code>sources[].metadata</code> to <code>Record&lt;string, string&gt;</code> (API can emit numbers/booleans/nulls).</td>
+                  <td>Uses <code>OpenAPIObjectContainer</code> for dynamic metadata; <code>ChatAnswer</code> drops <code>query_type</code> &amp; <code>chunks_retrieved</code>, converts <code>suggested_action != nil → suggestsVerify: Bool</code>.</td>
+                </tr>
+                <tr data-cat="missing">
+                  <td><strong>Group &amp; Theme Details</strong><br/><code>/groups/{slug}</code>, <code>/themes/{slug}</code></td>
+                  <td><span class="sev-tag sev-missing">MISSING FIELDS</span></td>
+                  <td><code>GroupDetail</code> includes <code>seat_rank?</code> &amp; <code>recent_scrutins</code>. <code>ThemeMostDividedVote</code> includes <code>result?</code> (#527).</td>
+                  <td><code>GroupDetail</code> <strong>omits</strong> <code>seat_rank</code>; <code>ThemeMostDividedVote</code> <strong>omits</strong> <code>result</code>.</td>
+                  <td><code>GroupPage</code> maps <code>seatRank</code> but drops <code>recent_scrutins</code>; <code>ThemePage</code> maps <code>result</code> but drops <code>pour/contre/abstention</code> counts on party positions.</td>
+                </tr>
+                <tr data-cat="drift">
+                  <td><strong>DeputyStats &amp; LoiListItem</strong><br/><code>/deputies/stats</code>, <code>/lois</code></td>
+                  <td><span class="sev-tag sev-drift">NULLABILITY DRIFT</span></td>
+                  <td><code>DeputyStats.avg_presence_rate</code> is <code>Optional[float]</code>. <code>LoiListItem.scrutin_count</code>, <code>headline_scrutin_count</code>, <code>lois_url</code> are <code>Optional</code>. <code>LoiAmendementsResponse</code> returns <code>acte_uid</code>, <code>limit</code>, <code>offset</code>.</td>
+                  <td>Types <code>avg_presence_rate</code>, <code>scrutin_count</code>, <code>headline_scrutin_count</code>, <code>lois_url</code> as <strong>non-nullable</strong>; <code>LoiAmendementsResponse</code> omits <code>acte_uid</code>, <code>limit</code>, <code>offset</code>.</td>
+                  <td>iOS does not call <code>/deputies/stats</code>; generated <code>LoiListItem</code> preserves optionals; <code>Loi</code> drops <code>initiateur</code> &amp; <code>parcours_start/end</code>.</td>
+                </tr>
+                <tr data-cat="missing">
+                  <td><strong>Department Detail</strong><br/><code>/departments/{code}</code></td>
+                  <td><span class="sev-tag sev-drop">DROPPED ON iOS</span></td>
+                  <td><code>DepartmentDetail</code> returns <code>avg_presence_rate</code>, <code>most_dissident</code>, and 4 scorecard rates per deputy.</td>
+                  <td>Maps all fields 1:1 in <code>DepartmentDetail</code> &amp; <code>DepartmentDeputy</code>.</td>
+                  <td><code>DepartmentPage</code> <strong>drops</strong> <code>avg_presence_rate</code>, <code>most_dissident</code>, and deputy <code>presence_rate</code>/<code>alignment</code>/<code>dissident_rate</code> (keeps only <code>solennelRate</code>).</td>
+                </tr>
+                <tr data-cat="gap rename">
+                  <td><strong>Account &amp; Follows</strong><br/><code>app_private.*</code> (5 tables)</td>
+                  <td><span class="sev-tag sev-drift">CLIENTS NOT WIRED</span></td>
+                  <td>17 <code>/account/*</code> endpoints live. Renames <code>theme_slug → slug</code> and <code>created_at → followed_at / bookmarked_at</code> on list endpoints (export keeps DB column names). Every response field is typed <code>Optional</code>.</td>
+                  <td><strong>Absent.</strong> Zero account DTOs or routes; local follow is a single <code>deputy_id</code> string in <code>localStorage</code>.</td>
+                  <td><strong>Generated in <code>MonEluAPI</code> only; unused.</strong> <code>MonEluAccount</code> is an empty stub (#434). Local state uses <code>UserDefaults</code> (up to 10 deputies + themes).</td>
+                </tr>
+                <tr data-cat="gap">
+                  <td><strong>Feed, Election 2027 &amp; AppConfig</strong><br/><code>/feed</code>, <code>/election/2027</code>, <code>/app/config</code></td>
+                  <td><span class="sev-tag sev-drop">iOS-ONLY SURFACES</span></td>
+                  <td><code>FeedResponse</code>, <code>FeedWeekResponse</code>, <code>Election2027Response</code>, <code>AppConfig</code> live on FastAPI. Note <code>FeedScrutin</code> renames <code>vote_title → title</code>.</td>
+                  <td><strong>Not consumed by Web</strong> (Web has no Election 2027 tab, no <code>/feed</code>, and no <code>/app/config</code> fetch).</td>
+                  <td>Actively consumed by <code>HomeScreen</code>, <code>Election2027Screen</code>, and <code>LaunchGate</code>.</td>
+                </tr>
+                <tr data-cat="gap">
+                  <td><strong>Weekly Quiz, Scorecards &amp; Telemetry</strong><br/><code>/quiz/weekly</code>, <code>/install-events</code></td>
+                  <td><span class="sev-tag sev-missing">WEB-ONLY SURFACES</span></td>
+                  <td><code>/quiz/weekly</code>, <code>/deputies/scorecards</code>, <code>/deputies/stats</code>, <code>/feedback/report</code>, <code>/install-events</code>, and CSV exports live on FastAPI.</td>
+                  <td>Actively consumed by Web (<code>/quiz</code>, <code>/deputes/tableau</code>, <code>/contact</code>, <code>InstallEventsReporter</code>, <code>/donnees</code>).</td>
+                  <td><strong>Unused on iOS</strong> (generated in <code>openapi.json</code>, not called by any <code>Live*Service</code>).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Sticky Details Inspector -->
+    <aside class="inspector" id="inspectorPanel" aria-label="Component details inspector">
+      <div class="inspector-head">
+        <h3>Details Inspector</h3>
+        <button class="zoom-btn" id="closeInspectorBtn" title="Collapse inspector">✕</button>
+      </div>
+
+      <div id="inspectorContent"></div>
+
+      <div class="detail-group">
+        <div class="detail-group-title">Browse All Components</div>
+        <input type="search" id="catalogSearch" class="inspector-search" placeholder="Search files, endpoints, modules..." />
+        <div class="catalog-list" id="catalogList"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. VERIFIED MERMAID DIAGRAM DEFINITIONS
+    // =========================================================================
+    const DIAGRAMS = {
+      topology: `flowchart LR
+  subgraph sg_clients["Clients (Browser & Native iPhone)"]
+    web_client["Web Client / PWA<br/>Next.js 15 Client Islands + SWR<br/>localStorage + Workbox SW"]
+    ios_client["iOS App (iPhone · iOS 17+)<br/>SwiftUI · Swift 6 · 5 Packages<br/>URLCache 64MB + LoadCache LRU"]
+  end
+
+  subgraph sg_edge["Web Edge & Hosting (Vercel)"]
+    vercel_edge["Vercel Edge &amp; Next.js Server<br/>SSR + 24h ISR Floor (cacheTags)<br/>/api/portraits · /api/revalidate · AASA"]
+  end
+
+  subgraph sg_auth["Identity & Transactional Auth Mail"]
+    supabase_auth["Supabase Auth (GoTrue)<br/>6-digit Email OTP · ES256/RS256 JWKS<br/>[inferred: Web/iOS login not wired yet]"]
+    resend_smtp["Resend Custom SMTP<br/>OTP Email Only (ADR-040)"]
+  end
+
+  subgraph sg_backend["Backend API & AI Runtime (Railway · Docker)"]
+    fastapi_gw["FastAPI + Uvicorn (api/main.py)<br/>SlowAPI (IP/X-API-Key) · CORS<br/>Cache-Control: public, max-age=300"]
+    account_svc["Account &amp; Auth Layer<br/>api/account_auth.py · /account/* (17)<br/>PyJWKClient 600s · 120/min/user · no-store"]
+    civic_svc["Civic REST Routers (15 routers)<br/>/deputies /votes /lois /feed /quiz<br/>/election/2027 /agenda /circonscriptions"]
+    rag_engine["RAG &amp; Fact-Check Chain (rag/)<br/>SQL Router (20) -&gt; LLM Router -&gt; pgvector<br/>POST /search/ · POST /verify/"]
+    geo_tree["In-Memory Shapely STRtree<br/>data/geo/circonscriptions.geojson"]
+  end
+
+  subgraph sg_storage["Supabase Data Platform (PostgreSQL 15)"]
+    supavisor["Supavisor Pooler (:6543)<br/>Owner Pool (2-10, 5s timeout)<br/>monelu_app_user Pool (1-5, NOBYPASSRLS)"]
+    pg_public[("public.* (19 tables + views)<br/>deputies · votes · vote_positions<br/>dossiers · agenda · verifications")]
+    pg_marts[("analytics_marts.* (dbt)<br/>mart_deputy_scorecard<br/>mart_vote_summary (GIN FTS) · alignment")]
+    pg_vector[("public.document_chunks<br/>pgvector (1536d) exact cosine scan<br/>~5.9k chunks · atomic staging swap")]
+    pg_private[("app_private.* (5 RLS tables)<br/>profiles · followed_deputies/themes<br/>bookmarks · notification_preferences")]
+  end
+
+  subgraph sg_external["External APIs & Batch Pipelines"]
+    gh_actions["GitHub Actions (CI &amp; Cron)<br/>06:00 UTC ingest + RAG build + dbt<br/>07:00 UTC summary backfill"]
+    an_data["Assemblee nationale Open Data<br/>Static ZIP/JSON + HTML + Portraits"]
+    llm_apis["Groq &amp; OpenAI APIs<br/>Groq gpt-oss-120b / 20b<br/>OpenAI text-embedding-3-small"]
+    geo_apis["French Geo APIs (Device-Direct)<br/>IGN BAN data.geopf.fr<br/>geo.api.gouv.fr/communes"]
+    observability["Observability<br/>Sentry (PII-scrubbed)<br/>Vercel Analytics &amp; Speed Insights"]
+  end
+
+  web_client -->|"HTTPS · SSR / RSC / Assets"| vercel_edge
+  web_client -->|"HTTPS REST JSON (Direct)"| fastapi_gw
+  vercel_edge -->|"HTTPS REST JSON (ISR 24h)"| fastapi_gw
+  ios_client -->|"HTTPS REST JSON (OpenAPI)"| fastapi_gw
+
+  web_client -.->|"HTTPS OTP / Refresh [inferred]"| supabase_auth
+  ios_client -.->|"HTTPS OTP / Keychain [inferred]"| supabase_auth
+  supabase_auth -->|"SMTP/TLS (OTP)"| resend_smtp
+  account_svc -->|"HTTPS GET JWKS (600s TTL)"| supabase_auth
+
+  fastapi_gw --> civic_svc
+  fastapi_gw --> account_svc
+  fastapi_gw --> rag_engine
+  civic_svc --> geo_tree
+
+  civic_svc -->|"PostgreSQL SQL (Owner Pool)"| supavisor
+  account_svc -->|"PostgreSQL SQL + SET LOCAL app.user_id"| supavisor
+  rag_engine -->|"SQL + pgvector cosine &lt;=&gt;"| supavisor
+
+  supavisor --> pg_public
+  supavisor --> pg_marts
+  supavisor --> pg_vector
+  supavisor --> pg_private
+
+  rag_engine -->|"HTTPS REST Bearer (Embed + Chat)"| llm_apis
+  web_client -->|"HTTPS GET (Address / Postal)"| geo_apis
+  ios_client -->|"HTTPS GET (Ephemeral Session)"| geo_apis
+  vercel_edge -->|"HTTPS GET (Proxy + 7d Cache)"| an_data
+
+  gh_actions -->|"HTTPS GET (ZIP Exports)"| an_data
+  gh_actions -->|"HTTPS REST (Summaries + Embeds)"| llm_apis
+  gh_actions -->|"PostgreSQL SQL (Ingest + dbt)"| supavisor
+  gh_actions -->|"HTTPS POST x-revalidate-secret"| vercel_edge
+
+  fastapi_gw -.->|"HTTPS Events (No PII)"| observability
+  web_client -.->|"HTTPS Events + Web Vitals"| observability
+
+  classDef web fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+  classDef ios fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#312e81
+  classDef backend fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#064e3b
+  classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+  classDef gap fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,stroke-dasharray: 5 4,color:#881337
+
+  class web_client,vercel_edge web
+  class ios_client ios
+  class fastapi_gw,account_svc,civic_svc,rag_engine,geo_tree backend
+  class supavisor,pg_public,pg_marts,pg_vector,pg_private,gh_actions,an_data,llm_apis,geo_apis,observability,resend_smtp storage
+  class supabase_auth gap`,
+
+      seqAuth: `sequenceDiagram
+  autonumber
+  participant Web as Web (Next.js SSR)<br/>[inferred: ADR-040]
+  participant iOS as iOS (MonEluAccount)<br/>[inferred: Stub #434]
+  participant Auth as Supabase Auth<br/>(GoTrue + JWKS)
+  participant API as FastAPI Backend<br/>(account_auth + account.py)
+  participant OwnerDB as Postgres Owner Pool<br/>(DATABASE_URL)
+  participant RlsDB as Postgres RLS Pool<br/>(monelu_app_user)
+
+  rect rgba(244, 63, 94, 0.08)
+    Note over Web,Auth: PHASE 1 — Passwordless 6-Digit Email OTP & Token Refresh [inferred · ADR-040 / ADR-041]
+    Web->>Auth: POST /auth/v1/otp (email) via @supabase/ssr [inferred]
+    Auth-->>Web: Sends 6-digit OTP email via Resend SMTP
+    Web->>Auth: POST /auth/v1/verify (email + 6-digit code) [inferred]
+    Auth-->>Web: access_token (ES256/RS256) + refresh_token → httpOnly cookie [inferred]
+    iOS->>Auth: verifyOTP(email, token) via supabase-swift [inferred]
+    Auth-->>iOS: access_token + refresh_token → iOS Keychain [inferred]
+    Note over Web,iOS: On expiry: Supabase SDKs refresh silently via POST /auth/v1/token?grant_type=refresh_token (FastAPI has NO auth endpoints)
+  end
+
+  rect rgba(16, 185, 129, 0.08)
+    Note over Web,RlsDB: PHASE 2 — First Sign-In Profile Bootstrap (Live Backend Code)
+    iOS->>API: POST /account/me (Authorization: Bearer JWT)
+    API->>Auth: GET /auth/v1/.well-known/jwks.json (PyJWKClient 600s cache)
+    Auth-->>API: EC/RSA Public Keys (HS256 rejected!)
+    API->>API: Verify aud=authenticated, iss, exp, sub UUID, !is_anonymous<br/>Enforce per-account 120/min moving window
+    API->>RlsDB: BEGIN · SET LOCAL app.user_id = profile_id · statement_timeout='5s'
+    API->>RlsDB: INSERT INTO app_private.profiles ... RETURNING * (idempotent 201/200)
+    RlsDB-->>API: AccountProfile row (COMMIT)
+    API-->>iOS: 201 Created · Cache-Control: private, no-store
+  end
+
+  rect rgba(14, 165, 233, 0.08)
+    Note over Web,RlsDB: PHASE 3 — Authenticated Write (Follow Deputy) with Dual-Layer Defence-in-Depth
+    Web->>API: PUT /account/follows/deputies/PA720892 (Bearer JWT via Next.js server handler [inferred])
+    API->>API: verify_access_token() + per-account 120/min check
+    API->>OwnerDB: SELECT id FROM app_private.profiles WHERE auth_user_id = sub (single owner lookup)
+    OwnerDB-->>API: MonElu profile_id UUID (401 if deleted!)
+    API->>RlsDB: BEGIN · SET LOCAL app.user_id = profile_id · statement_timeout='5s'
+    API->>RlsDB: SELECT 1 FROM public.deputies WHERE deputy_id = 'PA720892'
+    API->>RlsDB: INSERT INTO app_private.followed_deputies (profile_id, deputy_id) ON CONFLICT DO NOTHING<br/>(RLS USING/WITH CHECK + explicit WHERE profile_id)
+    RlsDB-->>API: COMMIT
+    API-->>Web: 204 No Content · Cache-Control: private, no-store
+  end`,
+
+      seqPrimary: `sequenceDiagram
+  autonumber
+  participant Web as Web Browser / Vercel SSR
+  participant iOS as iOS App (SwiftUI)
+  participant API as FastAPI (Railway)
+  participant AI as OpenAI + Groq APIs
+  participant DB as Supabase Postgres + dbt + pgvector
+  participant CI as GitHub Actions (06:00 UTC)
+
+  rect rgba(14, 165, 233, 0.08)
+    Note over Web,DB: FLOW 1 — Primary Public Read (Deputy Profile / Vote Detail / iOS Feed)
+    Web->>Web: Check Vercel ISR Cache (revalidate: 86400s, tagged deputy:ID / vote:ID)
+    Web->>API: GET /votes/VTANR5L17V8433 (cache miss or revalidation)
+    API->>DB: Owner Pool: SET LOCAL statement_timeout='5s'<br/>SELECT mart_vote_summary + votes + vote_positions + dossiers
+    DB-->>API: VoteDetail + positions + participation
+    API-->>Web: 200 OK · Cache-Control: public, max-age=300
+    iOS->>iOS: Loader checks LoadCache (200-LRU) → shows stale immediately
+    iOS->>API: GET /feed?deputies=PA720892 (URLCache 64MB + RetryMiddleware 429/5xx)
+    API->>DB: SELECT votes, vote_positions, dossiers, agenda_items
+    DB-->>API: FeedResponse (scrutins, rollup, agenda)
+    API-->>iOS: 200 OK · Cache-Control: public, max-age=300 → updates LoadCache & UI
+  end
+
+  rect rgba(16, 185, 129, 0.08)
+    Note over Web,DB: FLOW 2 — Primary User Write / AI Fact-Check (POST /verify/)
+    iOS->>API: POST /verify/ {"claim": "Mathilde Panot a vote contre..."} (10/min SlowAPI)
+    API->>DB: Lookup deputy map (1h cache) → PA720892
+    API->>AI: OpenAI embeddings.create (text-embedding-3-small, 1536d)
+    AI-->>API: query_vector[1536]
+    API->>DB: Exact cosine scan on document_chunks (chunk_type='vote', top 8)
+    DB-->>API: Candidate vote_ids + similarity (guard: top_sim >= 0.35)
+    API->>DB: Fetch candidate votes LEFT JOIN vote_positions for PA720892
+    DB-->>API: Verified DB vote records (anti-hallucination whitelist)
+    API->>AI: Groq chat.completions (openai/gpt-oss-120b, temp=0, JSON mode)
+    AI-->>API: {verdict, explanation, cited_vote_ids}
+    API->>API: Filter cited_vote_ids against DB candidates (else force inverifiable)
+    API->>DB: INSERT INTO public.verifications (...) RETURNING id
+    DB-->>API: Immutable verification UUID
+    API-->>iOS: 200 OK · VerifyResponse + share_url (/verifier/v/{id})
+  end
+
+  rect rgba(245, 158, 11, 0.10)
+    Note over CI,Web: FLOW 3 — Daily Ingestion & Scoped Cache Purge
+    CI->>DB: Ingest AN ZIPs → atomic document_chunks swap → dbt run (analytics_marts)
+    CI->>Web: POST /api/revalidate (x-revalidate-secret, changed families/ids)
+    Web->>Web: revalidateTag('votes', 'marts', 'deputy:ID', ...)
+    Web-->>CI: 200 OK · Purged tags
+  end`,
+
+      web: `flowchart TD
+  subgraph sg_route["1. Routing, Security Headers & BFF Layer (frontend/next.config.mjs & src/app/)"]
+    w_config["next.config.mjs (withSentry + withPWA)<br/>Rewrites: *.md -&gt; /md/* · 308 EN-&gt;FR Redirects<br/>Headers: X-Frame-Options DENY (except /embed/*)"]
+    w_layout["Root Layout (src/app/layout.tsx)<br/>Inline head scripts: Theme + InstallPrompt + Installed<br/>FreshnessBadge (/health/ -&gt; 24h ISR floor) · Nav / BottomNav"]
+    w_bff["Route Handlers &amp; Machine Endpoints<br/>POST /api/revalidate · GET /api/portraits/[id]<br/>GET /api/oembed · /.well-known/AASA · /flux.xml · /llms.txt · /md/*"]
+  end
+
+  subgraph sg_pages["2. Pages (SSR/ISR) & Interactive Islands (59 'use client' files)"]
+    w_ssr["Server Component Pages (ISR 24h / 1h)<br/>/ · /deputes/[id] · /votes/[id] · /lois/[id]<br/>/groupes/[slug] · /departements/[code] · /themes/[slug] · /agenda"]
+    w_dyn["Dynamic &amp; Snapshot Pages<br/>/deputes (force-dynamic) · /deputes/tableau<br/>/quiz/s/[id] · /chat/s/[id] · /verifier/v/[id] (noindex)"]
+    w_islands["Client Islands &amp; Responsive Splits<br/>VotesClient · DeputiesClient · ChatClient · QuizClient<br/>ComparerClient · MonDeputeClient · FindMyDeputy · HemicycleReplay (3D)"]
+  end
+
+  subgraph sg_state["3. Client State, External Stores & Event Bus"]
+    w_stores["useSyncExternalStore Stores<br/>lib/theme.ts (ThemeContext)<br/>lib/installState.ts (__moneluInstallPrompt)"]
+    w_reducers["Feature State Machines &amp; SWR<br/>lib/quizFlow.ts (useReducer, RAM only)<br/>useSWR in VotesClient · lib/mon-depute.ts"]
+    w_events["Window Custom Events &amp; Hooks<br/>monelu:open-search · monelu:open-mobile-menu<br/>useLoadingPhase · useModalSheet"]
+  end
+
+  subgraph sg_api["4. API Client & External Fetches"]
+    w_apiclient["frontend/src/lib/api.ts<br/>apiFetch (GET + ISR tags + 429/5xx retry ladder)<br/>apiPost (uncached) · nullIfMissing (404/422)"]
+    w_ext["Direct Browser &amp; Edge Fetches<br/>lib/address.ts -&gt; data.geopf.fr (IGN BAN)<br/>lib/postal.ts -&gt; geo.api.gouv.fr<br/>installEvents.ts -&gt; POST /install-events (keepalive)"]
+    w_cachetags["lib/cacheTags.ts<br/>Families: votes(+health), summaries, deputies,<br/>positions, marts, agenda · deputy:ID · vote:ID"]
+  end
+
+  subgraph sg_store["5. Local Browser Persistence & Offline Cache"]
+    w_ls[("localStorage (5 keys)<br/>monelu-theme · monelu-followed-deputy<br/>monelu-last-seen-* · monelu-conversations (50)<br/>monelu-menu-seen")]
+    w_ss[("sessionStorage (2 keys) &amp; Zero Cookies<br/>install-event dedupe keys<br/>document.cookie: NONE · No Auth SDK")]
+    w_sw[("Workbox Service Worker (next-pwa)<br/>Frontend Nav Cache + /~offline fallback<br/>PWA manifest.json (start_url: /mon-depute)")]
+  end
+
+  w_config --> w_layout
+  w_config --> w_bff
+  w_layout --> w_ssr
+  w_layout --> w_dyn
+  w_ssr --> w_islands
+  w_dyn --> w_islands
+
+  w_islands --> w_stores
+  w_islands --> w_reducers
+  w_islands --> w_events
+  w_layout --> w_stores
+
+  w_ssr -->|"Server-side fetch (ISR)"| w_apiclient
+  w_dyn -->|"Server-side fetch"| w_apiclient
+  w_bff -->|"Portrait proxy / Revalidate"| w_cachetags
+  w_islands -->|"Client fetch / SWR / POST"| w_apiclient
+  w_islands --> w_ext
+  w_apiclient --> w_cachetags
+
+  w_stores --> w_ls
+  w_reducers --> w_ls
+  w_ext --> w_ss
+  w_config --> w_sw
+
+  classDef web fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c4a6e
+  classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+  classDef gap fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,stroke-dasharray: 5 4,color:#881337
+
+  class w_config,w_layout,w_bff,w_ssr,w_dyn,w_islands,w_stores,w_reducers,w_events,w_apiclient,w_cachetags web
+  class w_ext,w_ls,w_sw storage
+  class w_ss gap`,
+
+      ios: `flowchart TD
+  subgraph sg_app["1. App Shell & Navigation (ios/MonElu/Sources/)"]
+    i_app["MonEluApp (@main)<br/>Registers Newsreader fonts · URLCache 8/64MB<br/>Builds single MonEluAPI.Client + AppServices"]
+    i_gate["LaunchGate<br/>Reads cached AppConfiguration -&gt; GET /app/config<br/>Enforces minIOSVersion gate · Applies UIWindowScene theme"]
+    i_router["RootTabView + Router (@Observable)<br/>5 Tabs (Accueil, Explorer, 2027, Quiz, Demander)<br/>Custom MonEluTabBar · 15 AppRoute destinations · monelu://"]
+  end
+
+  subgraph sg_ui["2. SwiftUI Views & Design System (MonEluFeatures + MonEluUI)"]
+    i_screens["15 Feature Modules (*Screen + pure *Content)<br/>Home · Feed · MonDepute · Explore · Election2027<br/>Votes · Deputies · Groups · Themes · Departments<br/>Lois · Agenda · Compare · Quiz · Ask · Settings"]
+    i_ds["MonEluUI Design System<br/>Palette (Colors.xcassets) · Typography (Newsreader)<br/>LoadStateView · HemicycleChart · VoteSplitBar · Skeleton"]
+  end
+
+  subgraph sg_vm["3. ViewModels & Reactive State (100% @Observable, Zero Combine)"]
+    i_loader["MonEluCore.Loader&lt;Value&gt; (@MainActor @Observable)<br/>States: idle | loading | loaded | empty | failed<br/>Stale-while-revalidate + Progressive Partial Render"]
+    i_vms["Feature ViewModels &amp; DI (AppServices)<br/>VotesListModel · DeputiesListModel · AskModel · QuizModel<br/>MonDeputeModel · ExploreSearchModel · PendingClaim (NSLock)"]
+    i_env["Custom @Environment (@Entry) &amp; Follow Stores<br/>appConfiguration · openTab · today · isPlaceholder<br/>UserDefaultsFollowedDeputyStore (ObservableRegistrar)"]
+  end
+
+  subgraph sg_svc["4. Services, Domain Mapping & Account Boundary"]
+    i_services["14 Live*Service Adapters (MonEluFeatures)<br/>Maps Components.Schemas.* -&gt; Sendable domain structs<br/>Zero business calculations on-device (ADR-041)"]
+    i_geo["Privacy-Isolated Geo Services<br/>LiveAddressService (data.geopf.fr)<br/>LivePostalCodeService (geo.api.gouv.fr)<br/>URLSessionConfiguration.ephemeral (no cache)"]
+    i_acct["MonEluAccount Package (EMPTY STUB)<br/>Planned: supabase-swift + Email OTP + Sync (#434)<br/>[inferred: No Bearer middleware wired yet]"]
+  end
+
+  subgraph sg_net["5. Network Layer (MonEluAPI)"]
+    i_openapi["Generated OpenAPI Client (swift-openapi-generator 1.13)<br/>openapi.json (idiomatic camelCase + explicit CodingKeys)<br/>Includes 17 /account/* ops (currently uncalled)"]
+    i_transport["URLSessionTransport + Middlewares<br/>APIDateTranscoder (ISO-8601 + Postgres UTC)<br/>RetryMiddleware (3x backoff: 429 all, 502-504 GET/HEAD)"]
+  end
+
+  subgraph sg_persist["6. Persistence, Caches & Bundled Reference Data"]
+    i_ud[("UserDefaults.standard (6 active keys)<br/>appConfiguration · appearance · followedDeputyIDs (cap 10)<br/>lastSeenVoteAt.* · followedThemes · themeLastSeenAt.*")]
+    i_cache[("2-Tier Caching<br/>URLCache.shared (8MB RAM / 64MB Disk)<br/>LoadCache.shared (200-entry RAM LRU)")]
+    i_bundle[("MonEluCore Bundled Reference JSON<br/>symlink -&gt; data/reference/*.json<br/>departments · groups · themes · positions · stages")]
+    i_keychain[("Keychain / SwiftData / CoreData<br/>NONE IMPLEMENTED YET<br/>[inferred: Keychain reserved for #434]")]
+  end
+
+  i_app --> i_gate --> i_router
+  i_router --> i_screens
+  i_screens --> i_ds
+  i_screens --> i_loader
+  i_screens --> i_vms
+  i_screens --> i_env
+
+  i_loader --> i_services
+  i_vms --> i_services
+  i_vms --> i_geo
+  i_gate --> i_openapi
+  i_services --> i_openapi
+  i_services -.->|"Planned #434"| i_acct
+  i_openapi --> i_transport
+
+  i_env --> i_ud
+  i_gate --> i_ud
+  i_loader --> i_cache
+  i_transport --> i_cache
+  i_screens --> i_bundle
+  i_acct -.->|"Planned [inferred]"| i_keychain
+
+  classDef ios fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#312e81
+  classDef backend fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#064e3b
+  classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
+  classDef gap fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,stroke-dasharray: 5 4,color:#881337
+
+  class i_app,i_gate,i_router,i_screens,i_ds,i_loader,i_vms,i_env,i_services,i_openapi,i_transport ios
+  class i_geo,i_ud,i_cache,i_bundle storage
+  class i_acct,i_keychain gap`,
+
+      erd: `erDiagram
+  public_deputies {
+    text deputy_id PK
+    text full_name
+    text first_name
+    text last_name
+    text party
+    text party_short
+    text department
+    text circonscription
+    date mandate_start
+    date mandate_end
+    text photo_url
+    timestamptz last_listed_at
+  }
+
+  public_deputy_mandates {
+    text mandate_uid PK
+    text deputy_id "logical FK"
+    date started_on
+    date ended_on
+  }
+
+  public_votes {
+    text vote_id PK
+    timestamptz voted_at
+    text vote_title
+    text vote_type
+    text result
+    int votes_for
+    int votes_against
+    int abstentions
+    int total_voters
+    int suffrages_requis "API: majority_required"
+    text scrutin_kind
+    text summary_plain
+    text summary_basis
+    text summary_state
+    text theme
+    text dossier_id "logical FK"
+  }
+
+  public_vote_positions {
+    text vote_id PK,FK
+    text deputy_id PK,FK
+    varchar_15 position "pour|contre|abstention|nonVotant"
+    timestamptz changed_at
+  }
+
+  public_vote_source_texts {
+    text vote_id PK,FK "vote_amendments / articles / bills"
+    text text_or_amendment_uid
+    text official_body_text
+  }
+
+  public_dossiers {
+    text dossier_uid PK
+    text titre
+    text procedure_label
+    text status
+    text current_stage
+    date parcours_start
+    date parcours_end
+    bool has_scrutins
+  }
+
+  public_dossier_actes {
+    text dossier_uid PK,FK
+    text acte_uid PK
+    text parent_uid
+    smallint depth
+    int ordinal
+    text code_acte
+    date date_acte
+  }
+
+  public_agenda_items {
+    text point_uid PK
+    text reunion_uid
+    timestamptz sitting_start
+    timestamptz sitting_end
+    text objet
+    text dossier_id "logical FK"
+    text summary_plain
+    text theme
+  }
+
+  public_document_chunks {
+    bigserial id PK
+    text content
+    jsonb metadata
+    vector_1536 embedding "OpenAI text-embedding-3-small"
+  }
+
+  public_snapshots {
+    uuid id PK "verifications | chat_shares | quiz_shares"
+    text verdict_or_version
+    jsonb payload_or_citations
+    timestamptz created_at
+  }
+
+  public_api_keys {
+    serial id PK
+    text key_hash UK "SHA-256"
+    text label
+    int rate_limit_multiplier
+    timestamptz revoked_at
+  }
+
+  public_api_key_usage {
+    serial id PK
+    int api_key_id FK
+    text endpoint
+    date day
+    int request_count
+  }
+
+  mart_deputy_scorecard {
+    text deputy_id PK "dbt analytics_marts"
+    int total_votes_cast "API: total_votes"
+    int total_pour "API: votes_for"
+    int total_contre "API: votes_against"
+    int total_abstention "API: abstentions"
+    float presence_rate
+    float solennel_participation_rate
+    float voting_days_rate
+  }
+
+  mart_vote_summary {
+    text vote_id PK "dbt analytics_marts + GIN FTS"
+    bool is_adopted
+    float pct_pour
+    float pct_contre
+    int deputies_with_position
+  }
+
+  mart_party_alignment {
+    text deputy_id PK "dbt analytics_marts"
+    int total_votes
+    int aligned_votes
+    int dissident_votes
+    float party_alignment_rate
+    float dissident_rate
+  }
+
+  app_private_profiles {
+    uuid id PK "RLS: app.user_id"
+    uuid auth_user_id UK "Supabase sub"
+    text display_name
+    text preferred_language
+    text department_code
+    text circonscription
+  }
+
+  app_private_followed_deputies {
+    uuid profile_id PK,FK "RLS"
+    text deputy_id PK,FK
+    timestamptz created_at "API: followed_at"
+  }
+
+  app_private_followed_themes {
+    uuid profile_id PK,FK "RLS"
+    text theme_slug PK "API: slug"
+    timestamptz created_at "API: followed_at"
+  }
+
+  app_private_bookmarks {
+    uuid profile_id PK,FK "RLS"
+    text vote_id PK,FK
+    timestamptz created_at "API: bookmarked_at"
+  }
+
+  app_private_notification_prefs {
+    uuid profile_id PK,FK "RLS"
+    bool followed_deputy_votes
+    bool followed_theme_votes
+    bool weekly_digest
+  }
+
+  public_deputies ||--o{ public_deputy_mandates : "holds stints"
+  public_deputies ||--o{ public_vote_positions : "casts"
+  public_votes ||--o{ public_vote_positions : "records"
+  public_votes ||--o| public_vote_source_texts : "grounded by"
+  public_dossiers ||--o{ public_dossier_actes : "parcours tree"
+  public_dossiers ||--o{ public_votes : "linked via dossier_id"
+  public_dossiers ||--o{ public_agenda_items : "scheduled"
+  public_deputies ||--|| mart_deputy_scorecard : "dbt computes"
+  public_deputies ||--|| mart_party_alignment : "dbt computes"
+  public_votes ||--|| mart_vote_summary : "dbt indexes"
+  public_api_keys ||--o{ public_api_key_usage : "tracks daily"
+  app_private_profiles ||--o{ app_private_followed_deputies : "follows"
+  public_deputies ||--o{ app_private_followed_deputies : "followed by"
+  app_private_profiles ||--o{ app_private_followed_themes : "follows"
+  app_private_profiles ||--o{ app_private_bookmarks : "saves"
+  public_votes ||--o{ app_private_bookmarks : "bookmarked in"
+  app_private_profiles ||--o| app_private_notification_prefs : "configures"`
+    };
+
+    // =========================================================================
+    // 2. COMPONENT INSPECTOR KNOWLEDGE BASE (VERIFIED FILE PATHS & ENDPOINTS)
+    // =========================================================================
+    const NODE_DETAILS = {
+      web_client: {
+        title: "Web Client & PWA (Browser)",
+        layer: "web",
+        status: "verified",
+        summary: "Next.js 15 + React 18 client islands with Tailwind CSS, Framer Motion, SWR (VotesClient only), and Workbox PWA service worker (start_url: /mon-depute, Web Share Target: /partager).",
+        files: [
+          "frontend/package.json",
+          "frontend/public/manifest.json",
+          "frontend/src/app/chat/ChatClient.tsx",
+          "frontend/src/app/quiz/QuizClient.tsx",
+          "frontend/src/app/votes/VotesClient.tsx",
+          "frontend/src/app/mon-depute/MonDeputeClient.tsx"
+        ],
+        endpoints: [
+          "Direct HTTPS REST to NEXT_PUBLIC_API_URL (Railway)",
+          "GET https://data.geopf.fr/geocodage/search (device-direct)",
+          "GET https://geo.api.gouv.fr/communes (device-direct)",
+          "POST /install-events (keepalive telemetry)"
+        ],
+        notes: [
+          "Zero cookies and zero authentication SDK (@supabase/ssr not installed yet).",
+          "Local persistence uses 5 localStorage keys and 2 sessionStorage keys."
+        ]
+      },
+      vercel_edge: {
+        title: "Vercel Edge & Next.js 15 Server",
+        layer: "web",
+        status: "verified",
+        summary: "Hosts SSR/ISR pages, edge OG image generators, Markdown twin endpoints, RSS feed, AASA Universal Links manifest, and BFF proxy routes.",
+        files: [
+          "frontend/vercel.json",
+          "frontend/next.config.mjs",
+          "frontend/src/app/layout.tsx",
+          "frontend/src/app/api/revalidate/route.ts",
+          "frontend/src/app/api/portraits/[id]/route.ts",
+          "frontend/src/app/.well-known/apple-app-site-association/route.ts"
+        ],
+        endpoints: [
+          "POST /api/revalidate (x-revalidate-secret timingSafeEqual)",
+          "GET /api/portraits/[id] (allowlisted AN proxy, s-maxage=604800)",
+          "GET /api/oembed (frame-ancestors * for /embed/votes/[id])",
+          "GET /flux.xml · /llms.txt · /md/deputes/[id] · /md/votes/[id]"
+        ],
+        notes: [
+          "No middleware.ts exists.",
+          "FreshnessBadge in root layout fetches /health/ with revalidate: 86400, enforcing a 24h site-wide ISR floor."
+        ]
+      },
+      ios_client: {
+        title: "iOS Native App (SwiftUI · iOS 17+)",
+        layer: "ios",
+        status: "verified",
+        summary: "Tuist-generated Swift 6 iPhone-only portrait app built across 5 SwiftPM packages. Strictly follows ADR-041 ('The API computes, the app shows').",
+        files: [
+          "ios/Project.swift",
+          "ios/Configs/App.xcconfig",
+          "ios/MonElu/Sources/MonEluApp.swift",
+          "ios/MonElu/Sources/LaunchGate.swift",
+          "ios/MonElu/Sources/RootTabView.swift",
+          "ios/MonElu/Sources/Router.swift"
+        ],
+        endpoints: [
+          "GET /app/config (LaunchGate minIOSVersion & feature flags)",
+          "GET /feed · /feed/week · /election/2027 (iOS-exclusive surfaces)",
+          "GET /deputies/* · /votes/* · /lois/* · /groups/* · /themes/* · /agenda",
+          "POST /search/ · /verify/ · /quiz/match · /circonscriptions/locate"
+        ],
+        notes: [
+          "Custom URL scheme monelu:// is live; Associated Domains entitlement is not added to Project.swift yet.",
+          "No analytics SDK or Sentry package linked yet."
+        ]
+      },
+      fastapi_gw: {
+        title: "FastAPI + Uvicorn Backend (Railway)",
+        layer: "backend",
+        status: "verified",
+        summary: "Dockerized Python 3.11 FastAPI app on Railway. Runs scripts/migrate.py on boot, serves 18 routers with camelCase OpenAPI operationIds, SlowAPI tiered rate limits, CORS, and public cache headers.",
+        files: [
+          "Dockerfile",
+          "railway.json",
+          "api/main.py",
+          "api/config.py",
+          "api/limiter.py",
+          "api/cache_headers.py",
+          "api/auth.py"
+        ],
+        endpoints: [
+          "GET /health (DB stats + dbt check + Groq 600s liveness probe)",
+          "All 2xx GETs: Cache-Control: public, max-age=300 (except /account, /keys, /health)",
+          "X-API-Key header multiplies SlowAPI limits (default 4x) & logs to api_key_usage"
+        ],
+        notes: [
+          "Access logs strip query strings via _DropQueryString so /feed?deputies=... never logs followed deputies next to IP.",
+          "Sentry strips request bodies, cookies, and query strings (send_default_pii=False)."
+        ]
+      },
+      rag_engine: {
+        title: "RAG & Claim Verification Pipeline",
+        layer: "backend",
+        status: "verified",
+        summary: "Hybrid routing pipeline: deterministic 20-intent Regex SQL Router → Groq gpt-oss-20b LLM Intent Router (strict whitelist, never writes SQL) → OpenAI embedding + exact pgvector cosine scan → Groq gpt-oss-120b grounded generation.",
+        files: [
+          "rag/constants.py",
+          "rag/chain/rag_chain.py",
+          "rag/chain/sql_router.py",
+          "rag/chain/llm_router.py",
+          "rag/chain/retriever.py",
+          "rag/chain/verify.py",
+          "rag/pipeline/index_manager.py"
+        ],
+        endpoints: [
+          "POST /search/ (10/min) -> SearchResponse (+ suggested_action='verify' nudge)",
+          "POST /search/share (30/min) -> immutable public.chat_shares",
+          "POST /verify/ (10/min) -> VerifyResponse persisted to public.verifications",
+          "GET /verify/{id} & GET /search/share/{id} (300/min, zero LLM calls)"
+        ],
+        notes: [
+          "hybrid_retriever.py (BM25 + cosine) is retained in repo but unused in production per ADR-013 (exact cosine scored 0.911 vs 0.644).",
+          "Verification enforces 3 hard guards: top_sim >= 0.35, strict JSON schema, and DB-whitelisted vote_ids."
+        ]
+      },
+      supabase_auth: {
+        title: "Supabase Auth (GoTrue JWKS) & Resend SMTP",
+        layer: "gap",
+        status: "inferred",
+        summary: "Passwordless 6-digit email OTP identity provider (ADR-040). Backend JWKS verification is live in production, while Web (@supabase/ssr) and iOS (supabase-swift) login/refresh flows are specified in ADRs but not yet wired in client code.",
+        files: [
+          "api/account_auth.py (live backend verifier)",
+          "docs/decisions.md (ADR-040 & ADR-041 §6)",
+          "ios/Packages/MonEluAccount/Sources/MonEluAccount/MonEluAccount.swift (stub)"
+        ],
+        endpoints: [
+          "GET <SUPABASE_URL>/auth/v1/.well-known/jwks.json (live in FastAPI, 600s cache)",
+          "[inferred] POST /auth/v1/otp & /auth/v1/verify (planned client email OTP)",
+          "[inferred] POST /auth/v1/token?grant_type=refresh_token (planned client refresh)"
+        ],
+        notes: [
+          "Asymmetric ES256/RS256 ONLY — legacy HS256 shared secrets and anonymous sessions are explicitly rejected.",
+          "JWKS outages return 503 AuthUnavailable (never 401) so users are not logged out during blips."
+        ]
+      },
+      account_auth: {
+        title: "JWT Verification & Account Rate Limiting",
+        layer: "backend",
+        status: "verified",
+        summary: "Verifies Supabase Bearer JWTs via cached PyJWKClient, enforces 120/min per-account moving-window rate limit keyed on auth_user_id, and resolves MonElu profile_id.",
+        files: [
+          "api/account_auth.py",
+          "api/db.py"
+        ],
+        endpoints: [
+          "require_verified_user -> used by POST /account/me",
+          "require_account -> resolves app_private.profiles.id (401 if deleted)"
+        ],
+        notes: [
+          "resolve_profile_id() is the single deliberate use of the owner DB pool on an account path so app.user_id can be bound to MonElu's profile_id UUID."
+        ]
+      },
+      account_router: {
+        title: "Private Account Router (/account/*)",
+        layer: "backend",
+        status: "verified",
+        summary: "17 authenticated routes wrapped in _PrivateRoute (Cache-Control: private, no-store) executing inside restricted account_transaction() with both RLS and explicit WHERE profile_id filters.",
+        files: [
+          "api/routers/account.py",
+          "api/schemas.py",
+          "data/migrations/013_account_schema.sql"
+        ],
+        endpoints: [
+          "GET/POST/PATCH/DELETE /account/me · GET /account/export (RGPD art. 15/17/20)",
+          "GET/PUT/DELETE /account/follows/deputies/{deputy_id}",
+          "GET/PUT/DELETE /account/follows/themes/{slug}",
+          "GET/PUT/DELETE /account/bookmarks/{vote_id}",
+          "GET/PATCH/DELETE /account/preferences (stored only, no dispatch)"
+        ],
+        notes: [
+          "No server-side quiz state endpoint exists; quiz matching remains stateless and anonymous.",
+          "Integration tests strip explicit WHERE clauses to prove Postgres RLS independently blocks cross-user reads/writes."
+        ]
+      },
+      db_pools: {
+        title: "Dual PostgreSQL Connection Pools & RLS",
+        layer: "storage",
+        status: "verified",
+        summary: "Four psycopg2 ThreadedConnectionPools tailored for Supabase Supavisor transaction-mode pooler (:6543), enforcing 5s statement timeouts and strict privilege separation.",
+        files: [
+          "api/db.py",
+          "rag/chain/sql_router.py",
+          "rag/chain/retriever.py",
+          "data/migrations/013_account_schema.sql"
+        ],
+        endpoints: [
+          "Owner Pool (2-10 conns): autocommit=True, _TimedCursor prepends SET LOCAL statement_timeout='5s'",
+          "Account Pool (1-5 conns): monelu_app_user (NOBYPASSRLS), transactional SET LOCAL app.user_id",
+          "RAG SQL Pool (1-5 conns) & RAG Retriever Pool (1-3 conns, pgvector)"
+        ],
+        notes: [
+          "fetch_mart_rows() catches UndefinedTable so pages degrade gracefully if dbt marts are absent.",
+          "Every table created in migrations 001-024 is statically checked for ENABLE ROW LEVEL SECURITY by scripts/migrate.py."
+        ]
+      },
+      supabase_pg: {
+        title: "Supabase PostgreSQL + pgvector + dbt Marts",
+        layer: "storage",
+        status: "verified",
+        summary: "Single PostgreSQL 15 instance (500 MB free-tier cap; /health warns at 400 MB) housing 19 public.* tables, 5 app_private.* RLS tables, analytics_marts.* dbt tables, and ~5.9k pgvector chunks.",
+        files: [
+          "data/migrations/001_init.sql .. 024_presence_dates.sql",
+          "transform/models/marts/mart_deputy_scorecard.sql",
+          "transform/models/marts/mart_vote_summary.sql",
+          "transform/models/marts/mart_party_alignment.sql",
+          "scripts/migrate.py"
+        ],
+        endpoints: [
+          "PostgreSQL wire protocol via Supavisor (:6543) & direct dbt host",
+          "Extensions: pgvector (1536d), unaccent (public.f_unaccent)"
+        ],
+        notes: [
+          "IVFFlat index was dropped in migration 003; exact cosine scan gives 100% recall on ~5.9k chunks.",
+          "mart_vote_summary carries a French GIN FTS index (idx_mart_vote_summary_fts)."
+        ]
+      },
+      gh_actions: {
+        title: "GitHub Actions CI & Daily Batch Pipelines",
+        layer: "storage",
+        status: "verified",
+        summary: "Serverless batch orchestration replacing Airflow/Kafka (ADR-001). Runs weekday AN ingestion, atomic RAG index rebuilds, dbt builds/tests, summary backfills, and scoped Vercel ISR purges.",
+        files: [
+          ".github/workflows/ingest_prod.yml",
+          ".github/workflows/summarize_backfill.yml",
+          ".github/workflows/deploy.yml",
+          ".github/workflows/ci.yml",
+          ".github/workflows/ios.yml",
+          ".github/workflows/llm_contract.yml"
+        ],
+        endpoints: [
+          "06:00 UTC Mon-Fri: run_ingestion_prod.py (PG advisory lock 7391204) -> RAG build -> dbt run -> POST /api/revalidate",
+          "07:00 UTC Daily: generate_vote_summaries.py (limit 150) -> POST /api/revalidate (summaries)",
+          "SMTP alerts on ingestion failure, soft-failure, or DB size > 400 MB"
+        ],
+        notes: [
+          "RAG embedder hashes chunk text (SHA-256) and reuses unchanged vectors inside Postgres before calling OpenAI."
+        ]
+      },
+      llm_apis: {
+        title: "Groq & OpenAI External AI APIs",
+        layer: "storage",
+        status: "verified",
+        summary: "Groq serves all LLM generation/classification/summarization; OpenAI serves 1536-dim embeddings only.",
+        files: [
+          "rag/constants.py",
+          "api/groq_health.py",
+          "rag/pipeline/embedder.py",
+          "rag/chain/rag_chain.py",
+          "rag/chain/llm_router.py",
+          "rag/chain/verify.py"
+        ],
+        endpoints: [
+          "Groq: openai/gpt-oss-120b (RAG, Verify, offline summaries) & openai/gpt-oss-20b (intent/claim classifier)",
+          "Groq: GET /openai/v1/models (liveness probe cached 600s)",
+          "OpenAI: embeddings.create (text-embedding-3-small, 1536d)"
+        ],
+        notes: [
+          "Groq weekly contract tests run Mondays 08:00 UTC via .github/workflows/llm_contract.yml."
+        ]
+      },
+      geo_apis: {
+        title: "Privacy-Isolated French Geo APIs",
+        layer: "storage",
+        status: "verified",
+        summary: "User addresses and postal codes never touch MonElu servers (ADR-047). Devices geocode directly and submit only WGS84 coordinates to locate a circonscription.",
+        files: [
+          "frontend/src/lib/address.ts",
+          "frontend/src/lib/postal.ts",
+          "frontend/src/lib/sentryPrivacy.ts",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/MonDepute/AddressLookup.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/MonDepute/PostalCode.swift",
+          "api/routers/circonscriptions.py"
+        ],
+        endpoints: [
+          "GET https://data.geopf.fr/geocodage/search (IGN Base Adresse Nationale)",
+          "GET https://geo.api.gouv.fr/communes?codePostal=...",
+          "POST /circonscriptions/locate ({lat, lon}) -> Shapely STRtree lookup"
+        ],
+        notes: [
+          "iOS uses URLSessionConfiguration.ephemeral with urlCache = nil; Web Sentry strips query strings from these hosts."
+        ]
+      },
+      revalidate_api: {
+        title: "Vercel On-Demand ISR Revalidation",
+        layer: "web",
+        status: "verified",
+        summary: "Authenticated webhook allowing GitHub Actions to purge only changed entity/family cache tags after ingestion or summary backfill.",
+        files: [
+          "frontend/src/app/api/revalidate/route.ts",
+          "frontend/src/lib/cacheTags.ts"
+        ],
+        endpoints: [
+          "POST /api/revalidate (Header: x-revalidate-secret)",
+          "Body: { families?: string[], votes?: string[], deputies?: string[] }"
+        ],
+        notes: [
+          "HEALTH_TAG only rides on the 'votes' family to prevent root-layout FreshnessBadge fan-out on unrelated updates."
+        ]
+      },
+      web_routing: {
+        title: "Web Routing, Headers & Rewrites",
+        layer: "web",
+        status: "verified",
+        summary: "Next.js 15 App Router with 30+ routes, permanent 308 English-to-French redirects, .md rewrites, framing CSP headers, and zero middleware.ts.",
+        files: [
+          "frontend/next.config.mjs",
+          "frontend/src/app/layout.tsx",
+          "frontend/src/app/sitemap.ts",
+          "frontend/src/app/robots.ts"
+        ],
+        endpoints: [
+          "Rewrites: /deputes/:id.md, /votes/:id.md, /methodologie.md",
+          "CSP: frame-ancestors 'self' globally; frame-ancestors * on /embed/*",
+          "robots.ts explicitly allows 13 AI crawlers; disallows /partager & /~offline"
+        ],
+        notes: [
+          "Route groups (liste) on /deputes and /votes scope loading.tsx away from [id] pages so 404 HTTP status codes are preserved."
+        ]
+      },
+      web_bff: {
+        title: "Web Route Handlers & Machine Surfaces",
+        layer: "web",
+        status: "verified",
+        summary: "Server-side Next.js route handlers for portrait proxying, oEmbed, AASA Universal Links, RSS 2.0, Markdown twins, LLM crawler docs, and Web Share Target.",
+        files: [
+          "frontend/src/app/api/portraits/[id]/route.ts",
+          "frontend/src/app/api/oembed/route.ts",
+          "frontend/src/app/api/revalidate/route.ts",
+          "frontend/src/app/.well-known/apple-app-site-association/route.ts",
+          "frontend/src/app/flux.xml/route.ts",
+          "frontend/src/app/llms.txt/route.ts",
+          "frontend/src/app/partager/route.ts"
+        ],
+        endpoints: [
+          "GET /api/portraits/[id] (allowlisted PORTRAIT_IDS, forwards ETag/IMS)",
+          "GET /partager -> 303 redirect to /chat?mode=verify&claim=...",
+          "GET /verifier -> 308 permanent redirect to /chat?mode=verify"
+        ],
+        notes: [
+          "AASA route returns 404 until APPLE_TEAM_ID and IOS_BUNDLE_ID are configured in Vercel env."
+        ]
+      },
+      web_pages: {
+        title: "Web Server Pages & Client Islands",
+        layer: "web",
+        status: "verified",
+        summary: "Async Server Components fetch data via api.* and emit JSON-LD/canonical metadata, delegating interactive filters, chat, quiz, comparison, and 3D hemicycle replay to 59 Client Components.",
+        files: [
+          "frontend/src/app/page.tsx",
+          "frontend/src/app/deputes/[id]/page.tsx",
+          "frontend/src/app/votes/[id]/page.tsx",
+          "frontend/src/app/lois/[dossier_id]/page.tsx",
+          "frontend/src/components/HemicycleReplay.tsx",
+          "frontend/src/components/FindMyDeputy.tsx"
+        ],
+        endpoints: [
+          "Desktop/Mobile dual layouts (block md:hidden vs hidden md:block)",
+          "3D HemicycleReplay lazy-loaded with next/dynamic({ ssr: false })",
+          "Share snapshots (/quiz/s/*, /chat/s/*, /verifier/v/*) tagged robots: noindex"
+        ],
+        notes: [
+          "No Election 2027, Account, Login, or Settings pages exist on Web."
+        ]
+      },
+      web_state: {
+        title: "Web State, External Stores & Hooks",
+        layer: "web",
+        status: "verified",
+        summary: "Lightweight, dependency-free state: useSyncExternalStore for theme & install prompt, useReducer for Quiz flow, single useSWR hook on VotesClient, and custom window events.",
+        files: [
+          "frontend/src/components/ThemeProvider.tsx",
+          "frontend/src/lib/theme.ts",
+          "frontend/src/lib/installState.ts",
+          "frontend/src/lib/quizFlow.ts",
+          "frontend/src/lib/mon-depute.ts",
+          "frontend/src/lib/loadingPolicy.ts"
+        ],
+        endpoints: [
+          "Custom events: monelu:open-search · monelu:open-mobile-menu · monelu:installprompt",
+          "useSWR key: votes:${result}:${theme}:${search}:${offset}"
+        ],
+        notes: [
+          "Quiz answers and group predictions stay strictly in React RAM and are never persisted to localStorage (ADR-025)."
+        ]
+      },
+      web_api_client: {
+        title: "Web Typed API Client (lib/api.ts)",
+        layer: "web",
+        status: "verified",
+        summary: "Single centralized fetch module defining 35+ TypeScript DTOs, phase-aware 429/5xx retry ladders (patient during Next.js build, fast-fail at runtime), and ISR cache tags.",
+        files: [
+          "frontend/src/lib/api.ts",
+          "frontend/src/lib/cachePolicy.ts",
+          "frontend/src/lib/cacheTags.ts"
+        ],
+        endpoints: [
+          "GET /deputies/*, /votes/*, /lois/*, /groups/*, /departments/*, /themes/*, /agenda, /quiz/*, /health/",
+          "POST /search/, /verify/, /quiz/match, /quiz/share, /search/share, /feedback/*, /circonscriptions/locate",
+          "CSV download links: scorecard.csv, votes.csv, positions.csv"
+        ],
+        notes: [
+          "Several TypeScript interfaces in api.ts have verified nullability or omitted-field drift vs FastAPI schemas (see Tab 5)."
+        ]
+      },
+      web_storage: {
+        title: "Web Local Storage, PWA SW & Privacy",
+        layer: "storage",
+        status: "verified",
+        summary: "Client-only persistence via 5 localStorage keys, 2 sessionStorage keys, Workbox PWA navigation cache, and zero cookies.",
+        files: [
+          "frontend/src/lib/theme.ts",
+          "frontend/src/lib/mon-depute.ts",
+          "frontend/src/app/chat/ChatClient.tsx",
+          "frontend/src/lib/installEvents.ts",
+          "frontend/src/app/~offline/page.tsx"
+        ],
+        endpoints: [
+          "localStorage: monelu-theme, monelu-followed-deputy, monelu-last-seen-*, monelu-conversations, monelu-menu-seen",
+          "sessionStorage: monelu-install-event-standalone_visit, monelu-install-event-install_prompt_available"
+        ],
+        notes: [
+          "Note: /confidentialite page copy currently mentions only 2 localStorage keys while code writes 5."
+        ]
+      },
+      ios_shell: {
+        title: "iOS App Shell, LaunchGate & Router",
+        layer: "ios",
+        status: "verified",
+        summary: "Bootstraps Newsreader fonts, 8/64 MB URLCache, and single OpenAPI client. LaunchGate checks /app/config on every .active foreground transition; Router manages 5 independent NavigationStacks.",
+        files: [
+          "ios/MonElu/Sources/MonEluApp.swift",
+          "ios/MonElu/Sources/AppEnvironment.swift",
+          "ios/MonElu/Sources/LaunchGate.swift",
+          "ios/MonElu/Sources/RootTabView.swift",
+          "ios/MonElu/Sources/Router.swift",
+          "ios/MonElu/Sources/RouteDestination.swift",
+          "ios/Packages/MonEluCore/Sources/MonEluCore/AppRoute.swift"
+        ],
+        endpoints: [
+          "Deep links: monelu://<section>/<id> & https://<host>/<section>/<id>",
+          "5 Tabs: Accueil, Explorer, 2027 (raised center), Quiz, Demander"
+        ],
+        notes: [
+          "Supports DEBUG launch args MonEluNoLoadCache and MonEluOpenURL for Maestro & snapshot tests."
+        ]
+      },
+      ios_views: {
+        title: "iOS 15 Feature Screens & MonEluUI",
+        layer: "ios",
+        status: "verified",
+        summary: "Every feature splits stateful loading (*Screen + LoadStateView) from pure presentation (*Content taking immutable Sendable structs) for deterministic light/dark/DynamicType snapshot tests.",
+        files: [
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/",
+          "ios/Packages/MonEluUI/Sources/MonEluUI/MonEluTabBar.swift",
+          "ios/Packages/MonEluUI/Sources/MonEluUI/HemicycleChart.swift",
+          "ios/Packages/MonEluUI/Sources/MonEluUI/Skeleton.swift"
+        ],
+        endpoints: [
+          "Modules: Home, Feed, MonDepute, Explore, Election2027, Votes, Deputies, Groups, Themes, Departments, Lois, Agenda, Compare, Quiz, Ask, Settings"
+        ],
+        notes: [
+          "MonEluUI Palette mirrors web --dp-* and --party-* design tokens via Colors.xcassets."
+        ]
+      },
+      ios_state: {
+        title: "iOS @Observable ViewModels & Loader<Value>",
+        layer: "ios",
+        status: "verified",
+        summary: "100% Swift Observation (@MainActor @Observable) with zero ObservableObject or Combine. AppServices struct injects all 14 services and stores explicitly via initializers.",
+        files: [
+          "ios/Packages/MonEluCore/Sources/MonEluCore/LoadState.swift",
+          "ios/Packages/MonEluCore/Sources/MonEluCore/LoadCache.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/AppServices.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/MonDepute/FollowedDeputyStore.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Election2027/PendingClaim.swift"
+        ],
+        endpoints: [
+          "Loader<Value>: .idle | .loading | .loaded | .empty | .failed with stale-while-revalidate",
+          "Custom @Entry EnvironmentValues: appConfiguration, openTab, today, isPlaceholder"
+        ],
+        notes: [
+          "UserDefaultsFollowedDeputyStore manually uses ObservationRegistrar so all screens react when deputyIDs changes."
+        ]
+      },
+      ios_services: {
+        title: "iOS Live*Service Adapters",
+        layer: "ios",
+        status: "verified",
+        summary: "14 protocol-backed Live*Service types isolate generated OpenAPI schemas from SwiftUI views by mapping Components.Schemas.* into concise Sendable feature models.",
+        files: [
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Votes/VotesService.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Deputies/DeputiesService.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Feed/FeedService.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Ask/AskService.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Election2027/ElectionService.swift"
+        ],
+        endpoints: [
+          "Adapts 27 active FastAPI endpoints; 17 /account/* and 12 web-only endpoints remain uncalled"
+        ],
+        notes: [
+          "Clean seam makes unit/snapshot testing deterministic via mock *Service protocols."
+        ]
+      },
+      ios_network: {
+        title: "MonEluAPI (Swift OpenAPI Generator + Retry)",
+        layer: "ios",
+        status: "verified",
+        summary: "Build-time generated Swift OpenAPI client from openapi.json (exported via scripts/export_openapi.py) with custom ISO-8601 transcoder and exponential backoff retry middleware.",
+        files: [
+          "ios/Packages/MonEluAPI/Package.swift",
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/MonEluAPI.swift",
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/openapi.json",
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/APIDateTranscoder.swift",
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/RetryMiddleware.swift",
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/Caching.swift"
+        ],
+        endpoints: [
+          "RetryMiddleware: 3 attempts, 500ms-10s backoff; 429 retried on all methods (honors Retry-After); 502-504 & transient URLError on GET/HEAD only",
+          "No 401 refresh or Authorization: Bearer middleware exists yet"
+        ],
+        notes: [
+          "Uses explicit generated CodingKeys (namingStrategy: idiomatic) rather than convertFromSnakeCase."
+        ]
+      },
+      ios_account: {
+        title: "MonEluAccount Package (Stub — Issue #434)",
+        layer: "gap",
+        status: "inferred",
+        summary: "Currently an empty placeholder package with 0 dependencies. Reserved by ADR-041 §6 for supabase-swift email OTP sign-in, Keychain session storage, Bearer token middleware, and local-to-cloud follow sync.",
+        files: [
+          "ios/Packages/MonEluAccount/Package.swift",
+          "ios/Packages/MonEluAccount/Sources/MonEluAccount/MonEluAccount.swift"
+        ],
+        endpoints: [
+          "[inferred] Planned consumer of the 17 /account/* OpenAPI methods already generated in MonEluAPI"
+        ],
+        notes: [
+          "Security.framework / SecItem* Keychain APIs are not imported anywhere in ios/ yet."
+        ]
+      },
+      ios_persistence: {
+        title: "iOS UserDefaults, URLCache & Reference Bundle",
+        layer: "storage",
+        status: "verified",
+        summary: "Lightweight local persistence using UserDefaults.standard (6 active keys), shared URLCache (8 MB RAM / 64 MB disk), in-memory LoadCache (200 LRU), and symlinked data/reference/*.json.",
+        files: [
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/AppConfigService.swift",
+          "ios/Packages/MonEluAPI/Sources/MonEluAPI/Caching.swift",
+          "ios/Packages/MonEluCore/Sources/MonEluCore/ReferenceData.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/MonDepute/FollowedDeputyStore.swift",
+          "ios/Packages/MonEluFeatures/Sources/MonEluFeatures/Feed/FollowedThemesStore.swift"
+        ],
+        endpoints: [
+          "No SwiftData, CoreData, SQLite, or custom FileManager databases"
+        ],
+        notes: [
+          "PrivacyInfo.xcprivacy declares NSPrivacyAccessedAPICategoryUserDefaults (CA92.1) and NSPrivacyTracking = false."
+        ]
+      },
+      ent_deputy: {
+        title: "Entity: public.deputies & deputy_mandates",
+        layer: "storage",
+        status: "verified",
+        summary: "Master roster of 17th-legislature deputies and historical mandate stints, plus security_invoker views (deputy_seat_status, sitting_deputies, deputy_stints, deputy_presence).",
+        files: [
+          "data/migrations/001_init.sql",
+          "data/migrations/019_deputy_seat_status.sql",
+          "data/migrations/021_unaccent_search.sql",
+          "data/migrations/022_deputy_mandates.sql",
+          "data/migrations/024_presence_dates.sql"
+        ],
+        endpoints: [
+          "GET /deputies/ · /deputies/{id} · /departments/{code} · /groups/{slug}",
+          "DTO Drift: Web Deputy omits party_short & circonscription and expects first_name on list items"
+        ],
+        notes: [
+          "deputy_presence computes canonical presence using Paris calendar dates across all legislature-17 stints."
+        ]
+      },
+      ent_vote: {
+        title: "Entity: public.votes, vote_positions & source texts",
+        layer: "storage",
+        status: "verified",
+        summary: "Scrutin tallies, individual deputy positions (composite PK vote_id+deputy_id with covering index), summary state machine (migration 018), and 1:1 official text tables (vote_amendments, vote_articles, vote_bills).",
+        files: [
+          "data/migrations/001_init.sql",
+          "data/migrations/006_drop_position_id.sql",
+          "data/migrations/015_vote_amendments.sql .. 018_summary_state.sql",
+          "data/migrations/020_positions_covering_index.sql",
+          "data/migrations/023_votes_suffrages_requis.sql"
+        ],
+        endpoints: [
+          "GET /votes/ (offset + ?before= keyset cursor) · GET /votes/{vote_id}",
+          "DTO Drift: Web Vote types 6 nullable DB/API fields as non-nullable; VoteDetail omits an_url & pct_*"
+        ],
+        notes: [
+          "votes.suffrages_requis maps to VoteDetail.majority_required."
+        ]
+      },
+      ent_dossier: {
+        title: "Entity: public.dossiers, dossier_actes & agenda_items",
+        layer: "storage",
+        status: "verified",
+        summary: "Legislative bills (dossiers), flat pre-order parcours trees (dossier_actes), and weekly séance publique agenda items linked via dossier_id.",
+        files: [
+          "data/migrations/009_agenda.sql",
+          "data/migrations/012_dossiers.sql",
+          "api/routers/lois.py",
+          "api/routers/agenda.py"
+        ],
+        endpoints: [
+          "GET /lois · /lois/{uid} · /lois/{uid}/amendements · GET /agenda"
+        ],
+        notes: [
+          "Web LoiAmendementsResponse omits acte_uid, limit, and offset returned by FastAPI."
+        ]
+      },
+      ent_marts: {
+        title: "dbt Marts (analytics_marts.*)",
+        layer: "backend",
+        status: "verified",
+        summary: "Three materialized analytical tables rebuilt daily by dbt: mart_deputy_scorecard, mart_vote_summary (with French GIN FTS), and mart_party_alignment (backed by int_party_vote_majority).",
+        files: [
+          "transform/models/marts/mart_deputy_scorecard.sql",
+          "transform/models/marts/mart_vote_summary.sql",
+          "transform/models/marts/mart_party_alignment.sql",
+          "transform/models/intermediate/int_party_vote_majority.sql"
+        ],
+        endpoints: [
+          "GET /deputies/{id}/scorecard · /scorecards · /alignment · /dissident-votes · /votes/"
+        ],
+        notes: [
+          "6 scorecard columns are renamed between dbt SQL and FastAPI Pydantic (e.g. total_votes_cast -> total_votes)."
+        ]
+      },
+      ent_rag: {
+        title: "Vector Chunks & Immutable Share Snapshots",
+        layer: "backend",
+        status: "verified",
+        summary: "pgvector corpus (document_chunks, swapped atomically from document_chunks_staging) plus immutable UUID snapshot tables for shared verdicts, chat answers, and quiz results.",
+        files: [
+          "data/migrations/005_verifications.sql",
+          "data/migrations/007_chat_shares.sql",
+          "data/migrations/008_quiz_shares.sql",
+          "rag/pipeline/index_manager.py"
+        ],
+        endpoints: [
+          "GET /verify/{id} · GET /search/share/{id} · GET /quiz/share/{id}"
+        ],
+        notes: [
+          "Snapshot GET routes serve directly from Postgres with zero LLM calls and 300/min rate limits."
+        ]
+      },
+      ent_account: {
+        title: "Entity: app_private.* (5 RLS Account Tables)",
+        layer: "gap",
+        status: "verified",
+        summary: "Isolated schema revoked from PUBLIC/anon/authenticated, accessible only via monelu_app_user with RLS matching current_setting('app.user_id', true)::uuid.",
+        files: [
+          "data/migrations/013_account_schema.sql",
+          "api/routers/account.py",
+          "api/schemas.py"
+        ],
+        endpoints: [
+          "17 /account/* endpoints live on API; uncalled by Web & iOS today"
+        ],
+        notes: [
+          "followed_themes.theme_slug is aliased to slug in GET /account/follows/themes, but exported as theme_slug in /account/export."
+        ]
+      }
+    };
+
+    // Offline visual fallback cards (rendered automatically if CDN is blocked)
+    const FALLBACK_LAYOUTS = {
+      topology: [
+        { title: "Clients & Edge", items: ["web_client", "vercel_edge", "ios_client"] },
+        { title: "Auth & Backend API", items: ["supabase_auth", "fastapi_gw", "account_router", "rag_engine"] },
+        { title: "Storage & External", items: ["db_pools", "supabase_pg", "gh_actions", "llm_apis", "geo_apis"] }
+      ],
+      seqAuth: [
+        { title: "1. OTP & Refresh [inferred]", items: ["supabase_auth", "ios_account"] },
+        { title: "2. JWT Verification", items: ["account_auth", "account_router"] },
+        { title: "3. Dual-Pool RLS DB", items: ["db_pools", "ent_account"] }
+      ],
+      seqPrimary: [
+        { title: "1. Client Caches", items: ["web_api_client", "ios_network"] },
+        { title: "2. FastAPI + RAG/Verify", items: ["fastapi_gw", "rag_engine", "llm_apis"] },
+        { title: "3. Postgres + Purge", items: ["supabase_pg", "gh_actions", "revalidate_api"] }
+      ],
+      web: [
+        { title: "Routing & BFF", items: ["web_routing", "web_bff"] },
+        { title: "Pages & State", items: ["web_pages", "web_state"] },
+        { title: "API & Storage", items: ["web_api_client", "web_storage"] }
+      ],
+      ios: [
+        { title: "Shell & UI", items: ["ios_shell", "ios_views", "ios_state"] },
+        { title: "Services & Network", items: ["ios_services", "ios_network", "ios_account"] },
+        { title: "Persistence & Geo", items: ["ios_persistence", "geo_apis"] }
+      ],
+      erd: [
+        { title: "Core Civic Tables", items: ["ent_deputy", "ent_vote", "ent_dossier"] },
+        { title: "Marts & RAG", items: ["ent_marts", "ent_rag"] },
+        { title: "Private RLS Schema", items: ["ent_account"] }
+      ]
+    };
+
+    // =========================================================================
+    // 3. STATE, PAN/ZOOM CONTROLLER & MERMAID RENDERER
+    // =========================================================================
+    let mermaidAvailable = false;
+    let activeTab = "topology";
+    let activeSeqSubtab = "seq-auth";
+    let selectedNodeId = "fastapi_gw";
+    const viewportStates = {};
+
+    function getCurrentTheme() {
+      return document.documentElement.getAttribute("data-theme") || "light";
+    }
+
+    function initPanZoom(cardEl) {
+      const key = cardEl.dataset.diagram;
+      const viewport = cardEl.querySelector(".diagram-viewport");
+      const canvas = cardEl.querySelector(".diagram-canvas");
+      const readout = cardEl.querySelector(".zoom-readout");
+      const state = { scale: 1, x: 0, y: 0, dragging: false, startX: 0, startY: 0 };
+      viewportStates[key] = { state, viewport, canvas, readout, cardEl };
+
+      function apply() {
+        canvas.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
+        readout.textContent = `${Math.round(state.scale * 100)}%`;
+      }
+
+      function fitToView() {
+        const svg = canvas.querySelector("svg") || canvas.firstElementChild;
+        if (!svg) return;
+        const vw = viewport.clientWidth - 40;
+        const vh = viewport.clientHeight - 40;
+        if (vw <= 0 || vh <= 0) return;
+        const sw = svg.getBoundingClientRect().width / state.scale || svg.scrollWidth || 800;
+        const sh = svg.getBoundingClientRect().height / state.scale || svg.scrollHeight || 400;
+        if (sw <= 0 || sh <= 0) return;
+        const nextScale = Math.min(Math.max(Math.min(vw / sw, vh / sh), 0.25), 1.35);
+        state.scale = nextScale;
+        state.x = Math.max(12, (viewport.clientWidth - sw * nextScale) / 2 - 20);
+        state.y = Math.max(12, (viewport.clientHeight - sh * nextScale) / 2 - 20);
+        apply();
+      }
+
+      viewportStates[key].apply = apply;
+      viewportStates[key].fitToView = fitToView;
+
+      viewport.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const rect = viewport.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        const nextScale = Math.min(Math.max(state.scale * factor, 0.2), 3.2);
+        const ratio = nextScale / state.scale;
+        state.x = mx - (mx - state.x) * ratio;
+        state.y = my - (my - state.y) * ratio;
+        state.scale = nextScale;
+        apply();
+      }, { passive: false });
+
+      viewport.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        state.dragging = true;
+        state.startX = e.clientX - state.x;
+        state.startY = e.clientY - state.y;
+        viewport.setPointerCapture(e.pointerId);
+      });
+      viewport.addEventListener("pointermove", (e) => {
+        if (!state.dragging) return;
+        state.x = e.clientX - state.startX;
+        state.y = e.clientY - state.startY;
+        apply();
+      });
+      viewport.addEventListener("pointerup", () => { state.dragging = false; });
+      viewport.addEventListener("pointercancel", () => { state.dragging = false; });
+
+      cardEl.querySelectorAll(".zoom-btn[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const action = btn.dataset.action;
+          if (action === "zoom-in") {
+            state.scale = Math.min(state.scale * 1.2, 3.2);
+            apply();
+          } else if (action === "zoom-out") {
+            state.scale = Math.max(state.scale / 1.2, 0.2);
+            apply();
+          } else if (action === "reset") {
+            state.scale = 1; state.x = 0; state.y = 0;
+            apply();
+          } else if (action === "fit") {
+            fitToView();
+          } else if (action === "fullscreen") {
+            cardEl.classList.toggle("is-fullscreen");
+            setTimeout(fitToView, 60);
+          }
+        });
+      });
+    }
+
+    function bindSvgNodeClicks(canvas, diagramKey) {
+      const svg = canvas.querySelector("svg");
+      if (!svg) return;
+      const keyMap = {
+        web_client: "web_client", vercel_edge: "vercel_edge", ios_client: "ios_client",
+        supabase_auth: "supabase_auth", resend_smtp: "supabase_auth",
+        fastapi_gw: "fastapi_gw", account_svc: "account_router", civic_svc: "fastapi_gw",
+        rag_engine: "rag_engine", geo_tree: "geo_apis", supavisor: "db_pools",
+        pg_public: "ent_vote", pg_marts: "ent_marts", pg_vector: "ent_rag", pg_private: "ent_account",
+        gh_actions: "gh_actions", an_data: "gh_actions", llm_apis: "llm_apis",
+        geo_apis: "geo_apis", observability: "fastapi_gw",
+        w_config: "web_routing", w_layout: "web_routing", w_bff: "web_bff",
+        w_ssr: "web_pages", w_dyn: "web_pages", w_islands: "web_pages",
+        w_stores: "web_state", w_reducers: "web_state", w_events: "web_state",
+        w_apiclient: "web_api_client", w_ext: "geo_apis", w_cachetags: "revalidate_api",
+        w_ls: "web_storage", w_ss: "web_storage", w_sw: "web_storage",
+        i_app: "ios_shell", i_gate: "ios_shell", i_router: "ios_shell",
+        i_screens: "ios_views", i_ds: "ios_views",
+        i_loader: "ios_state", i_vms: "ios_state", i_env: "ios_state",
+        i_services: "ios_services", i_geo: "geo_apis", i_acct: "ios_account",
+        i_openapi: "ios_network", i_transport: "ios_network",
+        i_ud: "ios_persistence", i_cache: "ios_persistence", i_bundle: "ios_persistence", i_keychain: "ios_account"
+      };
+      svg.querySelectorAll("g.node").forEach((g) => {
+        const rawId = g.id || "";
+        const match = Object.keys(keyMap).find((k) => rawId.includes(`-${k}-`) || rawId.endsWith(`-${k}`) || rawId === k);
+        if (match) {
+          g.addEventListener("click", (e) => {
+            e.stopPropagation();
+            selectNode(keyMap[match]);
+          });
+        }
+      });
+    }
+
+    function renderFallback(diagramKey) {
+      const canvas = document.getElementById(`canvas-${diagramKey}`);
+      const cols = FALLBACK_LAYOUTS[diagramKey] || [];
+      canvas.innerHTML = `<div class="fallback-graph">${cols.map((col) => `
+        <div class="fallback-col">
+          <h4>${col.title}</h4>
+          ${col.items.map((id) => {
+            const d = NODE_DETAILS[id];
+            if (!d) return "";
+            return `<div class="fallback-node" data-layer="${d.layer}" data-node="${id}">
+              <strong>${d.title}</strong>
+              <small>${d.files[0] || ""}</small>
+            </div>`;
+          }).join("")}
+        </div>
+      `).join("")}</div>`;
+      canvas.querySelectorAll(".fallback-node[data-node]").forEach((el) => {
+        el.addEventListener("click", () => selectNode(el.dataset.node));
+      });
+      const entry = viewportStates[diagramKey];
+      if (entry) { entry.state.scale = 1; entry.state.x = 0; entry.state.y = 0; entry.apply(); }
+    }
+
+    async function renderDiagram(diagramKey) {
+      const srcEl = document.getElementById(`src-${diagramKey}`);
+      if (srcEl) srcEl.textContent = DIAGRAMS[diagramKey];
+      const canvas = document.getElementById(`canvas-${diagramKey}`);
+      if (!canvas) return;
+
+      if (!mermaidAvailable || typeof window.mermaid === "undefined") {
+        renderFallback(diagramKey);
+        return;
+      }
+      try {
+        const renderId = `mmd_${diagramKey}_${Date.now()}`;
+        const { svg } = await window.mermaid.render(renderId, DIAGRAMS[diagramKey]);
+        canvas.innerHTML = svg;
+        bindSvgNodeClicks(canvas, diagramKey);
+        const entry = viewportStates[diagramKey];
+        if (entry && canvas.closest(".view-panel.active")) {
+          requestAnimationFrame(() => entry.fitToView());
+        }
+      } catch (err) {
+        console.error("Mermaid render error for", diagramKey, err);
+        renderFallback(diagramKey);
+      }
+    }
+
+    async function renderAllDiagrams() {
+      if (mermaidAvailable && typeof window.mermaid !== "undefined") {
+        const dark = getCurrentTheme() === "dark";
+        window.mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "loose",
+          theme: dark ? "dark" : "base",
+          themeVariables: dark ? {
+            primaryColor: "#1e293b",
+            primaryTextColor: "#f1f5f9",
+            primaryBorderColor: "#475569",
+            lineColor: "#94a3b8",
+            secondaryColor: "#0f172a",
+            tertiaryColor: "#172033",
+            fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+            fontSize: "13px"
+          } : {
+            primaryColor: "#ffffff",
+            primaryTextColor: "#0f172a",
+            primaryBorderColor: "#94a3b8",
+            lineColor: "#475569",
+            secondaryColor: "#f8fafc",
+            tertiaryColor: "#f1f5f9",
+            fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+            fontSize: "13px"
+          },
+          flowchart: { curve: "basis", htmlLabels: true, padding: 14 },
+          sequence: { actorMargin: 44, messageMargin: 32, boxMargin: 10, mirrorActors: false },
+          er: { layoutDirection: "TB", entityPadding: 12, fontSize: 12 }
+        });
+      }
+      for (const key of Object.keys(DIAGRAMS)) {
+        await renderDiagram(key);
+      }
+    }
+
+    // =========================================================================
+    // 4. INSPECTOR PANEL & CATALOG
+    // =========================================================================
+    function layerLabel(layer) {
+      return {
+        web: "Web (Next.js)",
+        ios: "iOS (SwiftUI)",
+        backend: "Backend / Network",
+        storage: "Storage / External",
+        gap: "Gap / Planned / Drift"
+      }[layer] || layer;
+    }
+
+    function selectNode(nodeId) {
+      const info = NODE_DETAILS[nodeId];
+      if (!info) return;
+      selectedNodeId = nodeId;
+
+      document.querySelectorAll(".node-pill").forEach((b) => {
+        b.classList.toggle("selected", b.dataset.node === nodeId);
+      });
+      document.querySelectorAll(".catalog-item").forEach((b) => {
+        b.classList.toggle("active", b.dataset.node === nodeId);
+      });
+
+      const statusBadge = info.status === "inferred"
+        ? `<span class="inferred-tag">[inferred / ADR spec]</span>`
+        : `<span class="verified-tag">verified in repo</span>`;
+
+      document.getElementById("inspectorContent").innerHTML = `
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <span class="legend-chip chip-${info.layer}"><span class="dot"></span>${layerLabel(info.layer)}</span>
+            ${statusBadge}
+          </div>
+          <h4 class="detail-title">${info.title}</h4>
+          <p class="detail-summary">${info.summary}</p>
+        </div>
+
+        <div class="detail-group">
+          <div class="detail-group-title">Repository Files</div>
+          <ul class="detail-list">
+            ${info.files.map((f) => `<li>${f}</li>`).join("")}
+          </ul>
+        </div>
+
+        <div class="detail-group">
+          <div class="detail-group-title">Endpoints / Contracts / Interfaces</div>
+          <ul class="detail-list">
+            ${info.endpoints.map((e) => `<li>${e}</li>`).join("")}
+          </ul>
+        </div>
+
+        <div class="detail-group">
+          <div class="detail-group-title">Architectural Notes</div>
+          <ul class="detail-list prose">
+            ${info.notes.map((n) => `<li>${n}</li>`).join("")}
+          </ul>
+        </div>
+      `;
+
+      // Ensure inspector is visible when a user clicks a component
+      document.getElementById("appShell").classList.remove("inspector-collapsed");
+    }
+
+    function renderCatalog(filterText = "") {
+      const q = filterText.trim().toLowerCase();
+      const listEl = document.getElementById("catalogList");
+      const entries = Object.entries(NODE_DETAILS).filter(([id, d]) => {
+        if (!q) return true;
+        return (
+          d.title.toLowerCase().includes(q) ||
+          d.summary.toLowerCase().includes(q) ||
+          d.files.some((f) => f.toLowerCase().includes(q)) ||
+          d.endpoints.some((e) => e.toLowerCase().includes(q))
+        );
+      });
+      listEl.innerHTML = entries.map(([id, d]) => `
+        <button class="catalog-item ${id === selectedNodeId ? "active" : ""}" data-node="${id}">
+          <span>${d.title}</span>
+          <span class="dot" style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--${d.layer});"></span>
+        </button>
+      `).join("");
+      listEl.querySelectorAll(".catalog-item").forEach((btn) => {
+        btn.addEventListener("click", () => selectNode(btn.dataset.node));
+      });
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION, FILTERS & CDN LOADER WITH OFFLINE FALLBACK
+    // =========================================================================
+    function switchTab(tabId) {
+      activeTab = tabId;
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === tabId);
+      });
+      document.querySelectorAll(".view-panel").forEach((p) => {
+        p.classList.toggle("active", p.id === `panel-${tabId}`);
+      });
+
+      const diagramKey = tabId === "sequence"
+        ? (activeSeqSubtab === "seq-auth" ? "seqAuth" : "seqPrimary")
+        : tabId;
+      const entry = viewportStates[diagramKey];
+      if (entry) {
+        requestAnimationFrame(() => entry.fitToView());
+      }
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.async = true;
+        const timer = setTimeout(() => reject(new Error("timeout")), 4500);
+        s.onload = () => { clearTimeout(timer); resolve(); };
+        s.onerror = () => { clearTimeout(timer); reject(new Error("load failed")); };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function bootstrapMermaid() {
+      const banner = document.getElementById("offlineBanner");
+      const cdns = [
+        "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js",
+        "https://unpkg.com/mermaid@11/dist/mermaid.min.js"
+      ];
+      if (typeof window.mermaid !== "undefined") {
+        mermaidAvailable = true;
+        banner.classList.remove("visible");
+        await renderAllDiagrams();
+        return;
+      }
+      for (const url of cdns) {
+        try {
+          await loadScript(url);
+          if (typeof window.mermaid !== "undefined") {
+            mermaidAvailable = true;
+            banner.classList.remove("visible");
+            await renderAllDiagrams();
+            return;
+          }
+        } catch (_) {
+          // Try next CDN
+        }
+      }
+      mermaidAvailable = false;
+      banner.classList.add("visible");
+      await renderAllDiagrams();
+    }
+
+    // Wire UI Events
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll(".diagram-card").forEach(initPanZoom);
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll("[data-subtab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeSeqSubtab = btn.dataset.subtab;
+          document.querySelectorAll("[data-subtab]").forEach((b) => b.classList.toggle("active", b === btn));
+          document.getElementById("card-seq-auth").style.display = activeSeqSubtab === "seq-auth" ? "flex" : "none";
+          document.getElementById("card-seq-primary").style.display = activeSeqSubtab === "seq-primary" ? "flex" : "none";
+          const key = activeSeqSubtab === "seq-auth" ? "seqAuth" : "seqPrimary";
+          requestAnimationFrame(() => viewportStates[key]?.fitToView());
+        });
+      });
+
+      document.querySelectorAll(".node-pill[data-node]").forEach((btn) => {
+        btn.addEventListener("click", () => selectNode(btn.dataset.node));
+      });
+
+      document.getElementById("toggleInspectorBtn").addEventListener("click", () => {
+        document.getElementById("appShell").classList.toggle("inspector-collapsed");
+      });
+      document.getElementById("closeInspectorBtn").addEventListener("click", () => {
+        document.getElementById("appShell").classList.add("inspector-collapsed");
+      });
+
+      document.getElementById("themeToggleBtn").addEventListener("click", async () => {
+        const next = getCurrentTheme() === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        document.getElementById("themeToggleBtn").textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+        await renderAllDiagrams();
+      });
+
+      document.getElementById("retryCdnBtn").addEventListener("click", bootstrapMermaid);
+
+      document.getElementById("catalogSearch").addEventListener("input", (e) => {
+        renderCatalog(e.target.value);
+      });
+
+      // Mismatch table filtering
+      let activeMFilter = "all";
+      function filterMismatches() {
+        const q = (document.getElementById("mismatchSearch").value || "").trim().toLowerCase();
+        document.querySelectorAll("#mismatchTable tbody tr").forEach((tr) => {
+          const catMatch = activeMFilter === "all" || (tr.dataset.cat || "").includes(activeMFilter);
+          const textMatch = !q || tr.textContent.toLowerCase().includes(q);
+          tr.style.display = catMatch && textMatch ? "" : "none";
+        });
+      }
+      document.getElementById("mismatchSearch").addEventListener("input", filterMismatches);
+      document.querySelectorAll("[data-mfilter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeMFilter = btn.dataset.mfilter;
+          document.querySelectorAll("[data-mfilter]").forEach((b) => b.classList.toggle("active", b === btn));
+          filterMismatches();
+        });
+      });
+
+      // Keyboard Escape exits fullscreen
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          document.querySelectorAll(".diagram-card.is-fullscreen").forEach((c) => {
+            c.classList.remove("is-fullscreen");
+            setTimeout(() => viewportStates[c.dataset.diagram]?.fitToView(), 60);
+          });
+        }
+      });
+
+      renderCatalog();
+      selectNode(selectedNodeId);
+      bootstrapMermaid();
+    });
+  </script>
+</body>
+</html>

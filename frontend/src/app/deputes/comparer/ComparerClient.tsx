@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import {
   api,
-  type Deputy,
+  type DeputyListItem,
   type Scorecard,
   type Alignment,
   type DeputyStats,
@@ -23,7 +23,7 @@ const ACCENT = 'var(--dp-accent)'
 type Mode = 'deputy' | 'party' | 'national'
 
 type Side = {
-  deputy: Deputy
+  deputy: DeputyListItem
   scorecard: Scorecard | null
   alignment: Alignment | null
 }
@@ -40,12 +40,12 @@ function DeputyPicker({
   selected,
 }: {
   placeholder: string
-  onSelect: (d: Deputy | null) => void
-  selected: Deputy | null
+  onSelect: (d: DeputyListItem | null) => void
+  selected: DeputyListItem | null
 }) {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
-  const [results, setResults] = useState<Deputy[]>([])
+  const [results, setResults] = useState<DeputyListItem[]>([])
   const [open, setOpen] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
 
@@ -179,8 +179,8 @@ export function ComparerClient() {
   const bId = searchParams.get('b') || ''
   const mode: Mode = (searchParams.get('mode') as Mode) || 'deputy'
 
-  const [deputyA, setDeputyA] = useState<Deputy | null>(null)
-  const [deputyB, setDeputyB] = useState<Deputy | null>(null)
+  const [deputyA, setDeputyA] = useState<DeputyListItem | null>(null)
+  const [deputyB, setDeputyB] = useState<DeputyListItem | null>(null)
   const [sideA, setSideA] = useState<Side | null>(null)
   const [sideB, setSideB] = useState<Side | null>(null)
   const [stats, setStats] = useState<DeputyStats | null>(null)
@@ -227,7 +227,7 @@ export function ComparerClient() {
   useEffect(() => {
     let cancelled = false
 
-    async function loadSide(d: Deputy): Promise<Side> {
+    async function loadSide(d: DeputyListItem): Promise<Side> {
       const [scorecard, alignment] = await Promise.all([
         api.deputies.scorecard(d.deputy_id).catch(() => null),
         api.deputies.alignment(d.deputy_id).catch(() => null),

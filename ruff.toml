@@ -18,3 +18,4 @@ ignore = [
 [lint.per-file-ignores]
 "scripts/*"   = ["T201"]   # scripts print freely
 "rag/*"       = ["T201"]
+".claude/skills/*" = ["T201"]

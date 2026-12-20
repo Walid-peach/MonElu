@@ -179,7 +179,7 @@ search for known deputy names (Attal, Le Pen) and fetch their chunk
 directly, then fill remaining slots with semantic search — a workaround for
 an IVFFlat recall gap on rare named entities. Migration 003 dropped IVFFlat
 in favor of an exact cosine scan (perfect recall at this corpus size, see
-decision 5 in CLAUDE.md), so the pin became scaffolding around a problem
+ADR-053 decision 5), so the pin became scaffolding around a problem
 that no longer existed. Re-evaluated with a local MLflow run comparing
 pin-on vs pin-off on the retrieval suite: identical keyword_score (0.875 =
 0.875) and *higher* average top similarity with the pin off (0.622 vs
@@ -395,21 +395,50 @@ count is low.
 - **Numerator:** every recorded position — `pour`, `contre`, `abstention`,
   **and `nonVotant`**. A nonVotant deputy was in the chamber; that is the
   documented data quirk and it counts as present.
-- **Denominator:** the number of votes held **during the deputy's mandate
-  window** (`voted_at` between `mandate_start` and `mandate_end`, unbounded
-  when null). A deputy elected mid-legislature is not "absent" for votes that
-  happened before they held a seat.
-- **Capped at 1** to absorb data quirks (positions recorded outside the
-  stored mandate window).
+- **Denominator:** the number of votes held **while the deputy sat**: during
+  any of their stints (amended by #747, below). A deputy elected
+  mid-legislature is not "absent" for votes that happened before they held a
+  seat.
+- The numerator counts only positions on those same votes, so the rate can
+  never exceed 1 and is no longer capped.
 
 Pour/contre/abstention **percentages** divide by expressed positions only
 (`pour + contre + abstention`) — nonVotant is presence, not an opinion.
 
 **Where it lives:** `mart_deputy_scorecard` is the reference implementation.
-The RAG chunker (`chunker.py`, `chunk_notable_deputies.py`) and the SQL
-router (`sql_router.party_presence_rate`) replicate the same formula inline
-because they run against raw tables before the daily dbt run refreshes the
-marts.
+The RAG chunker (`chunker.py`, `chunk_notable_deputies.py`) runs against raw
+tables before the daily dbt run refreshes the marts, so it reads the
+`deputy_presence` view (migration 022) instead, and
+`assert_presence_matches_deputy_presence_view` fails when the two disagree.
+The SQL router answers a question inside a 5 s `statement_timeout`, and the
+view scans every position (about 2 s locally, more on Supabase), so the router
+reads the mart, which also carries `eligible_votes` for its 100-scrutin floor.
+
+**Amendment (post-merge review of #747, 2026-11-30): dates, not timestamps.**
+A stint is a run of days, so the view and the mart compare the scrutin's Paris
+date (`(voted_at AT TIME ZONE 'Europe/Paris')::date`, `stg_votes.voted_on`)
+with the stint's dates, inclusive at both ends (migration 024).
+Comparing the TIMESTAMPTZ `voted_at` with a stint's midnight timestamp made the
+result depend on the session time zone (41 deputies changed under
+`America/New_York` on the production-horizon copy) and dropped a scrutin held
+after midnight on a seat's last day.
+`assert_sitting_deputy_has_an_open_seat` and `assert_positions_within_stints`
+report a stale `deputy_mandates` and a position that would fall out of the
+scorecard.
+
+**Amendment (#747, 2026-11-29): stints, not one window.**
+The window used to be `deputies.mandate_start` to `mandate_end`, the current
+mandate only, while the numerator counted every position the deputy ever had.
+A deputy whose seat was interrupted was counted over the wrong votes: a
+substitute or a returning minister has an AN `dateDebut` of election day, so
+the votes held while someone else had the seat counted as absences, and a
+deputy whose election was annulled and re-run had their first stint's
+positions divided by the second stint's votes (the cap hid it at 1).
+`deputy_mandates` now holds every legislature-17 seat from AMO20, dated from
+`datePriseFonction`, and `deputy_stints` merges them into disjoint intervals;
+a deputy with no seat recorded keeps the `deputies` window. On production
+data this moved 59 of 656 rates and no recorded position fell outside a
+stint.
 
 **Reason:** the diagnostic found presence computed three different ways
 (mart/deputy chunks counted nonVotant as present; notable chunks and the SQL
@@ -731,7 +760,7 @@ The `themes` summary added for the MON-203 share card is therefore stripped from
 2. **The supporter API tier ships on infrastructure that already exists — no new billing integration.** MON-98 already gives every `api_keys` row a `rate_limit_multiplier` column and a manual issuance flow (email request → row insert). A paid tier reuses this as-is: a heavy commercial user pays via the same HelloAsso (or a Stripe payment link, for a one-off business invoice HelloAsso doesn't fit) and an admin bumps their key's multiplier by hand. No `stripe`/webhook code, no `plan` column, no automated billing is built now.
 3. **Institutional grants are pursued opportunistically, not scheduled.** NGI/EU civic-tech funds and French foundations (e.g. Fondation pour le progrès de l'homme) are worth applying to, but grant cycles are external and slow — this track has no code impact and blocks nothing else here.
 
-**First spend target:** once donation income covers it, the Supabase upgrade to backfill the full legislature (`2024-07-07` instead of the free-tier-forced `2025-07-01`, decision 7 in CLAUDE.md / ADR-003's migration trigger). The ingestion pipeline already supports this — `make ingest-prod` with an earlier `--since` — so the upgrade is pure spend, not engineering work.
+**First spend target:** once donation income covers it, the Supabase upgrade to backfill the full legislature (`2024-07-07` instead of the free-tier-forced `2025-07-01`, ADR-053 decision 7 / ADR-003's migration trigger). The ingestion pipeline already supports this — `make ingest-prod` with an earlier `--since` — so the upgrade is pure spend, not engineering work.
 
 **Reason:**
 
@@ -745,6 +774,8 @@ The `themes` summary added for the MON-203 share card is therefore stripped from
 - Do NOT build Stripe/webhook billing integration or a `plan` column on `api_keys` until a real paying commercial API customer exists — reuse the existing manual `rate_limit_multiplier` flow (MON-98) instead.
 - Do NOT block the donations page or the Supabase backfill spend on grant outcomes — grants are a parallel, opportunistic track with no dependency in either direction.
 - Do NOT run the Supabase upgrade or `make ingest-prod --since 2024-07-07` backfill until donation (or other) income actually covers the higher tier — this ADR sets the spend target, it does not authorize the spend itself.
+
+**Amended by ADR-054 (2026-12-18):** phase 5's backfill rehearsal projects the billing-period average at about 436 MB, inside Supabase Free (to be confirmed in production by ADR-054's gate 2), so it no longer waits on income; Pro is bought on ADR-054 §6's storage trigger, inside the $55 ceiling, not on donations. The rest of this ADR stands.
 
 **Trigger to revisit:** first paying commercial API customer (build the minimal billing hook then, not before); Supabase free tier hit (500 MB, ADR-003's existing migration trigger) or donation income sufficient to upgrade voluntarily; a grant application actually being awarded (would likely fund the backfill directly, making the donation-funded path moot for that specific spend).
 
@@ -813,7 +844,7 @@ A summary is regenerated when `objet_hash` changes.
 
 - **Why a new table rather than extending `votes`:** the two have different lifecycles and different cardinality. An agenda item exists before, and often without, a vote. Forcing them into `votes` would mean nullable-everything rows that break every existing query's assumption that a row means a vote happened, and would corrupt `mart_vote_summary` and the RAG vote chunks downstream.
 - **Why denormalized rather than a `reunions` + `agenda_items` pair:** every read is "points for a date window", so the join would be paid on every request to save roughly 1 000 duplicated sitting rows. At this scale normalization buys nothing. Cancelling a sitting updates its handful of point rows in one statement.
-- **Why soft-state over full-replace:** a delete-and-reinsert window breaks the no-DELETE rule outright, discards the record that something *was* scheduled and then pulled (which is itself civic information), and makes a mid-run ingestion failure visible to users as an empty agenda. Upsert keeps the pipeline re-runnable at any time, which is the property CLAUDE.md decision 8 exists to protect.
+- **Why soft-state over full-replace:** a delete-and-reinsert window breaks the no-DELETE rule outright, discards the record that something *was* scheduled and then pulled (which is itself civic information), and makes a mid-run ingestion failure visible to users as an empty agenda. Upsert keeps the pipeline re-runnable at any time, which is the property ADR-053 decision 8 exists to protect.
 - **Why `last_seen_at` and not just `etat`:** `etat` covers cancellations the Assemblée announces. It cannot cover an item that quietly vanishes from the export. MON-208 deliberately deferred measuring silent churn because the feed exposes only current values; the freshness stamp makes that unmeasured risk structurally harmless instead of leaving it as an open question the page would eventually expose.
 - **Why séance-only, against the better dossier coverage of commissions:** "what your committee is hearing this week" is a different product from "what gets voted this week", and MonÉlu's subject is votes. Ingesting commissions to keep them in reserve would double the summary spend and the ingestion surface for a product decision not yet taken. The parser is type-agnostic, so adding them later is a `--type` argument and a backfill, not a redesign.
 - **Why the earliest scrutin on or after the sitting date:** a dossier accumulates scrutins across readings and years. Binding to the latest would make a 2024 agenda item link to a 2026 vote on the same bill; binding to the earliest overall would link forward to a vote that had already happened. Neither is what "here is how that sitting turned out" means.
@@ -823,11 +854,45 @@ A summary is regenerated when `objet_hash` changes.
 - MON-210 implements exactly the table above in `data/migrations/009_agenda.sql`, with no further schema decisions to make.
 - MON-212's `GET /agenda` must filter on both freshness and state; an item not seen in the last run is invisible regardless of its `etat`.
 - MON-213 renders `point_type` wherever `summary_plain` is NULL, and never renders a placeholder summary.
-- CLAUDE.md decision 8 ("Upsert-only ingestion") is **unchanged and now applies here too**. This ADR does not create an exception to it; it shows the rule holds for a mutable source given a freshness column.
+- ADR-053 decision 8 ("Upsert-only ingestion") is **unchanged and now applies here too**. This ADR does not create an exception to it; it shows the rule holds for a mutable source given a freshness column.
 - Out of scope, deliberately: RAG indexing of agenda chunks, alert triggers (MON-91, and ADR-002 still defers the dispatch machinery), and bill-timeline deep links (MON-105).
 - Scope note carried from MON-208 for MON-213: `Vote solennel` (84 points over two years) is the headline section and `Suite de la discussion` should be collapsed rather than listed per day, since the latter repeats across consecutive days of one bill.
 
 **Trigger to revisit:** commission agenda demand (the parser already supports it, so this is a product call, not an engineering one); the AN publishing a real REST agenda API, which would supersede ADR-010's ZIP-only constraint; or observed phantom items surviving on the page, which would mean `last_seen_at` is being stamped incorrectly rather than that the model is wrong.
+
+### Amendment (2026-12-19, #684): visibility follows the run that saw the row, not a timestamp
+
+Decided by ADR-054 §7, which needs a record of every ingestion run before B3 publication (#796).
+
+**What changes.**
+Every pipeline run is now a row of `ingestion_runs` (`run_id`, `started_at`, `finished_at`, `status` in `running | succeeded | partial | failed`, the `since` window, and the cache scope it published), and every step it ran is a row of `ingestion_run_steps` (`run_id`, `step`, `status`, `critical`, `duration_s`, `rows_seen`), both from `data/migrations/025_ingestion_runs.sql`, RLS on and no policy.
+A step is named after its script: `ingest_agenda`, `ingest_dossiers`, `update_party`.
+`scripts/run_ingestion_prod.py` opens the run, writes each step's outcome as it ends, and closes the run `partial` when a non-critical step failed, `failed` when a critical one did.
+A feed run on its own (`python scripts/ingest_agenda.py`) is a run of its own.
+Every run that opens a ledger row holds the ingestion advisory lock while it is open, the pipeline and a feed on its own alike, so runs never overlap and run ids stamped on rows only grow; a feed that finds the lock taken refuses to start, and a feed given a pipeline's `--run-id` is covered by its parent's lock.
+A run left `running` by a process that died is closed `failed` by the next run to take the lock.
+
+`agenda_items`, `dossiers` and `dossier_actes` carry `last_seen_run_id`, the run that last saw them, and §2's "seen in the most recent completed ingestion run" now reads it:
+
+- an agenda item is shown when its `last_seen_run_id` is at least that of the latest run whose `ingest_agenda` step succeeded with `rows_seen` above zero (`api/agenda_visibility.py`);
+- an acte is shown when the run that last saw its dossier saw it too, `a.last_seen_run_id >= d.last_seen_run_id` (`api/routers/lois.py`).
+
+**Why.**
+The timestamp rule held only because each feed wrote a run in one transaction, so that `NOW()` gave every row of the run the same stamp; a run committed in batches would have shown only its last batch, with no failing test.
+A run id is the same on every batch, so that dependency is gone.
+The single transactions stay, for what a reader sees while a run is being written.
+"The latest completed run" now means a step that succeeded: rows from a run still in progress, or from one whose step failed after its upsert committed, are shown, and nothing they would replace is hidden until a later step succeeds.
+A completed run that wrote no item moves nothing, as before; `check_agenda_yield` is what fails a run whose feed stopped parsing.
+`rows_seen` counts the rows stamped with the run's id when its step ends, under the lock, and never changes afterwards.
+The cutoff is read from it rather than from the rows, because a later run restamps rows: once every item run 2 saw has been restamped by run 3, nothing carries run 2's id, and a cutoff read from the rows would fall back to run 1 and bring back what run 2 withdrew.
+
+**What does not change.**
+`last_seen_at` is still stamped on every run for one more release, then goes; the dbt tests on the acte tree still read it until then.
+`ingested_at`, `changed_at` and dbt's source freshness are untouched here, as rule 24 requires: they move to `ingestion_runs` and `releases` only in the B3 cutover (ADR-054 §7, #796).
+
+**Migration.**
+Rows from before the migration get the legacy run 0, written only when the tables hold data, with its steps' `rows_seen`: the agenda items stamped with the latest `last_seen_at`, every dossier, and each acte stamped at least as late as its dossier.
+Every other row keeps a NULL run id and stays hidden, so `GET /agenda` and every bill page show exactly what they showed before (`tests/integration/test_ingestion_runs.py`).
 
 ---
 
@@ -1049,8 +1114,9 @@ The nesting is preserved by `parent_uid` / `depth` / `ordinal` rather than by do
 The read is page-shaped, not analytical, and a mart would add a build step between ingestion and a page that needs no aggregation.
 
 **Upsert-only, as everywhere else.** Both tables are keyed on the AN's own uids, upserted with `ON CONFLICT DO UPDATE`, and stamped with `last_seen_at` on every run.
-Nothing is deleted, so CLAUDE.md decision 8 holds unchanged.
+Nothing is deleted, so ADR-053 decision 8 holds unchanged.
 `dossier_actes` rows that vanish from the export keep their stale `last_seen_at` and are filtered out on read, exactly as ADR-030 §2 does for agenda items.
+Since #684 the comparison reads `last_seen_run_id`, the run that last saw the row, rather than the timestamp (ADR-030's 2026-12-19 amendment).
 
 ### 4. The timeline is headline-first; amendment scrutins collapse
 
@@ -1188,7 +1254,7 @@ It blocks MON-243: `has_scrutins` computed against the corrupt column lands at r
 It must re-extract `dossierRef` from the stored repr where possible, re-ingest with a wide `--since` where not, and add a guard so a non-conforming `dossier_id` cannot ship silently again.
 
 **Resolved 2026-09-02 (MON-258).**
-`scripts/backfill_dossier_ids.py` extracted the reference from all 1 570 corrupt rows with a narrow regex anchored on the `'dossierRef':` key - none needed re-ingestion.
+`scripts/backfill_dossier_ids.py` (deleted in #742 once it had run) extracted the reference from all 1 570 corrupt rows with a narrow regex anchored on the `'dossierRef':` key - none needed re-ingestion.
 Production now holds 2 607 well-formed refs over 74 distinct dossiers, and a second run of the script changes zero rows.
 `check_dossier_refs()` in `ingest_votes.py` is the guard: `parse_vote` drops a reference that fails `^DLR[A-Za-z0-9]+$` rather than storing it, and the run exits 1 when more than `SKIP_RATE_THRESHOLD` of the dossier-carrying scrutins are malformed.
 Scrutins with no dossier at all are excluded from that ratio - an all-null run is normal history for anything before 2026-03, not a regression.
@@ -1290,6 +1356,38 @@ it trades a real safety property for an unmeasured cost saving. A full re-index 
 - The daily workflow is unchanged. Its DB-size probe runs *after* the RAG build, which recreates the staging table from scratch, so an orphan from the previous day is already gone by the time the probe reads `/health` - the orphan is visible to a human or an external monitor in the window between the two runs, not to that step.
 
 **Trigger to revisit:** embedding spend becomes material (a corpus large enough that $0.006/day is no longer noise), at which point build incrementally *into the staging table* and keep the swap. A second trigger: if `rag_staging_chunks` is ever observed non-null outside a build window, SIGTERM handling did not cover the real kill path and the orphan needs an active cleanup - a startup sweep in `migrate.py` - rather than a report.
+
+
+### Amendment (2026-11-30, #757): the staged build reuses unchanged vectors
+
+The trigger to revisit fired on runtime, not on spend.
+On 2026-11-27 the RAG step of `ingest_prod.yml` took 547 s, about 517 s of it embedding and uploading some 8,000 chunks from a GitHub runner on the far side of the Atlantic from Supabase, inside a job that takes 12 to 28 minutes under `timeout-minutes: 30` and was cancelled at that limit on 2026-11-02.
+On a normal day a few hundred chunks change.
+
+**Decision:** the build stays one mode, full and staged, and keeps the swap.
+What changes is how the staging table is filled:
+
+- Every chunk is still built from the database on every run.
+- `copy_unchanged` (`rag/pipeline/embedder.py`) copies, inside the database, the vector of every chunk whose text the live `document_chunks` already holds, matched on the SHA-256 of the UTF-8 text.
+  The new chunk's metadata is kept; only the text and its vector are reused.
+- Only the remaining chunks are sent to OpenAI and inserted.
+- Reuse only ever writes into the staging table. The live table is read, never written, before the swap; the rule in the decisions index that no path writes to the live `document_chunks` stands.
+
+**The model tag.** A vector is only reusable if the same model produced it, and a table of vectors does not say which model that was.
+`_create_staging_table` records `EMBEDDING_MODEL` with `COMMENT ON TABLE`, through `tag_embedding_model`, and the comment moves with the table when the swap renames it into place.
+`copy_unchanged` reads nothing from a live table whose comment is missing or names another model, so:
+
+- changing `EMBEDDING_MODEL` re-embeds the whole corpus on the next build;
+- the first build after #757 re-embeds in full, because the index it replaces was never tagged;
+- an index restored from a dump without comments, or recreated by hand, is re-embedded rather than trusted.
+
+**Rule:** nothing but `tag_embedding_model` writes a comment on `document_chunks` or `document_chunks_staging`.
+A comment written for documentation would either stop all reuse or, if it happened to name the current model on a table of vectors from another one, silently break retrieval.
+
+**Impact:**
+- `tests/integration/test_rag_embedding_reuse.py` covers the matching, the kept metadata, and the refusal to reuse from an untagged table or one tagged with another model.
+- `tests/integration/test_rag_model_tag_survives_build.py` runs the real `_create_staging_table` and `_swap_in_staging_table` and checks that `document_chunks` carries the tag afterwards and that a second build reuses every chunk.
+- Measured at 100 ms RTT with a stubbed OpenAI client: 456 s and 228 embedding calls before, 33 s and none on an unchanged corpus.
 
 ---
 
@@ -1400,6 +1498,11 @@ A summary generator that dies mid-sweep may have committed summaries it never re
 
 **Trigger to revisit:** a second fetch added to the root layout (it inherits the site-wide blast radius and needs the same treatment), a change to `loaded_at_field` in `sources.yml` (the two columns' meanings are a contract between this ADR and dbt), or a measured window where the remaining volume is still over the allowance.
 
+**Amended by ADR-054 (2026-12-18) for B3 publication.**
+Everything above holds for ingestion into the B3 candidate, which keeps re-upserting and stamping `ingested_at` on every run.
+Published rows are written only when they change, so at the B3 cutover `loaded_at_field` moves off `ingested_at`: run freshness reads `ingestion_runs`, publication freshness reads `releases`, and the marts' `updated_at` becomes the publication time of the release that last wrote them (ADR-054 §7).
+`changed_at` keeps its meaning here and stays the cache-invalidation signal.
+
 ---
 
 ## ADR-040 - Accounts are Supabase Auth with email codes, a server-side session, and a restricted DB role (#411)
@@ -1455,6 +1558,8 @@ This makes a domain MonÉlu controls a **hard prerequisite**: SPF and DKIM canno
 Acquiring it is therefore its own issue and blocks the sign-in work, not something to discover halfway through.
 The same purchase also lets the API move to a subdomain of the site later, which is the real fix for the cross-site problem §4 works around.
 
+**Amended by ADR-054 (2026-12-18):** the mail provider is a choice, not Resend by name: pay-per-use SMTP, Amazon SES preferred, Resend free on standby.
+
 **Relationship to ADR-002, which forbade email dispatch:** this ADR **amends** ADR-002 rather than superseding it.
 ADR-002 deferred *scheduled bulk dispatch* - a cron, a digest assembled per subscription, curated content, a send volume proportional to the subscriber list.
 Transactional auth mail is a different machine on the same pipe: user-triggered, single-recipient, no scheduler, no content pipeline, volume proportional to sign-ins.
@@ -1489,6 +1594,11 @@ No other auth dependency is warranted.
 **Amended by ADR-041 (2026-09-28) for native clients.** Everything above still governs the browser.
 A native app has no cookie jar shared with the site and no XSS surface of that kind, so the iOS app holds its Supabase session in the Keychain and sends the access token straight to FastAPI, which already verifies it.
 See ADR-041 §6 for what that changes on the API (a per-account rate limit) and what it does not (CORS, the trust boundary).
+
+**Amended by ADR-054 (2026-12-18) for the static website.**
+The website moves off Next.js to a static site, so no server is left to hold the session.
+On the signed-in web surface only, the API sets an HttpOnly, Secure `__Host-` cookie for exact approved origins, with Origin and CSRF checks and no shared caching (D-cookie); page scripts still never read a token.
+Public API CORS stays without credentials, and Sign in with Apple joins email codes (ADR-054 §3).
 
 ### 5. A private schema and a restricted role, because RLS as used today is theatre
 
@@ -1667,6 +1777,26 @@ Phones keep an installed version for months, and a release waits for App Review,
 - **No Railway hostname in a public App Store binary.** TestFlight builds may use it; the public release waits for the API to be served from a subdomain of the site's domain (#419), so the backend can move without stranding installed apps.
 - **Public reads are cacheable.** App traffic does not pass through Vercel's ISR cache, so public `GET` responses carry `Cache-Control` for a CDN and the app's `URLCache`, and account routes never do.
 
+**Amended by ADR-054 (2026-12-19, #792): an explicit allowlist, with an edge lifetime and `stale-if-error`.**
+Public is now opt-in: `CACHEABLE_ROUTES` in `api/cache_headers.py` names every public, anonymous `GET` the edge may cache, and every other response is `private, no-store`, errors, writes and unknown routes included.
+A request with a cookie, an `Authorization` header or an `X-API-Key`, and `/feed` or `/feed/week` naming followed deputies or themes in the query are private even on an allowlisted route.
+So is a response that sets a cookie, carries `X-RateLimit-*`, or whose handler already said `private` or `no-store`: the request alone cannot prove a response is impersonal.
+`/account/*`, `/keys/*`, `/health`, `/search/*`, `/verify/*` and quiz share links are never allowlisted, each with its reason in `NEVER_CACHED_ROUTES`.
+A test walks the OpenAPI schema and fails on a read that is in neither list, so a new route is a decision rather than a default.
+The values and their reasons:
+
+- Parliamentary reads: `public, max-age=300, s-maxage=3600, stale-if-error=604800`.
+  `max-age` stays five minutes because nothing can purge a phone's `URLCache` or a browser.
+  `s-maxage` is one hour at the edge, which ingestion purges by tag, so the hour bounds staleness only if a purge is missed.
+  `stale-if-error` is seven days, the iOS page store's offline horizon (ADR-054 §1), so an origin outage serves a dated copy for as long as an opened screen stays readable (ADR-054 §16).
+- `GET /app/config`: `public, max-age=60, s-maxage=60, stale-if-error=86400`.
+  Its remote switches must reach phones within a minute in an emergency, while an outage may still serve the last day's config.
+
+Private responses never carry `stale-if-error` and are never served stale (ADR-054 §15).
+Every public read carries a `Cache-Tag` for purging by ADR-039's scope: `api` (the full purge), the ADR-039 families the route reads, and `vote:<id>` or `deputy:<id>` when the path names one.
+Over-tagging is the accepted direction, as in ADR-039: an extra family costs a miss, a missing one serves stale data.
+Wiring the purge into ingestion, and bypassing the edge cache for identified requests, belong to the proxy (#793).
+
 ### 6. Native sign-in (amends ADR-040 §4)
 
 ADR-040 keeps the access token out of the browser because an XSS on the site could otherwise read it.
@@ -1677,6 +1807,10 @@ What does not change: FastAPI still verifies every token itself (the trust bound
 What does change: `/account/*` requests stop arriving only from the Next server, so they are rate-limited **per verified account** rather than per IP; an IP bucket would throttle every signed-in user together behind Next, and every phone together behind a carrier's shared address.
 Email codes are not a third-party social login, so App Store guideline 4.8 (Sign in with Apple) does not apply; adding a social provider later would bring it in, and needs an ADR-040 amendment anyway.
 In-app account deletion is required by guideline 5.1.1(v) and is built on the existing `/account/*` endpoints.
+
+**Amended by ADR-054 (2026-12-18) for the static website.**
+`allow_credentials=False` stays the rule for public reads.
+The website's session and account routes accept credentialed requests from exact approved origins only, for the D-cookie session (ADR-040 §4 as amended); native clients keep the bearer token and are unaffected.
 
 ### 7. Push is out of v1
 
@@ -1726,6 +1860,8 @@ Following needs no account: reading stays anonymous permanently (ADR-040 §6, ru
 The app keeps one followed deputy (already the case) and any number of followed themes in `UserDefaults`, and sends them as `deputy_id` and repeated `theme` parameters (theme slugs from `api/themes_data.py`).
 Nothing about a follow is stored server-side.
 The `app_private.followed_*` tables can sync follows later for signed-in users (#434); the feed endpoint never reads them.
+
+**Amended by ADR-054 (2026-12-18):** follows are not account data, so the `app_private.followed_*` tables do not sync them; they are retired once a recount before removal shows them still empty (0 rows on 2026-12-18). Synchronisation through the reader's own iCloud is permitted, not built.
 
 Validation: an unknown `deputy_id` is a 404 and an unknown theme slug a 422, never a silently empty feed.
 
@@ -1844,7 +1980,7 @@ Two different texts may not share a sentence.
 A refused summary stays empty with `summary_basis = 'rejected'` and is not retried, so it costs no quota the next day.
 Since ADR-048 the refusal is stored as `summary_state = 'rejected'` with its reason, and `summary_basis` holds only the kind of a published summary.
 6. **The dispositif outranks the exposé.** The exposé is advocacy, and it can describe a different change: amendment 1359's speaks of the employer share while its dispositif excludes the employee share.
-7. **Old summaries are cleared at once and rewritten gradually.** `backfill_amendment_text.yml` clears them, and the daily runs rewrite up to 210 a day, newest first.
+7. **Old summaries are cleared at once and rewritten gradually.** `backfill_amendment_text.yml` (deleted in #742 once it had run) clears them, and the daily runs rewrite up to 210 a day, newest first.
 Groq's free tier allows 8 000 tokens a minute and one amendment call uses about 900, and a reader losing a summary is better than a reader getting a false one.
 
 ### Consequences
@@ -1879,7 +2015,7 @@ A title that matches no document, or an article missing from every examined text
 6. **The ADR-043 rules apply unchanged:** no source means no LLM call, `summary_basis` records what happened, and a refused summary stays empty and is not retried.
 `rejection_reason()` now also refuses a summary whose subject is the bill.
 A summary the model declines to write counts as refused too, so it costs no quota the next day.
-7. **Old summaries are cleared and the marts rebuilt in one run**, by `backfill_article_text.yml`.
+7. **Old summaries are cleared and the marts rebuilt in one run**, by `backfill_article_text.yml` (deleted in #742 once it had run).
 Articles go before the amendment backlog in the daily sweep, because there are few of them.
 
 ### Consequences
@@ -1932,7 +2068,7 @@ A type or result with no certain sentence stores none and counts as refused.
 A resolution changes no law, so its summary must start with "Demander" or it is refused.
 6. **A title may still give a theme.** A vote with no source gets a theme-only call, because theme pages and the feed depend on it. A theme is a classification, not a claim about content.
 7. **The RAG index takes a summary only with `summary_basis` `official_text` or `procedure`,** for every vote kind.
-8. **The ADR-043 rules apply unchanged:** a refused summary stays empty and is not retried. Old summaries are cleared and replaced in one run by `backfill_bill_text.yml`.
+8. **The ADR-043 rules apply unchanged:** a refused summary stays empty and is not retried. Old summaries are cleared and replaced in one run by `backfill_bill_text.yml` (deleted in #742 once it had run).
 
 ### Consequences
 
@@ -1940,7 +2076,7 @@ A resolution changes no law, so its summary must start with "Demander" or it is 
 - In a trial of 14 real bills, 12 summaries passed the guards and 2 were declined.
 - The rest keep their official title, including budget bills and texts in an older template.
 - Summaries describe the text as examined, so a change made during the sitting is not reflected.
-- A bill prompt is large, so Groq's rate limit holds a run to about 3 votes a minute. `backfill_bill_text.yml` allows 150 minutes for this, and still rebuilds the marts if it runs out.
+- A bill prompt is large, so Groq's rate limit holds a run to about 3 votes a minute. `backfill_bill_text.yml` (deleted in #742 once it had run) allows 150 minutes for this, and still rebuilds the marts if it runs out.
 
 ## ADR-048 - A vote summary's lifecycle is an explicit column (#681)
 
@@ -2033,10 +2169,15 @@ With `BOUNDARY_TOLERANCE_M` at 50 m, 0.011 % of addresses get one wrong seat and
 Communes split between seats (Paris, Marseille, Lyon) cannot be checked this way, because the address data does not say which polling station an address votes in.
 - Measured in #670 for those communes too, from Insee's extract of the electoral register (September 2022), which gives the polling station of every registered address: each address takes the seat of its station.
 Every station in Paris, Marseille and Lyon matches the polling-station list; in the other split communes 2.0 % of addresses vote at a station the list does not have (renumbered or created since 2022, since every one of those communes is in the list) and are reported, not counted.
-Over addresses Insee geocoded with a score of at least 0.9, at 50 m: communes wholly inside one seat 0.001 % one wrong seat and 0.7 % asked to choose, Paris, Marseille and Lyon 0.010 % and 8.3 %, other split communes 0.065 % and 4.1 %.
+Over addresses Insee geocoded with a score of at least 0.9, at 50 m: communes wholly inside one seat 0.001 % one wrong seat and 0.7 % asked to choose, Paris, Marseille and Lyon 0.010 % and 8.6 %, other split communes 0.064 % and 4.2 % (re-measured in #746, below).
 The register finds fewer errors than #661 in communes wholly inside one seat (0.001 % against 0.011 %) because it holds residential addresses only and the score filter drops its worst points, so split communes are compared with that 0.001 %, not with #661.
 Below that score the register's own points are often in the wrong street (5.5 % land more than 250 m inside another seat under 0.6, 0.025 % at 0.9 and above), an error in the test data that a visitor's chosen suggestion does not have.
-100 m would only bring the other split communes to 0.054 % while doubling the share asked to choose, so the tolerance stays at 50 m; #671 looks for the cause of what remains there.
+100 m would only bring the other split communes to 0.053 % while doubling the share asked to choose, so the tolerance stays at 50 m; #671 looks for the cause of what remains there.
+- Re-measured in #746 with distances taken on the ground.
+Both the matcher and the measurement script took the nearest point in raw longitude and latitude, where a degree of longitude is `cos(lat)` times shorter, so across an oblique edge a seat 49 m away read as 53 m and was dropped.
+They now share `ground_distances_m` in `api/circonscriptions_data.py`, which measures in a local frame around each point.
+Over the same inputs (BAN of 2026-11, 3 801 491 addresses in the 12 départements), at 50 m: 98.75 % one right seat, 0.011 % one wrong seat, 1.14 % asked to choose (1.10 % before); over the register, Paris, Marseille and Lyon 8.6 % asked to choose (8.3 %), other split communes 4.2 % and 0.064 % (4.1 % and 0.065 %).
+No group's wrong-seat share moved by more than 0.001 point at 50 m, so the tolerance stays.
 - The repository carries a boundary file of a few megabytes.
 - `shapely` becomes an API dependency, exact-pinned like the other geometry-sensitive packages.
 - Election features that are per seat (the last result, the candidates, their programmes) build on the circonscription this returns rather than on a department.
@@ -2168,6 +2309,8 @@ Each entry names the symbol, so a grep for it lands here.
 - `_DB_SIZE_WARN_MB = 400` leaves headroom under the Supabase free tier's 500 MB (MON-225); the daily ingestion workflow polls `db_size_mb` to alert before writes fail.
 - `rag_staging_chunks` is non-null only while a rebuild runs or after one was killed (MON-256), so an orphan is not mistaken for organic growth.
 - `status` ignores `dbt_marts` (absent on every fresh deploy) and a Groq `unknown` (an inconclusive probe, GH #385), so neither trips Railway's health check.
+- `GZipMiddleware(minimum_size=1000)` is the outermost middleware (#775), so it compresses what the cache-header and CORS middlewares produced and adds `Vary: Accept-Encoding`; a response under 1 KB is not worth the CPU.
+- `_database_busy_handler` answers `DatabaseBusy` with 503 and `Retry-After` (#775), never the catch-all 500; a write route that turns its own failures into 500 re-raises `DatabaseBusy` first.
 
 **`api/db.py`**
 - A connection-level failure always discards the connection, since `rollback()` can succeed on a dead socket.
@@ -2176,8 +2319,17 @@ Each entry names the symbol, so a grep for it lands here.
 - Connecting is retried for PgBouncer's proxy drops (MON-255); an idle connection the pooler dropped overnight is only discovered at `SET LOCAL`, so `_ACCOUNT_BEGIN_ATTEMPTS = 2` retries once on a fresh connection, and a second failure is an outage.
 - `_ACCOUNT_CONNECT_TIMEOUT_SECONDS = 5`: libpq waits forever by default, and pool creation holds a lock that would otherwise queue every account request and starve the shared threadpool.
 - `_ACCOUNT_STATEMENT_TIMEOUT` is set per transaction because the transaction-mode pooler rejects startup `options=`.
-- The public pool's `_STATEMENT_TIMEOUT` (5 s) follows the same rule (#720): `_TimedCursor` runs `SET LOCAL statement_timeout` before any statement that begins a transaction, so the timeout also covers the queries a caller runs after its own `commit()` or `rollback()`.
-  The pool used to ask for a startup `options=` and, when the pooler refused it, fell back to a pool with no timeout at all; there is no such fallback now, and an autocommit connection, which `SET LOCAL` cannot reach, raises instead of running untimed.
+- The public pool's `_STATEMENT_TIMEOUT` (5 s) follows the same rule (#720): `_TimedCursor` sends every statement as `SET LOCAL statement_timeout = ...; <statement>` in one message, so the timeout covers every statement a caller runs, whatever it committed or rolled back before.
+  The pool used to ask for a startup `options=` and, when the pooler refused it, fell back to a pool with no timeout at all; there is no such fallback now.
+- The public pool's connections are in autocommit (`_AutocommitPool`), so each statement is its own implicit transaction: a request costs one database round trip per statement, where it used to cost a `BEGIN`, a `SET LOCAL` and a `ROLLBACK` on top.
+  Production's server time is mostly those round trips (about 10 ms each between Railway and Supabase), so this halved it or better on every public route; the before-and-after numbers are in the pull request.
+  Two statements of one request no longer share a snapshot, which is harmless while the data changes once a day; every write on this pool is a single statement, and a write that needs two must take the account pool's explicit-transaction route instead of this one.
+  A named (server-side) cursor needs a transaction and is refused on this pool.
+- Both pools are `_WaitingPool` (#775, ADR-054 layer 4): a checkout waits up to `POOL_WAIT_SECONDS` (2 s) for a free connection, then raises `DatabaseBusy`, which the public routes answer with 503 and the account routes with `AccountStoreUnavailable`'s 503.
+  psycopg2's own pool raises the moment `maxconn` connections are out, so 13 requests a second answered 500 in ADR-054's phase 5.
+  The wait is a `BoundedSemaphore` of `maxconn` slots around psycopg2's pool, taken in `getconn` and freed in `putconn` and on a failed connect.
+  `psycopg_pool`, which waits natively, was not taken: it needs psycopg 3, and the move would rewrite every router, the RAG chains, their own pools and the tests that build psycopg2 errors and cursors, while the semaphore changes no caller.
+  Move to it together with any psycopg 3 migration, keeping `prepare_threshold=None` for the transaction-mode pooler.
 - The account pool does not call `register_uuid()`: ids travel as strings in both pools.
 - `autocommit` stays off on account connections, or `SET LOCAL` is a no-op and statements run with no identity.
 - `profile_id` is parsed as a UUID before it becomes the GUC, even though the policies fail closed.
@@ -2200,7 +2352,14 @@ Each entry names the symbol, so a grep for it lands here.
 - The key-cache timestamp advances even when the reload fails (MON-229), keeping the stale cache, so a database blip does not make every keyed request repeat a blocking query on the event loop.
 
 **`api/cache_headers.py`**
-- `UNCACHEABLE_PREFIXES` are the routes whose answers depend on the caller or on live state.
+- `CACHEABLE_ROUTES` is matched on the request path, not on `scope["route"]`: with routers included under a prefix, FastAPI 0.142 leaves only the router's own path there (`/config`, not `/app/config`).
+- `/agenda` carries the `votes` tag as well as `agenda`: a point shows its scrutin's id and result once voted, and a vote-only run claims `votes` without `agenda`.
+
+**`api/route_templates.py`**
+- A request's route template is read from the app's OpenAPI paths, which are public and complete, rather than from FastAPI's private include structures; API key usage records it, so `/app/config` is no longer logged as `/config`.
+- Exact templates are matched before parametrised ones, so `/votes/latest` is never read as `/votes/{vote_id}`; a `/v1` prefix matches its original's entry (#791).
+- The middleware overwrites any `Cache-Control` a handler set, so the allowlist is the only way a response becomes public.
+- A 500 is answered by `ServerErrorMiddleware`, outside the middleware, so `_unhandled_exception_handler` sets `private, no-store` itself.
 
 **`api/routers/account.py`**
 - The `SQL_*` statements are module-level so the integration suite can neutralise each ownership clause and prove RLS alone isolates users (#414); `{assignments}` in `SQL_UPDATE_PROFILE` is filled only from a fixed column allowlist.
@@ -2247,7 +2406,7 @@ Each entry names the symbol, so a grep for it lands here.
 - Group and department rosters read `sitting_deputies` (#682): they answer who sits now.
 - A group's rank shares places on equal seat counts.
 - The split-vote and divided-vote lists read raw tables, so they work without the marts; the organe-id fold in `themes.py` is #721.
-- A mart read that a page can do without goes through `api.db.fetch_mart_rows` (#723): it runs inside a savepoint, so an absent mart rolls back that statement alone and the request keeps its one connection. A route whose primary data is the mart (`/votes`, the deputy scorecards) answers `MART_UNAVAILABLE` instead.
+- A mart read that a page can do without goes through `api.db.fetch_mart_rows` (#723): each statement on the public pool is its own transaction, so an absent mart fails that statement alone and the request keeps its one connection. A route whose primary data is the mart (`/votes`, the deputy scorecards) answers `MART_UNAVAILABLE` instead.
 - `GET /groups/{slug}` ranks and limits its two vote lists in SQL (#722): divided votes by the smaller of pour and contre, then newest, then `vote_id`; recent votes newest first, then `vote_id`.
 - A theme's most divided vote is the smallest absolute pour/contre margin among votes with an expressed position.
 
@@ -2255,7 +2414,7 @@ Each entry names the symbol, so a grep for it lands here.
 - `COLLAPSED_KINDS` are counted, not listed (ADR-035 §4); `ensemble`, `motion`, `autre` and a NULL kind are headline scrutins.
 - `SCRUTIN_COVERAGE_START = 2026-03-26`: one stray tagged scrutin on 2026-01-29, then every scrutin from that date (ADR-035 §1's "March 2026").
 - `_BINDABLE_ACTE_PATTERN` is the AN's own séance and decision actes, since a date-only rule attaches a vote to a Sénat deposit on a navette day.
-- `SQL_DOSSIER` hides actes whose `last_seen_at` is stale (ADR-035 §3); ingestion stamps a dossier and its actes in one transaction.
+- `SQL_ACTES` hides actes the run that last saw their dossier did not see, by `last_seen_run_id` since #684 (ADR-035 §3, ADR-030's 2026-12-19 amendment); ingestion still writes a dossier and its actes in one transaction.
 - `_LISTED_CTE`'s `theme` is the most frequent theme of the dossier's scrutins, amendments included, ties alphabetical, because dossiers have no theme and seven have no headline scrutin.
 - The bill page reads no mart: its headline scrutins come from raw `votes`, like the collapsed ones (#723), so it answers before `dbt run` finishes.
 - `DOSSIER_STAGES` leaves out AN20 and AN21 (a debate, not a reading), and clients show no stage strip for them.
@@ -2273,11 +2432,11 @@ Each entry names the symbol, so a grep for it lands here.
 
 **`api/agenda_visibility.py`, `api/app_config_data.py`, `api/circonscriptions_data.py`, `api/departments_data.py`, `api/groq_health.py`, `api/quiz_data.py`**
 - `CANCELLED_STATES` are SQL literals, not parameters, so no caller can misorder them; the guard keeps a quote or a `%` out of the SQL.
-- `DATA_HORIZON` is the Supabase free-tier horizon (CLAUDE.md decision 7); the legislature began on 2024-07-07.
+- `DATA_HORIZON` is the Supabase free-tier horizon (ADR-053 decision 7); the legislature began on 2024-07-07.
 - `_VERSION` has no pre-release suffix because the app compares components numerically; `CAVEATS` keep their Markdown because SwiftUI renders it.
 - The election date is never in code: `ELECTION_FIRST_ROUND_LABEL` shows until the operator sets the decree's date; registration closes on the sixth Friday strictly before the first round.
 - `BOUNDARY_SOURCE` was chosen by `scripts/measure_circonscription_accuracy.py` (#661): 99.81 % of 3.8 million addresses land in their seat, against 99.71 % for the "p10" variant and 99.20 % for INSEE's file.
-- `BOUNDARY_TOLERANCE_M = 50`: with no tolerance 0.080 % of addresses get a wrong seat; at 50 m 0.011 % do and 1.1 % are asked to choose; at 100 m 0.010 % and 2.1 %; at 500 m 0.012 % and 11.6 %. Past 50 m the remaining errors are not boundary errors.
+- `BOUNDARY_TOLERANCE_M = 50`: with no tolerance 0.080 % of addresses get a wrong seat; at 50 m 0.011 % do and 1.1 % are asked to choose; at 100 m 0.010 % and 2.2 %; at 500 m 0.010 % and 12.0 % (distances on the ground, #746). Past 50 m the remaining errors are not boundary errors.
 - `SEATS_WITHOUT_SHAPE` covers the 11 seats abroad and the collectivités the source lacks (ADR-047 §7); `ABROAD_SEAT_REGIONS` has no country table, whose only authority is tableau n° 1 ter.
 - "977" is one AN constituency for Saint-Barthélemy and Saint-Martin.
 - Groq's `UNKNOWN` (timeout, 5xx, rate limit) is deliberately not `FAILING`, because a health check that flaps teaches people to ignore it; it is re-probed after 60 s, a verdict after 600 s, and the cache is keyed on the key so a rotation re-probes.
@@ -2287,6 +2446,267 @@ Each entry names the symbol, so a grep for it lands here.
 
 - These reasons no longer sit beside their code; a change to one of these symbols checks this ADR first, as any change checks this file.
 - An entry that stops being true is edited here in the same change that makes it untrue.
+
+---
+
+## ADR-052 - Railway builds the API from a Dockerfile ordered for layer caching
+
+**Status:** Accepted, 2026-11-30.
+
+### Context
+
+Railway built the API with Nixpacks and no `.dockerignore`, so the Python version came from Nixpacks' default rather than from the repository, and every build uploaded `ios/` and `frontend/` (83 MB) as context.
+CI tests on Python 3.11; nothing tied production to that version.
+A deploy took 50 to 60 seconds from start to healthy (GitHub deployment statuses, November 2026), so the build was not slow, but it was not reproducible: it could not be run locally, and its base image changed when Nixpacks changed.
+Railway runs a Dockerfile service's start command in exec form, without a shell, and accepts a BuildKit cache mount only with an `id` that starts with the service id.
+
+### Decision
+
+1. **`Dockerfile` at the root is the API image, and `railway.json` selects it** (`builder: DOCKERFILE`).
+   The base is `python:3.11.x-slim-bookworm`, pinned by digest, the version CI tests.
+2. **Layers go from least to most often changed:** base, `requirements.txt` and its `pip install`, the system user, then `data/geo/`, `data/migrations/`, `scripts/migrate.py`, `rag/`, `api/`.
+   A change to `api/` rebuilds one `COPY` layer and reuses the installed packages.
+3. **`.dockerignore` is an allowlist** that admits only `requirements.txt` and the paths the image copies, so a change anywhere else (`frontend/`, `ios/`, `tests/`, docs) leaves every layer cached and the context is 11 MB.
+   A runtime file outside those paths has to be added to both files; the `api-image` job in `ci.yml` builds the image, starts it against Postgres and fails if `/health` does not report the database or the boundary file is missing.
+4. **No pip cache mount.**
+   Railway needs the service id in its `id`, which would tie the file to one Railway service, and measured locally it saved 0.5 s on a requirements change (12.6 s against 13.1 s); `PIP_NO_CACHE_DIR` keeps the pip cache out of the layer instead.
+5. **One start command, in two places, pinned equal.**
+   `railway.json`'s `startCommand` wraps `python scripts/migrate.py && exec uvicorn ...` in `/bin/sh -c`, so `$PORT` and `&&` are expanded under exec form, and the image's `CMD` is the same array, so `docker run` starts what Railway starts.
+   `exec` makes uvicorn PID 1, so it receives the stop signal and shuts down cleanly.
+   `tests/unit/test_dockerfile.py` pins the builder, the shell wrapper, `CMD` equality, the digest pin, the layer order and the allowlist.
+6. **The image runs as a non-root user** (`monelu`, uid 10001); nothing in the API writes to its own directory.
+7. **Single stage.**
+   Every dependency installs from a wheel, so the image needs no compiler and a build stage would only remove pip (15 MB).
+
+### Consequences
+
+- Measured locally with BuildKit: a one-line change in `api/` rebuilds in 1.5 s instead of 16.2 s for a naive `COPY . .` image, a change outside the image's paths in 1.2 s, and the image is 497 MB (107 MB compressed) instead of 739 MB (220 MB).
+  Railway's own timings were not measurable from the repository; the gain claimed is reproducibility, not deploy time.
+- Changing the Python patch version is a digest bump in `Dockerfile`, reviewed like any change.
+- `scripts/comments.py` covers `Dockerfile` and `.dockerignore` (ADR-050).
+
+### Would reopen this
+
+Railway stops honouring `railway.json` (config as code is announced to end on 2027-01-01), or the API needs a dependency without a wheel.
+
+---
+
+## ADR-053 - The founding decisions log, moved from CLAUDE.md
+
+**Date:** 2026-12-04
+
+**Decision:** The eight decisions CLAUDE.md carried as its "Decisions Log" live here, numbered as before, so code that cites "decision 7" or "decision 8" resolves. The root agent file now holds only judgment no check can make (`tests/unit/test_agent_docs.py`).
+
+#### Decision 1 - Railway + Supabase over self-hosted AWS
+
+**Decision:** Host on Railway (API) + Supabase (PostgreSQL) rather than provisioning EC2 + RDS.
+
+**Why:** Zero ops overhead. Railway auto-deploys on push, handles TLS and routing. Supabase provides managed PostgreSQL 15 with pgvector pre-installed and a generous free tier. At current scale (577 deputies, ~1 200 votes, ~715 k positions) there is no load that justifies the complexity and cost of a self-managed AWS stack. The original Terraform IaC modeled an Airflow+Spark architecture that was never built and was archived to `archive/infra-aws/`; a real AWS migration would start fresh with a state backend and an App Runner/ECS module for the FastAPI app.
+
+#### Decision 2 - No ORM — direct psycopg2
+
+**Decision:** All DB queries use direct SQL via psycopg2 `RealDictCursor`, with no SQLAlchemy or other ORM.
+
+**Why:** The queries are analytical (aggregate counts, filtered vote records, scorecard rankings) and benefit from explicit SQL. An ORM adds indirection without value here. Parameterized queries handle injection safety; `RealDictCursor` returns dicts directly, matching the JSON response shape without a mapping layer.
+
+#### Decision 3 - Kafka removed — batch over streaming
+
+**Decision:** Kafka (MSK) was planned for a streaming ingestion phase but removed entirely. The MSK security group and module were deleted from `infra/`. There is no streaming pipeline.
+
+**Why:** The Assemblée Nationale publishes vote data as daily ZIP exports, not a real-time stream. A daily GitHub Actions cron job (`ingest_prod.yml`, 06:00 UTC weekdays) is the correct unit of work. Adding Kafka would introduce broker management, consumer group state, and schema registry complexity for no latency benefit — the data source itself is not real-time. If the AN ever publishes a live API, this decision should be revisited.
+
+#### Decision 4 - Groq for RAG inference, OpenAI for embeddings
+
+**Decision (revised 2026-09-04):** Embeddings use OpenAI `text-embedding-3-small`; inference uses Groq `openai/gpt-oss-120b`, with `openai/gpt-oss-20b` for routing and claim detection.
+
+**Original decision:** inference used Groq `llama-3.3-70b-versatile`, with `llama-3.1-8b-instant` as the classifier.
+
+**Why the provider split stands:** OpenAI embeddings are the quality baseline for French text and are cheap at this corpus size ($0.006 per full re-index). Groq inference is free-tier, significantly faster than OpenAI Chat, and adequate for civic Q&A at temperature=0.2. Separating the embedding and inference providers gives independent cost and quality control over each.
+
+**Why the models changed:** Groq decommissioned both Llama models. There was no deprecation window visible to us - `/search`, `/verify` and the nightly summary backfill simply began returning 500s, and `/health` kept reporting `groq: ok` because it only checked that the API key was not a placeholder string. `tests/live/test_groq_contract.py` now asserts the configured models still exist; it is the only check in the repo that spends a real token. `/health` now probes Groq's model catalog (`api/groq_health.py`, GH #385), cached for 10 minutes and spending no inference quota: a rejected key or a model missing from the catalog reads `groq: failing` and flips `status`, while a probe that cannot reach Groq reads `unknown` and does not.
+
+**The constraint this introduced:** gpt-oss are *reasoning* models, and Groq bills reasoning tokens against `max_tokens` **before** any content or tool call is emitted. Every token budget in the codebase was written against a non-reasoning model and is therefore suspect:
+- Classifier calls set `reasoning_effort="low"` and a 512-token floor. At the inherited 32/64 the model spent the whole allowance thinking and returned no tool call, which Groq rejects as `tool_use_failed`.
+- `LLM_MAX_TOKENS` (2048) is a *shared* ceiling for reasoning plus answer on the generation paths, not an answer-length budget. Measured spend on a realistic 5-chunk verify prompt is ~220 tokens.
+- Tool calling is avoided for binary classification. `detect_claim` asks for one word of plain text: with a tool schema, gpt-oss-20b emitted enum values as parameter names and the call failed, which `detect_claim` swallows into `False` - a silent loss of the ADR-023 nudge. Reserve tool calls for genuinely structured output (`classify_intent`), not for one bit.
+
+#### Decision 5 - IVFFlat dropped; notable-deputy retrieval pin removed (MON-76)
+
+**Decision (revised 2026-07-13):** the IVFFlat index was dropped (migration 003) — it had been built on an empty table (degenerate clustering) and at ~3.7k chunks an exact cosine scan is faster *and* exact. The notable-deputy retrieval pin was re-evaluated with a local MLflow run (pin-on vs pin-off, retrieval suite) and removed: pin-off matched pin-on on keyword_score (0.875 = 0.875) and scored *higher* on average top similarity (0.622 vs 0.571) — the exact cosine scan alone already ranks the deputy's own chunk first. See decision ADR-008 in `docs/decisions.md` for the full eval writeup.
+
+**Original decision:** pgvector uses IVFFlat (not HNSW) with `ivfflat.probes=10`. A DB-backed map of indexed `notable_deputy` chunks pins the named deputy's chunk as the first result, bypassing the index.
+
+**Why it existed:** At 3 741 chunks, IVFFlat had known recall gaps for high-profile deputies whose names appear across many chunks — the index could return a generic vote chunk instead of the deputy profile. The pin was a targeted workaround: it added one exact-match lookup before the vector search, cheaper than retuning the entire index.
+
+**Why it's gone:** IVFFlat itself is gone (see above), so the recall gap the pin was compensating for no longer exists. `get_notable_deputy_ids()` / `detect_notable_deputy()` still live in `rag/chain/retriever.py` — they're used by `rag/chain/llm_router.py` to route deputy-specific questions to RAG instead of a ranking-intent SQL query, which is a routing concern, not a retrieval-ranking one.
+
+#### Decision 6 - dbt for the transform layer
+
+**Decision:** Raw ingestion tables feed a dbt project (`transform/`) with staging → intermediate → marts layers. Marts are tested in CI on every PR.
+
+**Why:** Clean separation between ingestion (idempotent upserts) and analytics (typed, tested, documented models). dbt provides lineage docs (auto-deployed to GitHub Pages), schema tests that block bad data from reaching the API, and a reproducible `dbt run` that can rebuild marts from scratch. The alternative — embedding business logic in the API queries — makes the queries fragile and untestable.
+
+#### Decision 7 - Supabase free tier data horizon
+
+**Decision:** Production ingestion starts from `2025-07-01`, not from the legislature start date (`2024-07-07`).
+
+**Why:** Supabase free tier has a 500 MB database limit. The full legislature from 2024-07-07 exceeds this. Local dev uses Docker and can hold the full dataset. If the production tier is upgraded, `make ingest-prod` can be run with an earlier start date to backfill — the upsert logic is idempotent.
+
+#### Decision 8 - Upsert-only ingestion
+
+**Decision:** All ingestion scripts use `INSERT ... ON CONFLICT ... DO UPDATE`. There are no `DELETE` statements in the pipeline.
+
+**Why:** The AN open data portal is append-only in practice (votes are not retroactively removed). Upsert semantics make the pipeline safe to re-run at any time without data loss, simplifying the cron job — it does not need to track state between runs. If a vote record is corrected upstream, the next run overwrites it correctly.
+
+**Correction horizon:** that guarantee only holds inside whatever `--since` window the run actually uses, and four different windows exist. The production cron (`ingest_prod.yml`) computes `--since` as today minus 30 days - the narrowest of the four. `make ingest-prod` passes a 90-day window (matching the "last 3 months" in the Common Commands table above). The scripts' own argparse defaults (`run_ingestion_prod.py`, `ingest_agenda.py`, `ingest_votes.py`, `generate_vote_summaries.py`) fall back to 365 days when `--since` is omitted entirely, which only happens for manual/local runs. In practice this means: an upstream correction to a vote or agenda record older than 30 days is never picked up by the daily cron. Catching it requires a manual `make ingest-prod` (90 days) or an explicit `--since` further back - the upsert logic is idempotent either way, so re-running with a wider window is always safe. Why the cron uses 30 days rather than the 90-day Makefile window is undocumented; it is not because corrections are assumed to stop after 30 days.
+
+**Amended by ADR-054 (2026-12-18):** Decision 7's horizon ends with the backfill of the whole legislature (ADR-054 §7), and Decision 8's "no `DELETE`" holds for ingestion into the candidate only: B3 publication removes rows that a validated release no longer contains and records each removal (ADR-054 §8).
+
+---
+
+## ADR-054 - Target architecture V: agreed layer verdicts, with F as its compatible successor
+
+**Status:** Accepted as the architecture on 2026-12-18.
+Launch is not approved: it waits on the launch gates in §15, tracked apart from this record.
+
+### Context
+
+From 2026-12-09 to 2026-12-18 an architecture challenge reviewed MonÉlu end to end, in six phases kept in Claude Docs: facts, frame, layer verdicts, candidates, pre-mortem with gates, and this record.
+Phase 1 measured what two independent audits had guessed: $5 a month of spend, about 10 readers, 90% of API requests from crawlers, a production database at 72% of Supabase Free's 500 MB, and 21 web and iOS type mismatches that can break a page.
+Phase 2 locked a frame before any option was scored: ten weighted criteria with a threshold each, ten scenarios with pass conditions, a target of 10,000 monthly readers, a $30 monthly ceiling everything included ($55 once Supabase Pro is bought), a $10 absolute monthly AI ceiling, and 10 chat questions a day per iPhone install.
+Phase 3 agreed one verdict per layer, ten in all.
+Phase 4 assembled seven complete candidates and scored them: V 81, F 80, E 72, D 69, B 62, A 59, C 58.
+Phase 5 assumed V had failed by 2027, wrote why, and ran seven gates locally and read-only against production.
+
+### Decision
+
+V is MonÉlu's target architecture: the ten layer verdicts assembled as one design.
+
+1. **iOS (layer 1): a persistent page store.**
+   Every public civic screen a reader opens stays readable offline for at least 7 days, dated, with missing sections named; an incomplete refresh never replaces a complete page.
+   Chat, account and location screens are not stored.
+2. **Edge and domain (layer 2): MonÉlu's own domain on Cloudflare, with the proxy and a public edge cache as launch requirements.**
+   Phase 3 put the proxy and the cache behind a trigger; phase 5 fired it twice (§17).
+   They are turned on in this order: trusted client-address handling first, then an explicit allowlist of cacheable public responses, then the proxy and the edge cache, then a rehearsal of origin failure, stale serving and private-response isolation.
+3. **Accounts (layer 3): optional, from day one, on Supabase Auth.**
+   Sign in with Apple beside email codes, keyed on a MonÉlu id independent of the provider; sign-in mail through a pay-per-use SMTP provider (Amazon SES preferred, Resend free on standby), Turnstile in front, and Supabase's hourly email limit raised before launch.
+   Accounts carry cross-platform bookmarks, selected preferences and recovery; follows are not account data (§11).
+   No billing, subscription or entitlement infrastructure.
+4. **API (layer 4): one FastAPI process on Railway, fixed in place.**
+   A connection pool that waits instead of failing, GZip, `/v1` on the new API hostname beside today's paths, and operational endpoints unversioned.
+   Rate limits stop treating one network address as one reader (§17).
+   An identifier shipped inside the static site or the app is public: it labels traffic for metrics and is never a credential, so it grants no access and never selects a rate-limit bucket; only a key held by a trusted server selects its own bucket, with its `rate_limit_multiplier` (MON-98).
+   CORS stays without credentials for public reads; the website's session and account routes accept credentialed requests from exact approved origins only, and native clients keep bearer tokens (ADR-041 §6, amended).
+5. **Slow work (layer 5): chat and verify run in the request**, behind a cap that answers "try later" with `Retry-After`.
+   No queue and no broker.
+6. **Database (layer 6): Supabase, the whole legislature.**
+   Pro is bought when either margin measured in phase 5 is about to be crossed: the billing-period average database size near 450 MB, or a run's disk peak near 70% of the disk.
+   Supabase's 500 MB quota is a billing quota on that average and leads to refused requests; read-only mode comes from disk, at 95% of Free's fixed 2 GB.
+7. **Ingestion (layer 7): B3 publication.**
+   dbt stays.
+   Ingestion commits into an isolated candidate; the complete candidate is validated, corrections and deletions included; base data, marts and release metadata are published in one transaction, writing only the rows that changed.
+   `ingestion_runs` records every run and `releases` only published ones; published tables carry `last_release_id` (0 for rows older than provenance) and removals go to `release_deletions`.
+   Release membership is explicit, never inferred from `changed_at`, which stays a cache-invalidation signal (ADR-039).
+   A request reads one release: its queries share one read-only snapshot.
+   The RAG index publishes on its own, after the candidate is dropped, and never blocks civic publication (ADR-037).
+   **Freshness moves with the cutover.**
+   Inside the candidate, ingestion keeps rule 24: every run re-upserts and stamps `ingested_at`.
+   Published rows change only when their data does, so their `ingested_at` stops being a run signal, and the B3 cutover moves freshness off it in the same change: run freshness (the "cron silently died" detector) reads the last successful row of `ingestion_runs`, publication freshness reads the last row of `releases`, dbt's source freshness is repointed to those two tables, and the marts' `updated_at` becomes the publication time of the release that last wrote them.
+   `changed_at` keeps its ADR-039 meaning and stays the cache-invalidation signal.
+   The cutover PR proves it with a successful run that changes nothing: every freshness check stays green and no release row is written.
+8. **AI (layer 8): Groq, with hard spend protection in code.**
+   Each call reserves its maximum cost in a durable monthly ledger before it is made; a database constraint keeps reserved plus spent at or under $10; the call settles its real cost after.
+   A reservation abandoned by a dead process is settled at its maximum until the provider's usage record for its request id shows less: it is never released by age.
+   A daily cap per install, and 95% of legitimate questions within quota answered as a monitored objective.
+9. **Web (layer 9): a static site on Cloudflare**, built from one bulk export after the publication gate.
+   Prerendered pages carry their data and never fetch it on open.
+   The signed-in web surface holds its session in an API-set cookie (D-cookie, amending ADR-040 §4).
+10. **Monitoring (layer 10): an independent external checker** watches API availability, website availability and a freshness address that reports three signals with their own thresholds: the last finished pipeline run, the last approved publication, the latest parliamentary vote.
+
+These verdicts stand on principles the challenge settled along the way:
+
+11. **Follows stay on the device.**
+    MonÉlu does not keep readers' follow lists on its servers, nor in logs or monitoring; synchronisation through the reader's own iCloud is permitted, not built.
+12. **Public civic reading is anonymous and never gated**, by an account or by AI availability.
+13. **Provenance.** Published parliamentary information is traceable to its official source and to the release it came from.
+14. **Infrastructure is built when a measured trigger fires**, not for a hypothetical customer.
+
+### 15. Architecture approval is not launch approval
+
+Phase 5 ran seven gates.
+Gate 1 (B3 publication on the full legislature, concurrent readers, an interrupted publication and a rollback) passed.
+Gates 2 to 7 must pass before launch, each at the threshold the phase 5 record states:
+
+| Gate | State on 2026-12-18 |
+|------|---------------------|
+| 2. Storage: billing average and disk peak inside §6's margins | Waits on Walid reading disk and billing figures |
+| 3. D-cookie on real Supabase, Safari, Sign in with Apple, refresh races, logout | Blocked on a throwaway project, Safari automation and the domain |
+| 4. Cloudflare static deployment within the file limit, with rollback | Failed: at least 54,687 files against 20,000 |
+| 5. iPhone on 4G: a cold first open at p95 under 1 s, measured apart from a cached open at p95 under 300 ms | Blocked on a recording on a real iPhone |
+| 6. Capacity: 13 requests a second held for three hours, with zero 5xx and zero 429 to readers, shared carrier addresses included | Failed: per-address limits refuse the 11th reader on one screen; a fixed pool of 10 answers 500 |
+| 7. Budget from measured consumption: at most $30 a month on Supabase Free and $55 on Pro, with the absolute $10 AI ceiling in either case, enforced in code | Waits on the ledger in code and its kill test |
+
+Gate 4 adds four criteria to any way back under the file limit: under 16,000 files, every vote URL shareable with a link preview, crawler traffic served from cache without using readers' rate limits, and pages that render with the API off.
+The launch rehearsal with the origin off checks three cases: a prerendered page is complete with its metadata; a public API response cached before the cut is served stale, with its date, inside the permitted window; a response never cached answers "unavailable for now", never a broken page.
+Private responses are never cached and never served stale.
+These gates are tracked as their own issues and a launch checklist; merging implementation work does not close them.
+
+### 16. F stays reachable, by rule
+
+F adds immutable read models, published by the batch to R2 behind Cloudflare, that survive an outage of the API, the database, or both.
+V keeps that step an addition rather than a rebuild by holding, from day one:
+
+- one contract: published reads are the API's own response models, never a second schema;
+- a release identifier on every published read;
+- the read origin set by configuration in every client, never hard-coded;
+- a way for a first-time client to discover a fallback origin without calling the API.
+
+Availability, as answered on 2026-12-18 (phase 5, Q6): screens already opened stay readable offline, and civic reads survive a failure of sign-in or AI; both are launch requirements.
+A screen never opened, read during a database or API outage, is desirable and deferred to F.
+Until then V narrows that gap with prerendered pages served by Cloudflare and, once the public cache exists, `stale-if-error` on allowlisted public responses.
+
+### 17. Open at the time of writing
+
+**The edge cache trigger has fired (decided 2026-12-18).**
+Two independent requirements need it: crawlers must read cached public content without using up readers' rate limits (gate 4), and public civic responses already cached must survive an origin failure (Q6).
+Cloudflare on DNS only meets neither, so the proxy and the public edge cache are launch requirements, in the order §2 gives.
+
+**Rate limits.**
+The rule in force is `api/limiter.py`: a keyed request is limited per API key, times its `rate_limit_multiplier` (MON-98, ADR-029), and an anonymous request per network address; `/account/*` is limited per verified account (ADR-041 §6).
+Phase 5 showed the per-address bucket refuses readers who share a carrier address, so ADR-054 changes it: anonymous public reads are absorbed by the edge cache first, and what reaches the origin is limited per client address only once that address comes from the trusted proxy, with buckets wide enough for gate 6.
+The per-key multiplier stays as ADR-029 set it, for keys held by trusted servers only (§4).
+Today `rate_limit_key` puts every request that carries a recognised key into that key's bucket, even at a multiplier of one, so a key shipped to every install would make all installs share one quota and exhaust it for each other.
+An identifier bundled in a client is therefore never stored as an `api_keys` row the limiter recognises: requests carrying it are limited exactly as if it were absent.
+
+**ADR-029 and the storage trigger.**
+ADR-029 named the full-legislature backfill as the first spend and said not to upgrade Supabase or run the backfill until income covers it.
+Phase 5's backfill rehearsal projects the billing-period average at about 436 MB, inside Free (gate 2 confirms it in production), so the backfill no longer needs a spend and ADR-054 lifts that condition on it.
+Supabase Pro is bought on the storage trigger of §6, inside the $55 ceiling Walid set in phase 2, not on donation income.
+The rest of ADR-029 (donations first, the manual supporter tier, grants) stands; Walid's 2026-12-15 strategy (identity, membership, ownership and entitlements kept apart, for later organisations) revisits it in its own ADR, which this record does not write.
+
+### Rejected
+
+- **F, publication-first (80):** tied with V on score; its reliability costs a second publication target and a second place where a release can be half-written, for one maintainer with no on-call. It is V's named successor (§16, triggers below).
+- **E, V on the existing Hetzner VPS (72):** about $5 a month cheaper, but it reopens layer 4 and makes one maintainer the operator of a server.
+- **D, the 10k to 100k target (69):** about $126 a month at 10,000 readers, over the $55 ceiling, and it brings push, which rule 6 holds.
+- **B, edge-first and local-first (62):** ships a dataset to the device and syncs follows to an account, against rules 26 and 28 and the "connected civic app" experience chosen on 2026-12-15.
+- **A, radical simplification (59):** stays on Free without the backfill and turns the proxy on before the trusted-address fix; audit set 2's variant also pauses accounts and replaces dbt.
+- **C, high-scale and modular (58):** an outbox, projector, BFFs and queues before any measured trigger, against principle 14 and layers 4 and 5.
+
+### Consequences
+
+- The superseded parts are marked where they stand: ADR-029's spend condition on the backfill, ADR-040 §3 and §4, ADR-042 §2, and Decisions 7 and 8 of ADR-053.
+- The work after this record runs in five groups: foundations (domain, trusted client addresses, rate limits, waiting pool, `/v1` and the shared contract), reliability (cache allowlist, proxy, edge cache, external checker), publication (B3, release ids, freshness, storage check, backfill), product (iOS page store with fallback discovery, accounts, static web, local follows) and launch (AI ledger, staging rehearsals, gate evidence, Walid's go).
+- Apple sign-in, SES production access and the Supabase email limit start as soon as the domain exists: they wait on outside parties, not on code.
+- The launch gates have their own issues and checklist, closed only by a recorded run of each gate's test.
+- Production stays as it is until each change lands through its own PR; this record changes no code.
+
+### Would reopen this
+
+- F becomes the choice before launch if a cold first open on 4G misses p95 1 s with the edge cache on, the origin fails the capacity rehearsal after the layer 4 fixes, or MonÉlu takes a customer whose contract needs first-time reads during an outage.
+- F becomes the next step after launch if a measured outage refuses first-time readers during a parliamentary event.
+- A failed gate reopens only the layer it names; layer 9 falls back to Next.js on Railway if no way under the file limit meets gate 4's criteria.
+- The product strategy changes (Vision B, 2026-12-15), the reader target changes, or a phase 1 fact is shown wrong.
 
 ---
 
@@ -2312,13 +2732,13 @@ Each entry names the symbol, so a grep for it lands here.
 18. Group-majority position is one formula everywhere: plurality with an alphabetical tiebreak, defined in `int_party_vote_majority` and replicated exactly by `groups.py`'s `_majority_position` (ADR-034, MON-24, MON-228) - never invent a different tiebreak; quiz's skip-ties behavior in `compute_group_alignment` is a documented, deliberate exception, not a bug to "fix" into matching
 19. Bill timeline pages are built on the dossier acte parcours from `Dossiers_Legislatifs`, not on votes grouped by `dossier_id` (ADR-035, MON-105/MON-242) - the AN only began tagging scrutins with a dossier in March 2026, so a scrutin-only timeline misses the first four fifths of most bills; never fuzzy-match scrutin titles to bills, never publish a page for a dossier with no scrutins, and never list amendment scrutins inline by default
 20. The share-snapshot pages `/chat/s/*`, `/verifier/v/*` and `/quiz/s/*` are `noindex`, not merely absent from the sitemap (ADR-036, MON-264) - never add them to `sitemap.ts`, never drop the `robots: { index: false }` from their `generateMetadata` (including its early-return path), and never add `ClaimReview`/`QAPage` or other rich-result markup to them; MON-263 is closed as won't-do under this ADR, and the trigger to reopen is a real moderation operator, not share volume
-21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end (ADR-037, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
+21. The RAG index has exactly one build mode - a full rebuild into `document_chunks_staging`, swapped in at the end, copying unchanged vectors from a live index tagged with the current model (ADR-037 and its #757 amendment, MON-233/MON-256) - never reintroduce `--since` or any path that writes to the live `document_chunks`; a build that does not complete the swap must drop the staging table on every exit path, and `/health`'s `rag_staging_chunks` must stay informational rather than feeding `status`
 22. gpt-oss keeps the prompts written for Llama, and `keyword_score` is a smoke test rather than a quality score (ADR-038, #386/#351) - the 2026-09-13 sweep found no regression (routing 0.824 to 1.000, retrieval similarity 0.642), so do not retune prompts or fixtures on the strength of an eval average; read the per-question breakdown first, and populate the dbt marts before running the eval or the router suite will misroute `party_alignment` and look like a model fault
 23. Cache invalidation is scoped, and over-purges on doubt (ADR-039, #353) - `/api/revalidate` with no body is the full purge and must stay the fallback for anything unrecognised; never make a workflow send `{}` or `{"families":[]}` when it failed to build a scope, and never attach the `health` tag to a family other than `votes` (the root layout reads `/health`, so it purges the whole site)
-24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess
-25. Accounts are Supabase Auth with email codes, a Next-held session and a restricted DB role (ADR-040, #411/#365) - never store a password or add a social sign-in without amending that ADR, never let the browser hold the access token (Next route handlers read the session server-side and forward it; FastAPI verifies the JWT itself rather than trusting an asserted user id), never use the owner connection or a session-scoped `SET` on an account route (PgBouncer transaction pooling leaks it to the next caller - `SET LOCAL` inside an explicit transaction is the only safe form), and never put a public read behind sign-in: reading deputies, votes and every other public surface stays anonymous permanently
+24. `ingested_at` and `changed_at` mean different things and must not be merged (ADR-039, #353, migration 011) - `ingested_at` is "the last run that wrote this row" and is dbt's `loaded_at_field`, the cron-death detector and the marts' `updated_at`; `changed_at` is "the last run that wrote something different" and is what the cache-invalidation scope reads. Never guard an upsert's `DO UPDATE` with a `WHERE` that skips unchanged rows, and never make `ingested_at` conditional: either one silently turns the daily ingestion job red about a week into a recess. With B3 (ADR-054 §7) this holds inside the candidate; published rows change only when their data does, so the cutover itself moves run freshness to `ingestion_runs`, publication freshness to `releases` and the marts' `updated_at` to the release time, and proves it with a no-change run that stays green - never ship changed-row publication before that move
+25. Accounts are Supabase Auth with email codes and Sign in with Apple, and a restricted DB role (ADR-040, #411/#365, as amended by ADR-054) - never store a password or add another social sign-in without amending that ADR, never let page scripts read the access token (the static website's session is the API-set `__Host-` HttpOnly cookie of ADR-054 §9, with Origin and CSRF checks; FastAPI verifies the JWT itself rather than trusting an asserted user id), never use the owner connection or a session-scoped `SET` on an account route (PgBouncer transaction pooling leaks it to the next caller - `SET LOCAL` inside an explicit transaction is the only safe form), and never put a public read behind sign-in: reading deputies, votes and every other public surface stays anonymous permanently
 26. The iPhone app is SwiftUI in `ios/`, and the API is its source of truth (ADR-041, #429) - never put business logic in the app that the API already computes, never rename, retype or remove an API field, route or operationId the app reads without ADR-041 §5's add-first sequence and a raised minimum version in `GET /app/config`, never ship a public App Store build that talks to a Railway hostname, and keep `railway.json`'s `!/ios/**` watch pattern and `deploy.yml`'s `ios/**` ignore so iOS-only commits never redeploy the API or re-run dbt against production
-27. Native clients keep the Supabase session in the Keychain and call FastAPI with the bearer token directly (ADR-041 §6, amending ADR-040 §4) - the browser rule in rule 25 is unchanged; `/account/*` is rate-limited per verified account, never per IP, and CORS stays `allow_credentials=False`
+27. Native clients keep the Supabase session in the Keychain and call FastAPI with the bearer token directly (ADR-041 §6, amending ADR-040 §4) - the browser rule in rule 25 is unchanged; `/account/*` is rate-limited per verified account, never per IP, and CORS stays `allow_credentials=False` for public reads; only the website's session and account routes accept credentialed requests, from exact approved origins (ADR-054 §4)
 28. The app's Accueil feed and weekly recap are computed by the API (`GET /feed`, `GET /feed/week`) from scrutins, positions and agenda items only (ADR-042, #560) - follows stay on the phone and travel as `deputies`/`theme` query parameters (`deputy_id` kept for installed builds; at most 10 deputies, all equal, recap never summed across them - ADR-042 amendment, #582), never in the account tables; the noise rule (full cards for `ensemble`/`motion`, others only within 20 votes, the rest rolled up) lives in the router, not the app; never add a card that needs data MonÉlu does not ingest (amendment authors, interventions), and never add likes, reactions, streaks or notifications to it
 29. An amendment summary comes from `vote_amendments` or does not exist (ADR-043, #630) - never send an amendment title to the model as its source, never pick a candidate when a vote matches more than one amendment, and never remove a `rejection_reason()` guard to raise the yield
 30. An article summary comes from `vote_articles` or does not exist (ADR-044, #642) - never send an article title to the model as its source, and never fall back to an older reading when the newest examined text shows the article deleted
@@ -2327,3 +2747,7 @@ Each entry names the symbol, so a grep for it lands here.
 33. A vote summary's lifecycle is `votes.summary_state` (ADR-048, #681) - never infer it again from `summary_plain`/`summary_basis` or the source tables, never write a transition from a script that does not own it, never let a run re-queue a rejected summary (only `--retry-rejected` does), and never give `summary_basis` a value that is not the kind of a published summary
 34. The 2027 tab is a record, never a recommendation (ADR-049, #718) - it shows what the Assemblée voted from `GET /election/2027`, invents no election date (`APP_ELECTION_2027_FIRST_ROUND` sets it), takes group majorities from the one formula of ADR-034, and never names a candidate or a programme
 35. Code carries no comments (ADR-050, #727) - a decision goes to this file, an excuse becomes an issue, a tautology is deleted; directives and docstrings are not comments; never raise an allowance in `comment-baseline.json`, and lower it in the change that deletes comments (`python scripts/comments.py update`)
+36. The API image is `Dockerfile` (ADR-052) - a file the API reads at runtime must be copied there and allowed in `.dockerignore`, the start command stays in `/bin/sh -c` and equal to `CMD`, and never add a cache mount or a source `COPY` before the dependency install
+37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before trusted client-address handling and the public cache allowlist (ADR-054 §2); an identifier shipped in the site or the app is public, labels traffic only and never selects a rate-limit bucket or a `rate_limit_multiplier`
+38. B3 publication is the only way data reaches readers (ADR-054 §7) - ingestion writes to the candidate only, publication writes changed rows only in one transaction with its release row, every removal goes to `release_deletions`, release membership is never inferred from `changed_at`, and one request reads one snapshot
+39. The AI ledger is the $10 ceiling (ADR-054 §8) - reserve before every model call, never release an abandoned reservation by age (settle it at its maximum until the provider's usage record shows less), and never call a model on a path that bypasses the ledger

@@ -82,6 +82,28 @@ families, and the number of scrutins and deputies named. A run whose scope reads
 weekday, not a fault. A run that reports a full purge did not manage to publish
 a scope, which is the safe fallback but is worth looking at if it repeats.
 
+### Reading past runs (#684)
+
+Every run of `run_ingestion_prod.py` is a row of `ingestion_runs`, and every step it ran a row of `ingestion_run_steps`, so "the agenda step has failed three days running" is a query rather than an archaeology of workflow logs.
+The last three runs, with their steps:
+
+```sql
+SELECT r.run_id, r.started_at, r.finished_at, r.status, r.cache_scope_summary,
+       json_agg(json_build_object('step', s.step, 'status', s.status,
+                                  'critical', s.critical, 'duration_s', s.duration_s,
+                                  'rows_seen', s.rows_seen)
+                ORDER BY s.finished_at) AS steps
+FROM (SELECT * FROM ingestion_runs ORDER BY run_id DESC LIMIT 3) r
+LEFT JOIN ingestion_run_steps s ON s.run_id = r.run_id
+GROUP BY r.run_id, r.started_at, r.finished_at, r.status, r.cache_scope_summary
+ORDER BY r.run_id DESC;
+```
+
+A run reads `partial` when a non-critical step failed and `failed` when a critical one did or the process stopped; a run still `running` with no process behind it is closed `failed` by the next run.
+`rows_seen` on the agenda and dossiers steps is how many rows that run saw; `GET /agenda` shows what the latest succeeded agenda step with `rows_seen` above zero saw, or a later run.
+Every run holds the ingestion advisory lock while it is open, so a feed started on its own (`python scripts/ingest_agenda.py`) while the daily job runs refuses to start with "another ingestion run holds the lock"; run it again once the job ends.
+The same query is `LAST_RUNS_SQL` in `scripts/_runs.py`.
+
 ### Summary backfill generating nothing (GH #384)
 
 `summarize_backfill.yml` used to report success every day while generating zero
@@ -251,6 +273,13 @@ VALUES ('<hash from above>', '<customer/org name>', '<their email>', 4);
 
 Send the customer the raw key over a private channel (email) — it is never
 recoverable from the database afterwards.
+
+Issue a key only to a holder that keeps it on a server (ADR-054 §4, rule 37).
+Never insert a row for an identifier that ships inside the website, the app or
+any other client: it is public, and a recognised key puts every request that
+carries it into one bucket, so every install would share one quota (#777).
+Such an identifier labels traffic for metrics only, and the limiter treats a
+request carrying it exactly like an anonymous one.
 
 ### Step 3 — bump the multiplier
 

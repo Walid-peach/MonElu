@@ -211,29 +211,14 @@ PATTERNS = [
     (r"qui vote.*(toujours|souvent|jamais).*(avec|contre).*(parti|groupe)", "party_alignment"),
 ]
 
-# Rankings exclude deputies with too few votes in their mandate window:
-# a deputy present for 3 votes and attending all 3 is not "the most
-# present deputy" in any meaningful sense.
 _MIN_WINDOW_VOTES = 100
 
-# Canonical per-deputy presence over the mandate window (see
-# docs/decisions.md); shared by both presence-ranking intents.
 _DEPUTY_PRESENCE_RANKING = f"""
-    SELECT d.full_name, d.party,
-           ROUND(LEAST(
-               COUNT(vp.vote_id)::numeric / NULLIF(wv.window_votes, 0), 1
-           ) * 100, 1) AS presence_pct
-    FROM deputies d
-    LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
-    CROSS JOIN LATERAL (
-        SELECT COUNT(*) AS window_votes FROM votes v
-        WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-          AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-    ) wv
-    WHERE d.deputy_id IN (SELECT deputy_id FROM sitting_deputies)
-    GROUP BY d.deputy_id, wv.window_votes
-    HAVING wv.window_votes >= {_MIN_WINDOW_VOTES}
-    ORDER BY presence_pct {{direction}}, d.full_name
+    SELECT s.full_name, s.party, ROUND(s.presence_rate * 100, 1) AS presence_pct
+    FROM analytics_marts.mart_deputy_scorecard s
+    WHERE s.is_active
+      AND s.eligible_votes >= {_MIN_WINDOW_VOTES}
+    ORDER BY presence_pct {{direction}}, s.full_name
     LIMIT %(n)s
 """
 
@@ -389,30 +374,14 @@ SQL_QUERIES = {
         LIMIT 12
     """,
     "party_presence_rate": """
-        -- canonical presence: all recorded positions (incl. nonVotant) over
-        -- votes during the mandate window — see docs/decisions.md
         SELECT
-            ds.party,
+            s.party,
             COUNT(*) as deputies,
-            ROUND(AVG(ds.presence_rate) * 100, 1) as avg_presence_pct
-        FROM (
-            SELECT
-                d.deputy_id,
-                d.party,
-                LEAST(
-                    COUNT(vp.vote_id)::numeric / NULLIF((
-                        SELECT COUNT(*) FROM votes v
-                        WHERE (d.mandate_start IS NULL OR v.voted_at >= d.mandate_start)
-                          AND v.voted_at <= COALESCE(d.mandate_end, 'infinity')
-                    ), 0),
-                    1
-                ) as presence_rate
-            FROM deputies d
-            LEFT JOIN vote_positions vp ON d.deputy_id = vp.deputy_id
-            WHERE d.party IS NOT NULL
-            GROUP BY d.deputy_id
-        ) ds
-        GROUP BY ds.party
+            ROUND(AVG(s.presence_rate) * 100, 1) as avg_presence_pct
+        FROM analytics_marts.mart_deputy_scorecard s
+        WHERE s.party IS NOT NULL
+          AND s.eligible_votes > 0
+        GROUP BY s.party
         ORDER BY avg_presence_pct DESC
         LIMIT 12
     """,

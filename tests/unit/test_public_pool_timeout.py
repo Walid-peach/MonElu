@@ -29,6 +29,7 @@ def test_api_builds_cursors_only_through_the_pool_factory():
 def test_init_pool_has_one_construction_and_it_is_timed():
     source = (ROOT / "api/db.py").read_text()
     init_pool = source[source.index("def init_pool(") : source.index("def close_pool(")]
-    assert init_pool.count("ThreadedConnectionPool(") == 1
+    assert init_pool.count("Pool(") == 1
+    assert "_AutocommitPool(" in init_pool
     assert "cursor_factory=_TimedCursor" in init_pool
     assert "except" not in init_pool

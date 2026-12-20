@@ -12,9 +12,6 @@ Usage:
     python -m scripts.generate_vote_summaries --backlog   # print the pending count
     python -m scripts.generate_vote_summaries --state-counts   # votes per summary state
     python -m scripts.generate_vote_summaries --retry-rejected   # re-queue every refusal
-    python -m scripts.generate_vote_summaries --clear-legacy-amendments
-    python -m scripts.generate_vote_summaries --clear-legacy-articles
-    python -m scripts.generate_vote_summaries --clear-title-only
 """
 
 import argparse
@@ -165,20 +162,6 @@ WHERE summary_state = 'rejected'
 
 SQL_STATE_COUNTS = """
 SELECT summary_state, COUNT(*) AS votes FROM votes GROUP BY summary_state
-"""
-
-# Summaries written from a title alone. Clearing them is safe to repeat: the
-# title stays on the page, and the sweep rewrites those with official text.
-SQL_CLEAR_LEGACY = """
-UPDATE votes SET summary_plain = NULL
-WHERE scrutin_kind = %s AND summary_basis IS NULL AND summary_plain IS NOT NULL
-"""
-
-# The same for every other vote kind (#645). Themes stay: a title can place a vote.
-SQL_CLEAR_TITLE_ONLY = """
-UPDATE votes SET summary_plain = NULL
-WHERE scrutin_kind IS DISTINCT FROM 'amendement' AND scrutin_kind IS DISTINCT FROM 'article'
-  AND summary_basis IS NULL AND summary_plain IS NOT NULL
 """
 
 
@@ -414,21 +397,6 @@ def main() -> None:
         ),
     )
     parser.add_argument(
-        "--clear-legacy-amendments",
-        action="store_true",
-        help="Clear amendment summaries written from a title alone, then exit (#630).",
-    )
-    parser.add_argument(
-        "--clear-legacy-articles",
-        action="store_true",
-        help="Clear article summaries written from a title alone, then exit (#642).",
-    )
-    parser.add_argument(
-        "--clear-title-only",
-        action="store_true",
-        help="Clear every other summary written from a title alone, then exit (#645).",
-    )
-    parser.add_argument(
         "--changed-ids-out",
         default=os.getenv("MONELU_CHANGED_IDS_OUT"),
         help=(
@@ -445,8 +413,7 @@ def main() -> None:
     if not database_url:
         raise EnvironmentError("DATABASE_URL is not set.")
 
-    clearing = args.clear_legacy_amendments or args.clear_legacy_articles or args.clear_title_only
-    if args.backlog or args.state_counts or args.retry_rejected or clearing:
+    if args.backlog or args.state_counts or args.retry_rejected:
         conn = psycopg2.connect(database_url)
         with conn.cursor() as cur:
             if args.retry_rejected:
@@ -455,15 +422,6 @@ def main() -> None:
             elif args.state_counts:
                 cur.execute(SQL_STATE_COUNTS)
                 print(state_counts_markdown(dict(cur.fetchall())))
-            elif args.clear_legacy_amendments:
-                cur.execute(SQL_CLEAR_LEGACY, ("amendement",))
-                log.info("Cleared %d legacy amendment summaries", cur.rowcount)
-            elif args.clear_legacy_articles:
-                cur.execute(SQL_CLEAR_LEGACY, ("article",))
-                log.info("Cleared %d legacy article summaries", cur.rowcount)
-            elif args.clear_title_only:
-                cur.execute(SQL_CLEAR_TITLE_ONLY)
-                log.info("Cleared %d title-only summaries", cur.rowcount)
             else:
                 cur.execute(f"SELECT COUNT(*) {SQL_PENDING}", {"since": args.since})
                 print(cur.fetchone()[0])

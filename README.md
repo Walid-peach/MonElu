@@ -47,7 +47,7 @@ The API tier is fully stateless. All state lives in Supabase (managed Postgres w
 | Doc | What's in it |
 |---|---|
 | [`docs/decisions.md`](docs/decisions.md) | The full decisions log (ADR-001 to ADR-029, ADR-015 unused) - read before changing anything structural |
-| [`CLAUDE.md`](CLAUDE.md) | Working guide for AI assistants on this repo |
+| [`AGENTS.md`](AGENTS.md) | Working guide for AI agents on this repo (`CLAUDE.md` imports it) |
 | [`docs/monitoring.md`](docs/monitoring.md) | Sentry setup, health checks, weekly feedback triage query |
 | [`docs/branch_protection.md`](docs/branch_protection.md) | Required checks and merge rules |
 | [`docs/quiz-curation.md`](docs/quiz-curation.md) | How the quiz question set is curated and refreshed |
@@ -60,8 +60,9 @@ The API tier is fully stateless. All state lives in Supabase (managed Postgres w
 Full interactive reference at `/docs`; the raw spec agents and generated clients should read is at `/openapi.json`.
 Every route carries a summary and a description written for that reader - what it returns, in what units, and the domain caveat that applies (MON-260).
 Each operationId is the handler's name in camelCase (`listDeputies`, `getVote`), so generated clients get readable method names; renaming a handler is therefore an API change (ADR-041 §5).
-Successful public `GET` responses carry `Cache-Control: public, max-age=300`, so a CDN or a client cache may keep them for five minutes; `/account/*`, `/keys/*`, `/health`, writes and errors never do.
-Rate limits are per endpoint (column *rpm*) - see [Rate Limiting](#rate-limiting).
+Successful anonymous `GET` responses on the routes allowlisted in `api/cache_headers.py` carry `Cache-Control: public, max-age=300, s-maxage=3600, stale-if-error=604800` and a `Cache-Tag` for purging; every other response is `private, no-store`.
+A request with a cookie, an `Authorization` header or an `X-API-Key` is never answered public, and neither are `/account/*`, `/keys/*`, `/health`, `/search`, `/verify`, writes and errors.
+Rate limits are per minute (column *rpm*); *shared* marks the public reads, which spend one bucket together - see [Rate Limiting](#rate-limiting).
 
 ### Core data
 
@@ -69,30 +70,30 @@ Rate limits are per endpoint (column *rpm*) - see [Rate Limiting](#rate-limiting
 |--------|----------|-----|-------------|
 | GET | `/` | - | Redirects to the Next.js frontend |
 | GET | `/health` | - | API status, live record counts, last ingestion, dbt mart row counts, RAG staging-table orphan check, cached Groq key and model probe |
-| GET | `/deputies` | 30 | List deputies (`search`, `department`, `party`, `active` filters) |
-| GET | `/deputies/stats` | 30 | Aggregate counts by party, department, mandate status |
-| GET | `/deputies/{id}` | 30 | Deputy profile |
-| GET | `/deputies/{id}/votes` | 30 | A deputy's voting record |
-| GET | `/deputies/{id}/scorecard` | 10 | Presence rate, vote breakdown by position |
-| GET | `/deputies/{id}/alignment` | 10 | Alignment with the deputy's own parliamentary group |
-| GET | `/deputies/{id}/dissident-votes` | 10 | Votes where the deputy broke with their group |
-| GET | `/deputies/{id}/diverging-votes` | 10 | Votes where the deputy diverged from the chamber majority |
-| GET | `/votes` | 30 | List votes (`result` filter) |
-| GET | `/votes/latest` | 30 | Last 10 votes |
-| GET | `/votes/{id}` | 30 | Vote detail + all individual positions, and a `dossier` block linking the bill page (#369) |
-| GET | `/lois` | 30 | Bills with at least one scrutin, newest scrutin first, `status`/`theme` filters (#369, ADR-035) |
-| GET | `/lois/{dossier_uid}` | 30 | One bill's acte parcours with headline scrutins attached and amendment counts per acte (#369) |
-| GET | `/lois/{dossier_uid}/amendements` | 30 | A bill's amendment and article scrutins on demand, optional `acte_uid` filter (#369) |
-| GET | `/departments/{code}` | 30 | Department page data - deputies, aggregates, split votes (MON-107) |
+| GET | `/deputies` | 1200 shared | List deputies (`search`, `department`, `party`, `active` filters) |
+| GET | `/deputies/stats` | 1200 shared | Aggregate counts by party, department, mandate status |
+| GET | `/deputies/{id}` | 1200 shared | Deputy profile |
+| GET | `/deputies/{id}/votes` | 1200 shared | A deputy's voting record |
+| GET | `/deputies/{id}/scorecard` | 1200 shared | Presence rate, vote breakdown by position |
+| GET | `/deputies/{id}/alignment` | 1200 shared | Alignment with the deputy's own parliamentary group |
+| GET | `/deputies/{id}/dissident-votes` | 1200 shared | Votes where the deputy broke with their group |
+| GET | `/deputies/{id}/diverging-votes` | 1200 shared | Votes where the deputy diverged from the chamber majority |
+| GET | `/votes` | 1200 shared | List votes (`result` filter) |
+| GET | `/votes/latest` | 1200 shared | Last 10 votes |
+| GET | `/votes/{id}` | 1200 shared | Vote detail + all individual positions, and a `dossier` block linking the bill page (#369) |
+| GET | `/lois` | 1200 shared | Bills with at least one scrutin, newest scrutin first, `status`/`theme` filters (#369, ADR-035) |
+| GET | `/lois/{dossier_uid}` | 1200 shared | One bill's acte parcours with headline scrutins attached and amendment counts per acte (#369) |
+| GET | `/lois/{dossier_uid}/amendements` | 1200 shared | A bill's amendment and article scrutins on demand, optional `acte_uid` filter (#369) |
+| GET | `/departments/{code}` | 1200 shared | Department page data - deputies, aggregates, split votes (MON-107) |
 | POST | `/circonscriptions/locate` | 30 | The circonscription a point (`lat`/`lon`) is in, with its sitting deputy; every possible seat near a boundary (ADR-047) |
-| GET | `/circonscriptions/abroad` | 30 | The 11 seats for French people abroad, by region, with their deputies (ADR-047) |
-| GET | `/groups` | 30 | Every parliamentary group with its current seat count, largest first |
-| GET | `/groups/{slug}` | 30 | Parliamentary group page data - members, dissidence, divided votes (ADR-026) |
-| GET | `/themes/{slug}` | 30 | Theme hub - per-theme stats, party positioning, vote list (MON-106) |
-| GET | `/agenda` | 30 | Upcoming séance publique items grouped by day, `from`/`to` window (MON-212, ADR-030) |
-| GET | `/feed` | 30 | The iPhone app's Accueil feed: cards for a followed `deputy_id` and `theme`s, `tab` `pour_vous` or `assemblee`, one ISO week (#562, ADR-042) |
-| GET | `/feed/week` | 30 | The recap behind the app's « Votre semaine » card: the week's scrutin counts and the followed deputy's positions, `nonVotant` kept apart (#563, ADR-042) |
-| GET | `/election/2027` | 30 | The record before the 2027 presidential election: legislature figures, the closest whole-text and motion scrutins, each group's majority position on them (#718, ADR-049) |
+| GET | `/circonscriptions/abroad` | 1200 shared | The 11 seats for French people abroad, by region, with their deputies (ADR-047) |
+| GET | `/groups` | 1200 shared | Every parliamentary group with its current seat count, largest first |
+| GET | `/groups/{slug}` | 1200 shared | Parliamentary group page data - members, dissidence, divided votes (ADR-026) |
+| GET | `/themes/{slug}` | 1200 shared | Theme hub - per-theme stats, party positioning, vote list (MON-106) |
+| GET | `/agenda` | 1200 shared | Upcoming séance publique items grouped by day, `from`/`to` window (MON-212, ADR-030) |
+| GET | `/feed` | 1200 shared | The iPhone app's Accueil feed: cards for a followed `deputy_id` and `theme`s, `tab` `pour_vous` or `assemblee`, one ISO week (#562, ADR-042) |
+| GET | `/feed/week` | 1200 shared | The recap behind the app's « Votre semaine » card: the week's scrutin counts and the followed deputy's positions, `nonVotant` kept apart (#563, ADR-042) |
+| GET | `/election/2027` | 1200 shared | The record before the 2027 presidential election: legislature figures, the closest whole-text and motion scrutins, each group's majority position on them (#718, ADR-049) |
 
 ### CSV exports (MON-97)
 
@@ -109,19 +110,19 @@ Rate limits are per endpoint (column *rpm*) - see [Rate Limiting](#rate-limiting
 |--------|----------|-----|-------------|
 | POST | `/search/` | 10 | Natural-language query over the legislative corpus *(Phase 2)* |
 | POST | `/search/share` | 30 | Store a chat answer as an immutable snapshot (no LLM call, ADR-024) |
-| GET | `/search/share/{id}` | 300 | Stored chat answer - backs the `/chat/s/<id>` share URL |
+| GET | `/search/share/{id}` | 1200 shared | Stored chat answer - backs the `/chat/s/<id>` share URL |
 | POST | `/verify/` | 10 | Fact-check a claim about a deputy's votes - structured verdict + citations |
-| GET | `/verify/{id}` | 300 | Stored verdict snapshot (no LLM call) - backs `/verifier/v/<id>` |
+| GET | `/verify/{id}` | 1200 shared | Stored verdict snapshot (no LLM call) - backs `/verifier/v/<id>` |
 
 ### Quiz (ADR-025)
 
 | Method | Endpoint | rpm | Description |
 |--------|----------|-----|-------------|
-| GET | `/quiz/questions` | 30 | Curated question set (versioned repo file) + live vote tallies |
-| GET | `/quiz/weekly` | 30 | The scrutin of the week, picked automatically |
+| GET | `/quiz/questions` | 1200 shared | Curated question set (versioned repo file) + live vote tallies |
+| GET | `/quiz/weekly` | 1200 shared | The scrutin of the week, picked automatically |
 | POST | `/quiz/match` | 10 | Stateless agreement computation - nothing persisted or logged |
 | POST | `/quiz/share` | 10 | Store an immutable result snapshot (recomputed server-side) |
-| GET | `/quiz/share/{id}` | 300 | Stored result snapshot - backs the `/quiz/s/<id>` share URL |
+| GET | `/quiz/share/{id}` | 1200 shared | Stored result snapshot - backs the `/quiz/s/<id>` share URL |
 
 ### Feedback and API keys
 
@@ -136,7 +137,7 @@ Rate limits are per endpoint (column *rpm*) - see [Rate Limiting](#rate-limiting
 
 | Method | Endpoint | rpm | Description |
 |--------|----------|-----|-------------|
-| GET | `/app/config` | 300 | Minimum supported app version, remote feature switches (`chat`, `verify`), data horizon and caveat texts; overridable with `APP_MIN_IOS_VERSION`, `APP_FEATURE_CHAT`, `APP_FEATURE_VERIFY` |
+| GET | `/app/config` | 1200 shared | Minimum supported app version, remote feature switches (`chat`, `verify`), data horizon and caveat texts; overridable with `APP_MIN_IOS_VERSION`, `APP_FEATURE_CHAT`, `APP_FEATURE_VERIFY` |
 
 ### Account (ADR-040)
 
@@ -168,15 +169,22 @@ The *rpm* column reads `-` because these routes carry no per-IP limit: every ver
 
 ## Rate Limiting
 
-Implemented with [slowapi](https://github.com/laurentS/slowapi). Anonymous requests are keyed by remote IP; requests carrying a valid API key are keyed by key id and get the endpoint's base limit multiplied by that key's `rate_limit_multiplier` (`api/limiter.py`). There is no global default limit - every endpoint declares its own, listed in the *rpm* column above.
+Implemented with [slowapi](https://github.com/laurentS/slowapi), in `api/limiter.py` (ADR-054 §4 and §17).
+Anonymous requests are keyed by the trusted client address (`api/client_address.py`, #776).
+Requests carrying an API key the API recognises are keyed by key id and get the limit multiplied by that key's `rate_limit_multiplier`.
+Only a server MonÉlu trusts holds such a key: an identifier shipped in the website or the app is public, is never stored in `api_keys`, and is limited exactly like a request without one.
+There is no global default limit - every endpoint declares its own, listed in the *rpm* column above.
 
-| Tier | Typical limit |
+| Tier | Limit per address (or per key) |
 |---|---|
-| Read endpoints | 30 req / min |
-| Expensive reads (scorecards, CSV exports) | 10 req / min |
-| LLM-backed (`POST /search/`, `POST /verify/`) | 10 req / min |
-| Stored-snapshot reads (share URLs) | 300 req / min |
-| Account routes (`/account/*`) | 120 req / min per verified account, not per IP |
+| Public reads (*shared*) | 1,200 req / min, one bucket across all of them |
+| Bulk reads (all scorecards, CSV exports) | 10 req / min per endpoint |
+| LLM-backed (`POST /search/`, `POST /verify/`) | 10 req / min per endpoint |
+| Other `POST` routes (locate, shares, feedback, install events) | 10 to 30 req / min per endpoint |
+| Account routes (`/account/*`) | 120 req / min per verified account, not per address |
+
+The public-read bucket is sized from launch gate 6 (ADR-054 §15): 13 requests a second for three hours with zero 429 to readers, shared carrier addresses included.
+That is 780 requests a minute, all of which may come from one carrier address; 1,200 leaves 50% headroom, and is shared across routes because readers behind one address open different screens.
 
 API keys are issued manually (`api_keys` table, sha256-hashed) and sent in the `X-API-Key` header; usage is counted per key, per endpoint, per day in `api_key_usage`.
 
@@ -257,7 +265,7 @@ make api            uvicorn api.main:app --reload
 make psql           psql into the running Postgres container
 make check-db       table sizes, row counts, pgvector status
 
-make rag-index      full rebuild: re-embed all chunks via the staging swap (~$0.006)
+make rag-index      full rebuild via the staging swap; re-embeds only changed text (ADR-037)
 make rag-notable    build the notable-deputy chunks (ADR-017)
 make rag-laws       build the law-summary chunks
 make rag-stats      chunk counts by type
@@ -458,7 +466,7 @@ design.
 | `auth.py` | API key resolution from the `X-API-Key` header |
 | `account_auth.py` | Supabase access-token verification (JWKS, ES256/RS256) and the `require_account` dependency (ADR-040, #413) |
 | `db.py` | psycopg2 connection helpers - the owner pool for public routes, and the restricted `monelu_app_user` pool + `account_transaction()` for account routes |
-| `limiter.py` | Shared slowapi `Limiter` + `tiered_limit()` (per-key multipliers) |
+| `limiter.py` | Shared slowapi `Limiter`, `tiered_limit()` (per-key multipliers) and `public_read_limit()` (the shared public-read bucket) |
 | `csv_export.py` | Streaming CSV response helper (MON-97) |
 | `routers/deputies.py` | Deputy list, profile, scorecard, alignment, dissident/diverging votes, CSV exports |
 | `routers/votes.py` | Vote list, latest, detail, positions CSV |
@@ -541,7 +549,7 @@ All scripts use exponential-backoff retry (5 attempts, 2 s base) and upsert via 
 - **CORS:** `allow_credentials=False`, `allow_methods=["GET", "POST"]` - POST required for `/search`. An empty `CORS_ORIGINS` blocks all cross-origin requests and logs a startup warning
 - **Input validation:** `limit` capped at 200, `offset` at 100,000 on all list endpoints
 - **Error handling:** Global 500 handler returns a generic message - no tracebacks or DSNs in responses
-- **Rate limiting:** Per-endpoint limits (30 / 10 / 300 rpm), keyed by API key id or remote IP
+- **Rate limiting:** One shared public-read bucket (1,200 rpm) and per-endpoint limits on writes and bulk reads (10 to 30 rpm), keyed by trusted API key id or trusted client address
 - **API keys:** Stored as sha256 hashes only; issued manually, never self-service
 - **Accounts (ADR-040):** `/account/*` verifies the Supabase access token itself (ES256/RS256 against the project JWKS - signature, expiry, audience, issuer) and never trusts a forwarded user id. Account data is read through a second pool connecting as the restricted `monelu_app_user` role, inside a transaction that opens with `SET LOCAL app.user_id`, so RLS applies; public routes keep the owner connection. Tokens and claims are never logged or returned
 - **No secrets in git:** All credentials via environment variables; `.env` is gitignored

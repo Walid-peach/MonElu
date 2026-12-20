@@ -1,24 +1,21 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
 import { DeputiesMobile, MOBILE_PAGE_SIZE } from '@/app/deputes/DeputiesMobile'
-import type { Deputy } from '@/lib/api'
+import type { DeputyListItem } from '@/lib/api'
 
-function deputy(i: number, overrides: Partial<Deputy> = {}): Deputy {
+function deputy(i: number, overrides: Partial<DeputyListItem> = {}): DeputyListItem {
   return {
     deputy_id: `PA${i}`,
     full_name: `Député ${i}`,
-    first_name: 'Prénom',
     last_name: `${i}`,
     party: i % 2 ? 'Rassemblement National' : 'Les Démocrates',
     department: 'Paris',
     photo_url: null,
-    mandate_start: null,
-    mandate_end: null,
     ...overrides,
   }
 }
 
-function renderView(items: Deputy[], extra: Partial<Parameters<typeof DeputiesMobile>[0]> = {}) {
+function renderView(items: DeputyListItem[], extra: Partial<Parameters<typeof DeputiesMobile>[0]> = {}) {
   const onSearch = jest.fn()
   const onSort = jest.fn()
   render(
@@ -74,9 +71,8 @@ describe('DeputiesMobile', () => {
     expect(onSort).toHaveBeenCalledWith('parti')
   })
 
-  it('links each deputy and marks former ones', () => {
-    renderView([deputy(1, { mandate_end: '2025-01-01' })])
+  it('links each deputy', () => {
+    renderView([deputy(1)])
     expect(screen.getByRole('link', { name: /Député 1/ })).toHaveAttribute('href', '/deputes/PA1')
-    expect(screen.getByText('Ancien')).toBeInTheDocument()
   })
 })

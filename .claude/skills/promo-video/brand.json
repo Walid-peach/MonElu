@@ -1,0 +1,16 @@
+{
+  "brand": {
+    "name": "MonÉlu",
+    "bottom": "MONÉLU · VOTES DE L'ASSEMBLÉE NATIONALE"
+  },
+  "palette": {
+    "bg": "#F5EFE2",
+    "o": "#ED725B",
+    "lo": "#F0A08A",
+    "do": "#111827",
+    "navy": "#111827",
+    "pale": "#F3C7A9",
+    "tint": "#F3C7A9",
+    "ink": "#1B2023"
+  }
+}

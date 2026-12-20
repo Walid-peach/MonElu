@@ -3,13 +3,14 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { api, nullIfMissing } from '@/lib/api'
 import type { ThemePartyPosition, ThemeVoteItem } from '@/lib/api'
-import { partyHex, normalizePartyShort, formatDate, themeColors } from '@/lib/utils'
+import { partyHex, formatDate, themeColors } from '@/lib/utils'
 import { themeName, themeSlug, THEME_ENTRIES } from '@/lib/themes'
 import { JsonLd } from '@/components/JsonLd'
 import { SITE_URL, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
 import { ThemeMobile } from './ThemeMobile'
 import { SummaryTag } from '@/components/SummaryLabel'
+import { OUTCOME_COLORS, voteOutcome } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -166,7 +167,7 @@ export default async function ThemePage(
                 padding: '22px 24px', boxShadow: '0 1px 3px var(--dp-shadow-sm)',
               }}>
                 {data.party_positions.map((p: ThemePartyPosition) => {
-                  const label = normalizePartyShort(p.party_short) ?? 'Non inscrit'
+                  const label = p.party_short || 'Non inscrit'
                   const hex = partyHex(label === 'Non inscrit' ? null : label)
                   const pourPct = pct(p.pour_rate)
                   return (
@@ -219,11 +220,10 @@ export default async function ThemePage(
                       <span
                         style={{
                           fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 999,
-                          color: v.result === 'adopté' ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)',
-                          background: v.result === 'adopté' ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)',
+                          ...OUTCOME_COLORS[voteOutcome(v.result).tone],
                         }}
                       >
-                        {v.result === 'adopté' ? 'Adopté' : 'Rejeté'}
+                        {voteOutcome(v.result).label}
                       </span>
                     )}
                   </div>

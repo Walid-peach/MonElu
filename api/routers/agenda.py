@@ -7,10 +7,10 @@ One read endpoint over `agenda_items`: upcoming séance publique points,
 grouped by sitting day. No dbt mart — ADR-030 reads the raw table directly,
 same as api/routers/groups.py does for group pages.
 
-An item is visible only when both conditions hold (ADR-030 §2):
-- it was seen in the most recent completed ingestion run (last_seen_at
-  equals the table's max — ingest_agenda.py stamps every row touched in a
-  run with the same transaction-frozen NOW());
+An item is visible only when both conditions hold (ADR-030 §2, amended by
+#684):
+- it was seen by the latest completed agenda run, or a later one (its
+  last_seen_run_id against the ingestion_run_steps ledger);
 - neither its réunion nor its own state is Annulé/Supprimé.
 
 The condition itself lives in api/agenda_visibility.py, shared with the
@@ -25,7 +25,7 @@ from starlette.requests import Request
 
 from api.agenda_visibility import visible_agenda_predicate
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.routers.lois import lois_url
 from api.schemas import AgendaDay, AgendaItem, AgendaResponse
 
@@ -96,7 +96,7 @@ def _resolve_window(from_date: Optional[date], to_date: Optional[date]) -> tuple
     response_model=AgendaResponse,
     summary="Upcoming séance publique sittings, grouped by day",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_agenda(
     request: Request,
     from_date: Optional[date] = Query(None, alias="from"),

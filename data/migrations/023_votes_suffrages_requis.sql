@@ -1,0 +1,1 @@
+ALTER TABLE votes ADD COLUMN IF NOT EXISTS suffrages_requis INTEGER;

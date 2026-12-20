@@ -26,7 +26,7 @@ from starlette.requests import Request
 
 from api.an_links import AN_SCRUTINS_INDEX_URL, an_scrutin_url
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.routers.agenda import _AGENDA_QUERY, _dossier_url
 from api.routers.lois import lois_url
 from api.schemas import (
@@ -422,7 +422,7 @@ def _sitting_week(
     response_model=FeedResponse,
     summary="The app's Accueil feed for followed deputies and themes",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_feed(
     request: Request,
     tab: Tab = Query("pour_vous", description="`pour_vous` or `assemblee`"),
@@ -520,7 +520,7 @@ def get_feed(
     response_model=FeedWeekResponse,
     summary="The weekly recap behind the app's « Votre semaine à l'Assemblée » card",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_feed_week(
     request: Request,
     deputy_id: Optional[str] = Query(

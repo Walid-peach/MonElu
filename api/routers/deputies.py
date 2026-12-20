@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 from api.csv_export import csv_response
 from api.db import MART_UNAVAILABLE, get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from api.schemas import (
     DeputyAlignment,
     DeputyDetail,
@@ -96,12 +96,14 @@ def _fetch_scorecard_rows() -> list[dict]:
     response_model=DeputyListResponse,
     summary="List deputies, with name / department / party filters",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_deputies(
     request: Request,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=2_000),
-    search: str = Query(None, description="Filter by name (case-insensitive)"),
+    search: str = Query(
+        None, description="Filter by name, ignoring case and accents ('nadege' finds 'Nadège')"
+    ),
     department: str = Query(None, description="Exact match on the full department name"),
     party: str = Query(
         None, description="Exact match on party name (e.g. 'Rassemblement National')"
@@ -115,8 +117,9 @@ def list_deputies(
     """The roster of the 17th legislature: 577 seats, past and present holders.
 
     Use this to resolve a person's name to the `deputy_id` every other deputy
-    endpoint takes. `search` matches anywhere in the full name and is
-    accent-sensitive, so pass the name as the Assemblée spells it.
+    endpoint takes. `search` matches anywhere in the full name, ignoring case and accents:
+    `"nadege"`, `"NADEGE"` and `"Nadège"` find the same deputies. Hyphens and
+    apostrophes still have to match as typed.
 
     `department` and `party` want the full stored label, not a code or an
     abbreviation: `"Rassemblement National"`, not `"RN"`; `"Nord"`, not `"59"`.
@@ -136,7 +139,9 @@ def list_deputies(
             params: list = []
 
             if search:
-                conditions.append(sql.SQL("full_name ILIKE %s"))
+                conditions.append(
+                    sql.SQL("public.f_unaccent(full_name) ILIKE public.f_unaccent(%s)")
+                )
                 params.append(f"%{search}%")
             if department:
                 conditions.append(sql.SQL("department = %s"))
@@ -179,7 +184,7 @@ def list_deputies(
     response_model=DeputyStats,
     summary="Chamber-wide (or single-party) averages, for putting one deputy in context",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_deputy_stats(
     request: Request,
     party: str = Query(
@@ -274,7 +279,7 @@ def export_scorecards_csv(request: Request):
     response_model=DeputyDetail,
     summary="One deputy's profile",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_deputy(request: Request, deputy_id: str):
     """Identity and mandate for a single deputy - name, group, constituency, photo.
 
@@ -300,7 +305,7 @@ def get_deputy(request: Request, deputy_id: str):
     response_model=DeputyVotesResponse,
     summary="How one deputy voted, most recent first",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_deputy_votes(
     request: Request,
     deputy_id: str,
@@ -403,23 +408,24 @@ def export_deputy_votes_csv(request: Request, deputy_id: str):
     response_model=DeputyScorecard,
     summary="One deputy's participation and voting figures",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_scorecard(request: Request, deputy_id: str):
     """Computed activity figures for a single deputy. All rates are 0-1 floats.
 
     `presence_rate` is the platform's one canonical presence definition
     (ADR-019): every recorded position counts toward the numerator, `nonVotant`
     included, because a nonVotant deputy was in the chamber. The denominator is
-    the number of scrutins held during that deputy's own mandate window, so
-    someone elected mid-legislature is not penalised for votes held before they
-    took their seat.
+    the number of scrutins held while that deputy sat, across every
+    legislature-17 seat they held and each from the day they took it up, so
+    someone who arrived mid-legislature, or left for the government and came
+    back, is not penalised for votes held while someone else had the seat.
 
     **That denominator is not in this response, so `presence_rate` cannot be
     recomputed from these fields.** `total_votes` is the numerator, and
     `present_votes` deliberately uses the opposite convention - it *excludes*
     `nonVotant`. Do not divide one by the other and call it presence.
 
-    When the mandate window contains no scrutins in the dataset, the rate is `0`
+    When no scrutin in the dataset was held while they sat, the rate is `0`
     by convention rather than a measured 0%. That is common for deputies whose
     mandate ended before the 2025-07-01 data horizon, so check `mandate_end` on
     the profile before reporting a zero as absenteeism.
@@ -519,7 +525,7 @@ NO_ALIGNMENT_DETAIL = "No party-line alignment for this deputy: they have no par
     response_model=DeputyAlignment,
     summary="How often one deputy votes with their own group",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_alignment(request: Request, deputy_id: str):
     """Party-line alignment for a single deputy, as 0-1 rates.
 
@@ -578,7 +584,7 @@ def get_alignment(request: Request, deputy_id: str):
     response_model=DeputyDissidentVotesResponse,
     summary="The specific votes where one deputy broke with their group",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_dissident_votes(
     request: Request,
     deputy_id: str,
@@ -644,7 +650,7 @@ def get_dissident_votes(
     response_model=DeputyDivergingVotesResponse,
     summary="Head-to-head: the votes where two deputies disagreed",
 )
-@limiter.limit(tiered_limit(10))
+@public_read_limit()
 def get_diverging_votes(
     request: Request,
     deputy_id: str,

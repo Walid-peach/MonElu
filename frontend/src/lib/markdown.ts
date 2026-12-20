@@ -106,17 +106,21 @@ ${recentVotes.map(v => {
   ].filter(Boolean).join('\n\n') + '\n'
 }
 
+function tally(count: number | null | undefined): string {
+  return count == null ? 'non renseigné' : count.toLocaleString('fr-FR')
+}
+
 export function buildVoteMarkdown(vote: VoteDetail): string {
   const htmlUrl = canonicalUrl(`/votes/${vote.vote_id}`)
   const dossierUrl = anDossierUrl(vote.dossier_id)
 
   const tallies = [
-    `- **Résultat :** ${vote.result}`,
+    `- **Résultat :** ${vote.result ?? 'non renseigné'}`,
     `- **Date :** ${formatDate(vote.voted_at)}`,
-    `- **Pour :** ${vote.votes_for.toLocaleString('fr-FR')}`,
-    `- **Contre :** ${vote.votes_against.toLocaleString('fr-FR')}`,
-    `- **Abstentions :** ${vote.abstentions.toLocaleString('fr-FR')}`,
-    `- **Total des votants enregistrés :** ${vote.total_voters.toLocaleString('fr-FR')}`,
+    `- **Pour :** ${tally(vote.votes_for)}`,
+    `- **Contre :** ${tally(vote.votes_against)}`,
+    `- **Abstentions :** ${tally(vote.abstentions)}`,
+    `- **Total des votants enregistrés :** ${tally(vote.total_voters)}`,
   ]
   if (dossierUrl) tallies.push(`- **Dossier législatif :** [${dossierUrl}](${dossierUrl})`)
 

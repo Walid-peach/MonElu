@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from scripts.ingest_dossiers import UPSERT_ACTE_SQL, UPSERT_DOSSIER_SQL
+from tests.integration.conftest import DOSSIERS_STEP, ingestion_run
 
 LOI = "IT-LOI-PAGE"
 LOI_OTHER = "IT-LOI-OTHER"
@@ -119,25 +120,24 @@ VOTES = [
 @pytest.fixture(scope="module")
 def seeded(db_conn):
     with db_conn.cursor() as cur:
+        earlier_run = ingestion_run(cur, DOSSIERS_STEP)
+        run_id = ingestion_run(cur, DOSSIERS_STEP)
         for d in (
             _dossier(LOI, "promulguee", True),
             _dossier(LOI_OTHER, "en_navette", True, parcours_start="2026-05-01"),
             _dossier(LOI_NO_PAGE, "en_commission", False),
         ):
-            cur.execute(UPSERT_DOSSIER_SQL, {k: v for k, v in d.items() if k != "_has_scrutins"})
+            row = {k: v for k, v in d.items() if k != "_has_scrutins"}
+            cur.execute(UPSERT_DOSSIER_SQL, {**row, "run_id": run_id})
             cur.execute(
                 "UPDATE dossiers SET has_scrutins = %s WHERE dossier_uid = %s",
                 (d["_has_scrutins"], d["dossier_uid"]),
             )
-        # The stale acte is written first, then pushed into the past: a later
-        # run's upsert of the dossier leaves it behind, as a vanished acte is.
-        cur.execute(UPSERT_ACTE_SQL, STALE_ACTE)
-        cur.execute(
-            "UPDATE dossier_actes SET last_seen_at = NOW() - INTERVAL '1 day' WHERE acte_uid = %s",
-            (STALE_ACTE["acte_uid"],),
-        )
+        # The stale acte was seen by an earlier run only: the run that last saw
+        # its dossier left it behind, as a vanished acte is.
+        cur.execute(UPSERT_ACTE_SQL, {**STALE_ACTE, "run_id": earlier_run})
         for acte in ACTES:
-            cur.execute(UPSERT_ACTE_SQL, acte)
+            cur.execute(UPSERT_ACTE_SQL, {**acte, "run_id": run_id})
         for v in VOTES:
             cur.execute(_VOTE_SQL, v)
             cur.execute(_MART_SQL, v)

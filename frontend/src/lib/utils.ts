@@ -1,4 +1,7 @@
-export function formatDate(dateStr: string): string {
+import { DATE_MISSING_LABEL } from '@/lib/voteOutcome'
+
+export function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'long', year: 'numeric'
   })
@@ -12,42 +15,33 @@ export function getInitials(name: string): string {
   return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
 }
 
-export function partyShort(party: string | null): string {
+export const PARTY_SHORT_LABELS: Record<string, string> = {
+  'Rassemblement National': 'RN',
+  'Ensemble pour la République': 'EPR',
+  'La France insoumise - Nouveau Front Populaire': 'LFI',
+  'Socialistes et apparentés': 'SOC',
+  'Droite Républicaine': 'DR',
+  'Écologiste et Social': 'ECS',
+  'Les Démocrates': 'DEM',
+  'Horizons & Indépendants': 'HOR',
+  'Libertés, Indépendants, Outre-mer et Territoires': 'LIOT',
+  'Union des droites pour la République': 'UDR',
+  'Gauche Démocrate et Républicaine': 'GDR',
+  'Non inscrit': 'NI',
+}
+
+export function partyShort(party: string | null | undefined): string {
   if (!party) return '?'
-  const map: Record<string, string> = {
-    'Rassemblement National': 'RN',
-    'Ensemble pour la République': 'EPR',
-    'La France insoumise - Nouveau Front Populaire': 'LFI',
-    'Socialistes et apparentés': 'SOC',
-    'Droite Républicaine': 'DR',
-    'Écologiste et Social': 'ECS',
-    'Les Démocrates': 'DEM',
-    'Horizons & Indépendants': 'HOR',
-    'Libertés, Indépendants, Outre-mer et Territoires': 'LIOT',
-    'Union des droites pour la République': 'UDR',
-    'Gauche Démocrate et Républicaine': 'GDR',
-    'Non inscrit': 'NI',
-  }
-  return map[party] || party.slice(0, 3).toUpperCase()
+  return PARTY_SHORT_LABELS[party] || party.slice(0, 3).toUpperCase()
 }
 
-
-// Deputies ingested before update_party.py has resolved their group still
-// carry the raw AN organe ID in party_short (e.g. "PO838901") — treat that
-// as unresolved rather than rendering it as a group name (MON-119).
-const RAW_ORGANE_ID = /^PO\d+$/
-
-export function normalizePartyShort(partyShortValue: string | null): string | null {
-  if (!partyShortValue || RAW_ORGANE_ID.test(partyShortValue)) return null
-  return partyShortValue
-}
 
 export function groupVotesByParty(
-  positions: Array<{ party_short: string | null; position: string }>
+  positions: Array<{ party_short?: string | null; position: string }>
 ): Record<string, Record<string, number>> {
   const map: Record<string, Record<string, number>> = {}
   for (const p of positions) {
-    const party = normalizePartyShort(p.party_short) || 'Non inscrit'
+    const party = p.party_short || 'Non inscrit'
     if (!map[party]) map[party] = { pour: 0, contre: 0, abstention: 0, nonVotant: 0 }
     map[party][p.position] = (map[party][p.position] || 0) + 1
   }
@@ -108,7 +102,7 @@ export const SHORT_TO_FULL_PARTY: Record<string, string> = {
   GDR: 'Gauche Démocrate et Républicaine',
 }
 
-export function partyHex(party: string | null): string {
+export function partyHex(party: string | null | undefined): string {
   if (!party) return 'var(--dp-text-muted)'
   const fullName = SHORT_TO_FULL_PARTY[party] ?? party
   const color = PARTY_HEX[fullName]
@@ -119,13 +113,13 @@ export function partyHex(party: string | null): string {
 }
 
 // For next/og ImageResponse (satori) contexts only — see PARTY_HEX_STATIC.
-export function partyHexStatic(party: string | null): string {
+export function partyHexStatic(party: string | null | undefined): string {
   if (!party) return '#9CA3AF'
   const fullName = SHORT_TO_FULL_PARTY[party] ?? party
   return PARTY_HEX_STATIC[fullName] ?? '#6B7280'
 }
 
-export function themeColors(theme: string | null): { c: string; bg: string } {
+export function themeColors(theme: string | null | undefined): { c: string; bg: string } {
   const map: Record<string, { c: string; bg: string }> = {
     'Énergie & Environnement': { c: '#2A5DB0', bg: '#E8EFFE' },
     'Économie & Budget':       { c: '#B45309', bg: '#FEF3C7' },

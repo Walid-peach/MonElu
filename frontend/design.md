@@ -5,7 +5,7 @@ The design is civic and editorial: a navy/red/white palette with a typographic s
 
 The canonical sources of truth are `tailwind.config.ts` (colors, font roles, type scale) and `src/app/globals.css` (base element styles and utilities).
 This document is descriptive - if it ever disagrees with those files, the config wins, and this document should be corrected.
-Architecture and data concerns are out of scope; see [`../CLAUDE.md`](../CLAUDE.md) and [`../docs/decisions.md`](../docs/decisions.md).
+Architecture and data concerns are out of scope; see [`../AGENTS.md`](../AGENTS.md) and [`../docs/decisions.md`](../docs/decisions.md).
 
 ## Color palette
 
@@ -112,7 +112,6 @@ Reusable components live in `src/components/`.
 | `MonEluLogo` | Responsive logo with configurable size and variant |
 | `DeputyAvatar` | Avatar with four sizes (sm/lg/xl/2xl) and initials fallback; portraits go through the `/api/portraits/<id>` proxy (see below) |
 | `HeroSearch` | Search form with postal-code resolution |
-| `ChatRedirectInput` | Chat entry input |
 | `PageTransition` | Framer Motion page-transition wrapper |
 | `ShareButton` | Native share API with clipboard fallback |
 

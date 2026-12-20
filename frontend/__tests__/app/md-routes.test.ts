@@ -89,6 +89,7 @@ const vote: VoteDetail = {
   summary_plain: null,
   theme: null,
   dossier_id: null,
+  positions: [],
 }
 
 afterEach(() => jest.clearAllMocks())

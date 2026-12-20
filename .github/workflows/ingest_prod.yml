@@ -65,6 +65,8 @@ jobs:
         run: python scripts/run_ingestion_prod.py --since $(python3 -c "from datetime import date, timedelta; print(date.today() - timedelta(days=30))")
 
       - name: Rebuild RAG index
+        id: rag_index
+        continue-on-error: true
         # Unconditional: vote corrections (upsert DO UPDATE, delta 0) and
         # summaries that soft-failed yesterday and succeed today must still
         # get re-embedded, not just runs with new votes (MON-218).
@@ -294,6 +296,7 @@ jobs:
           if [ "${{ steps.dbt_test.outcome }}" = "failure" ]; then failed+=("dbt test"); fi
           if [ "${{ steps.dbt_freshness.outcome }}" = "failure" ]; then failed+=("dbt source freshness (stale data past the error_after windows)"); fi
           if [ "${{ steps.quiz_votes.outcome }}" = "failure" ]; then failed+=("quiz vote_id validation (MON-171)"); fi
+          if [ "${{ steps.rag_index.outcome }}" = "failure" ]; then failed+=("RAG index rebuild (the previous index stays live)"); fi
           if [ ${#failed[@]} -eq 0 ]; then
             echo "All data-quality checks passed."
             exit 0

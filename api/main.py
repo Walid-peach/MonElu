@@ -15,11 +15,14 @@ import sentry_sdk
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.requests import Request
+
+from api.config import frontend_base_url, is_placeholder
 
 load_dotenv()
 
@@ -120,19 +123,9 @@ class _DropQueryString(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_DropQueryString())
 
-_PLACEHOLDER_PREFIXES = ("sk-...", "gsk_...", "your-", "changeme")
-
-
-def _is_placeholder(value: str | None) -> bool:
-    return (
-        not value
-        or not value.strip()
-        or any(value.strip().startswith(p) for p in _PLACEHOLDER_PREFIXES)
-    )
-
 
 def _warn_if_placeholder(var: str, value: str | None, *, context: str = "RAG features") -> None:
-    if _is_placeholder(value):
+    if is_placeholder(value):
         logger.warning("⚠️  %s is not set or looks like a placeholder — %s may fail", var, context)
 
 
@@ -144,9 +137,11 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 from api import groq_health  # noqa: E402
 from api.auth import API_KEY_HEADER, record_usage, resolve_api_key  # noqa: E402
-from api.cache_headers import add_public_cache_control  # noqa: E402
-from api.config import frontend_base_url  # noqa: E402
+from api.cache_headers import PRIVATE_NO_STORE, add_cache_control  # noqa: E402
+from api.client_address import TrustedClientMiddleware  # noqa: E402
 from api.db import (  # noqa: E402
+    POOL_WAIT_SECONDS,
+    DatabaseBusy,
     close_account_pool,
     close_pool,
     get_conn,
@@ -154,6 +149,7 @@ from api.db import (  # noqa: E402
     init_pool,
 )
 from api.limiter import limiter  # noqa: E402
+from api.route_templates import route_template  # noqa: E402
 from rag.chain.sql_router import warm_pool as _warm_sql_pool  # noqa: E402
 
 
@@ -185,13 +181,14 @@ two together.
 
 **`presence_rate` counts `nonVotant` as present, and you cannot recompute it
 from the response.** Its numerator is every recorded position including
-`nonVotant`; its denominator is the number of scrutins held during that deputy's
-own mandate window, which is not returned by any endpoint. In particular it is
+`nonVotant`; its denominator is the number of scrutins held while that deputy
+sat (every legislature-17 seat they held, each from the day they took it up),
+which is not returned by any endpoint. In particular it is
 *not* `present_votes / total_votes`: `present_votes` uses the opposite
 convention and excludes `nonVotant`. Quote `presence_rate` as published rather
 than deriving your own.
 
-A deputy whose mandate window falls entirely outside the data horizon has an
+A deputy who sat only before the data horizon has an
 empty denominator, and `presence_rate` is then `0` by convention rather than a
 real 0% - check `mandate_end` before reporting a zero as absenteeism. The
 Présidente de l'Assemblée sits at 100% by design; she appears on every scrutin.
@@ -372,6 +369,7 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(TrustedClientMiddleware)
 
 
 async def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
@@ -397,6 +395,22 @@ async def _rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONR
 app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
 
 
+async def _database_busy_handler(request: Request, exc: DatabaseBusy) -> JSONResponse:
+    """Answer 503 with `Retry-After` when no database connection came free in time (#775)."""
+    logger.warning("Database pool busy on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": "Service Unavailable",
+            "detail": "Service temporairement indisponible. Réessayez dans quelques secondes.",
+        },
+        headers={"Retry-After": str(max(1, round(POOL_WAIT_SECONDS)))},
+    )
+
+
+app.add_exception_handler(DatabaseBusy, _database_busy_handler)
+
+
 async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.error(
         "Unhandled exception on %s %s\n%s",
@@ -408,6 +422,7 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSON
     return JSONResponse(
         status_code=500,
         content={"error": "Internal server error", "status": 500},
+        headers={"Cache-Control": PRIVATE_NO_STORE},
     )
 
 
@@ -419,13 +434,11 @@ async def _log_api_key_usage(request: Request, call_next):
     response = await call_next(request)
     record = await run_in_threadpool(resolve_api_key, request.headers.get(API_KEY_HEADER))
     if record:
-        route = request.scope.get("route")
-        endpoint = route.path if route is not None else request.url.path
-        await run_in_threadpool(record_usage, record.id, endpoint)
+        await run_in_threadpool(record_usage, record.id, route_template(request))
     return response
 
 
-app.middleware("http")(add_public_cache_control)
+app.middleware("http")(add_cache_control)
 
 
 ALLOWED_ORIGINS = [o for o in os.getenv("CORS_ORIGINS", "").split(",") if o]
@@ -442,6 +455,8 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from api.routers import (  # noqa: E402
     account,
@@ -609,9 +624,9 @@ def health() -> JSONResponse:
         services["db"] = "degraded"
         services["dbt_marts"] = "degraded"
 
-    services["openai"] = "degraded" if _is_placeholder(os.getenv("OPENAI_API_KEY")) else "ok"
+    services["openai"] = "degraded" if is_placeholder(os.getenv("OPENAI_API_KEY")) else "ok"
     groq_key = os.getenv("GROQ_API_KEY")
-    if _is_placeholder(groq_key):
+    if is_placeholder(groq_key):
         services["groq"], groq_detail = "degraded", "GROQ_API_KEY is missing or a placeholder"
     else:
         services["groq"], groq_detail = groq_health.groq_status(groq_key)

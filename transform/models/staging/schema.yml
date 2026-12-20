@@ -1,6 +1,15 @@
 version: 2
 
 models:
+  - name: stg_deputy_stints
+    description: >
+      Each stretch of time a deputy held a legislature-17 seat (#747): the
+      `deputy_stints` view, one row per AMO20 seat dated from the day it was
+      taken up, or the `deputies` window for a deputy with none recorded.
+    columns:
+      - name: deputy_id
+        tests: [not_null]
+
   - name: stg_deputies
     description: "Cleaned and renamed deputy profiles"
     columns:
@@ -46,6 +55,10 @@ models:
         tests: [not_null, unique]
       - name: voted_at
         tests: [not_null]
+      - name: voted_on
+        description: >
+          The Paris date of the scrutin, independent of the session time zone.
+          Presence compares it with the stint dates.
       - name: result
         tests:
           - not_null

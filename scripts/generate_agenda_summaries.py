@@ -77,7 +77,7 @@ log = logging.getLogger(__name__)
 
 # An objet at or below this length carries no summarizable content: the whole
 # value is "Discussion" or "Questions au Gouvernement". Measured across the
-# full export by the MON-208 spike (scripts/explore_agenda.py).
+# full export by the MON-208 spike.
 STUB_OBJET_MAX_LEN = 30
 # Up to this length an objet is already a readable line, and a summary could
 # only restate it or pad it (#633). The frontend shows the objet instead.

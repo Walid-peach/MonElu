@@ -19,7 +19,7 @@ When writing a PR description:
 
 3. Check whether documentation needs updating.
    - Update `README.md` only if user-facing behavior, setup, usage, configuration, or examples changed.
-   - Update `CLAUDE.md` only if workflow instructions, repo conventions, or agent guidance changed.
+   - Update `AGENTS.md` only if workflow instructions, repo conventions, or agent guidance changed.
    - Do not modify documentation unless the changes actually require it.
 
 4. Use this structure:

@@ -57,9 +57,9 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.requests import Request
 
 from api.config import frontend_base_url
-from api.db import get_conn
+from api.db import DatabaseBusy, get_conn
 from api.departments_data import DEPT_NAMES, db_department_values, normalize_code
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from api.quiz_data import QUIZ_QUESTIONS, QUIZ_VERSION, QUIZ_VOTE_IDS
 
 logger = logging.getLogger(__name__)
@@ -414,7 +414,7 @@ def compute_group_alignment(
     response_model=QuizQuestionsResponse,
     summary="Le questionnaire du quiz « Quel député vote comme vous ? »",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_questions(request: Request) -> QuizQuestionsResponse:
     """The curated questionnaire behind "which deputy votes like you".
 
@@ -474,7 +474,7 @@ _weekly_cache_value: Optional[QuizWeeklyQuestion] = None
     summary="Le scrutin de la semaine — un scrutin qualifiant, choisi automatiquement",
     responses={404: {"description": "Aucun scrutin qualifiant cette semaine"}},
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_weekly(request: Request) -> QuizWeeklyQuestion:
     """This week's featured scrutin, as a single ready-made question.
 
@@ -771,6 +771,8 @@ def share_result(request: Request, body: QuizShareRequest) -> QuizShareResponse:
                 )
                 row = cur.fetchone()
             conn.commit()
+    except DatabaseBusy:
+        raise
     except Exception:
         logger.exception("Failed to persist quiz share")
         raise HTTPException(
@@ -785,7 +787,7 @@ def share_result(request: Request, body: QuizShareRequest) -> QuizShareResponse:
     response_model=QuizShareResponse,
     summary="Relisez un résultat partagé (aucun recalcul)",
 )
-@limiter.limit(tiered_limit(300))
+@public_read_limit()
 def get_quiz_share(request: Request, share_id: uuid.UUID) -> QuizShareResponse:
     """Read back a stored quiz result by id. Nothing is recomputed.
 

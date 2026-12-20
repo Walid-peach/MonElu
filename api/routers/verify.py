@@ -17,24 +17,14 @@ import groq
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from api.config import frontend_base_url
+from api.config import frontend_base_url, is_placeholder
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import limiter, public_read_limit, tiered_limit
 from rag.chain.verify import verify_claim
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-_PLACEHOLDER_PREFIXES = ("sk-...", "gsk_...", "your-", "changeme")
-
-
-def _is_placeholder(value: str | None) -> bool:
-    return (
-        not value
-        or not value.strip()
-        or any(value.strip().startswith(p) for p in _PLACEHOLDER_PREFIXES)
-    )
 
 
 class VerifyRequest(BaseModel):
@@ -117,7 +107,7 @@ def verify(request: Request, body: VerifyRequest):
     and readable at `/verifier/v/<id>`. Costs an LLM call; 10/min; 503 when the
     server has no LLM credentials.
     """
-    if _is_placeholder(os.getenv("GROQ_API_KEY")) or _is_placeholder(os.getenv("OPENAI_API_KEY")):
+    if is_placeholder(os.getenv("GROQ_API_KEY")) or is_placeholder(os.getenv("OPENAI_API_KEY")):
         raise HTTPException(
             status_code=503,
             detail="La vérification IA n'est pas configurée sur ce serveur.",
@@ -169,7 +159,7 @@ def verify(request: Request, body: VerifyRequest):
     response_model=VerifyResponse,
     summary="Relisez un verdict enregistré (aucun appel IA)",
 )
-@limiter.limit(tiered_limit(300))
+@public_read_limit()
 def get_verification(request: Request, verification_id: uuid.UUID):
     """Read back a stored verdict by id. No LLM call, no re-verification.
 

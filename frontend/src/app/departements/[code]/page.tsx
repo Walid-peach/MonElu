@@ -12,6 +12,7 @@ import { SITE_URL, buildBreadcrumbJsonLd } from '@/lib/seo'
 import { canonicalUrl } from '@/lib/site'
 import { DepartmentMobile } from './DepartmentMobile'
 import { CircoAnchorScroll } from './CircoAnchorScroll'
+import { voteOutcome } from '@/lib/voteOutcome'
 
 export const dynamicParams = true
 export const revalidate = 86400
@@ -52,21 +53,21 @@ export async function generateMetadata(
 }
 
 // circonscription is stored as a bare number string ("1", "10").
-function circoNumber(circonscription: string | null): number | null {
+function circoNumber(circonscription: string | null | undefined): number | null {
   if (!circonscription) return null
   const n = parseInt(circonscription, 10)
   return Number.isNaN(n) ? null : n
 }
 
 // Anchor id for per-circonscription deep links: /departements/33#circo-1
-function circoAnchor(circonscription: string | null): string | undefined {
+function circoAnchor(circonscription: string | null | undefined): string | undefined {
   const n = circoNumber(circonscription)
   return n === null ? undefined : `circo-${n}`
 }
 
-function circoLabel(circonscription: string | null): string | null {
+function circoLabel(circonscription: string | null | undefined): string | null {
   const n = circoNumber(circonscription)
-  if (n === null) return circonscription
+  if (n === null) return circonscription ?? null
   return n === 1 ? '1ère circonscription' : `${n}ème circonscription`
 }
 
@@ -300,7 +301,7 @@ export default async function DepartmentPage(
                     </div>
                     <div style={{ fontSize: 12.5, color: 'var(--dp-text-muted)', marginTop: 5 }}>
                       {v.voted_at ? formatDate(v.voted_at) : ''}
-                      {v.result ? ` · ${v.result === 'adopté' ? 'Adopté' : 'Rejeté'}` : ''}
+                      {v.result ? ` · ${voteOutcome(v.result).label}` : ''}
                     </div>
                   </Link>
                 ))}

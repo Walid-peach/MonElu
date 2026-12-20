@@ -7,7 +7,7 @@
 # guarantees a summary eventually lands regardless of when it first failed.
 #
 # The '2024-07-07' bound below is the legislature start date, not the current
-# Supabase free-tier horizon (2025-07-01, decision 7 in CLAUDE.md) — it is
+# Supabase free-tier horizon (2025-07-01, ADR-053 decision 7) — it is
 # intentionally earlier than any vote can exist, so a future backfill to an
 # earlier horizon does not silently leave older votes unsummarized here.
 name: MonÉlu — Daily Summary Backfill

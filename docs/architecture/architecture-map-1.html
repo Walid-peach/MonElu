@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MonÉlu architecture map</title>
+<meta name="claude:search" content="An interactive architecture map of a civic app with a Next.js website, a SwiftUI iPhone app and a FastAPI backend on Postgres. Tabs switch between a network topology, request and auth sequence diagrams, web and iOS layer graphs, and an entity-relationship model with field mismatches. Diagrams pan and zoom, and a side panel cites file paths and endpoints. Also called a system diagram, architecture overview or tech map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineer's reference sheet - exact, quiet, every claim traceable to a file.
+   IDEA: a precision instrument panel - one large measuring field (the diagram) with a readout rail beside it.
+   PICTURE: the live Mermaid diagram itself, pannable and zoomable, filling most of the screen.
+   COLOUR and TYPE: aluminium ground, black ink, orange pointer; four layer hues (web blue, iOS magenta, backend orange, storage/external teal). Geist + Geist Mono.
+   LAYOUT: sticky tab bar, diagram stage left, details rail right; stacks below 900px. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#111214,#ececee);
+ --mute:light-dark(#5d6168,#9a9ea6);--line:light-dark(#cfd1d5,#2e3036);--ptr:#ff4f00;
+ --web:#2f6fde;--ios:#c2255c;--be:#e04400;--st:#0f8b8d;--ext:#5b5f66}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+code,.mono{font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+header{padding:20px max(3vw,16px) 0}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:600;text-wrap:balance;letter-spacing:-.01em}
+.lede{margin:0 0 14px;color:var(--mute);max-width:78ch}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:0 max(3vw,16px)}
+nav.tabs a{flex:none;padding:12px 14px;min-height:44px;color:var(--mute);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
+nav.tabs a[aria-selected=true]{color:var(--ink);border-color:var(--ptr)}
+nav.tabs a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--ptr);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px max(3vw,16px) 40px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.stagewrap{display:flex;flex-direction:column;gap:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.zoom{margin-inline-start:auto;display:flex;gap:4px}.zoom button{width:40px;padding:0}
+.stage{position:relative;height:max(480px,calc(100vh - 230px));background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;touch-action:none;cursor:grab}
+.stage.drag{cursor:grabbing}
+.canvas{position:absolute;left:0;top:0;transform-origin:0 0}
+.canvas svg{display:block;max-width:none!important}
+.canvas .node,.canvas .clickable{cursor:pointer}
+.hint{font-size:13px;color:var(--mute)}
+.fallback{position:absolute;inset:0;overflow:auto;padding:16px;cursor:auto}
+.fallback pre{font:12px/1.5 "Geist Mono",monospace;white-space:pre;margin:0}
+.fallback p{margin:0 0 10px;font-size:14px;color:var(--be)}
+aside{display:flex;flex-direction:column;gap:12px}
+@media(min-width:901px){aside{max-height:calc(100vh - 70px);overflow:auto;position:sticky;top:60px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h2{font-size:17px;margin:0 0 6px;font-weight:600}
+.card p{margin:0 0 8px;font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+details{border-top:1px solid var(--line);padding:8px 0}
+details:first-of-type{border-top:0}
+summary{cursor:pointer;display:flex;gap:8px;align-items:center;font-weight:500;min-height:32px;list-style:none}
+summary::-webkit-details-marker{display:none}
+details[open] summary{color:var(--ptr)}
+details.hit{animation:hit 1.2s ease}
+@keyframes hit{0%{background:color-mix(in srgb,var(--ptr) 25%,transparent)}100%{background:transparent}}
+@media(prefers-reduced-motion:reduce){details.hit{animation:none}}
+details ul{margin:6px 0 4px;padding-inline-start:18px;font-size:14px}
+details li{margin:2px 0}
+.inf{font-family:"Geist Mono",monospace;font-size:12px;color:var(--be);white-space:nowrap}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:start;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.bad{color:var(--be);font-weight:500}
+.mm{margin-top:16px}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+<h1>MonÉlu runs on one REST API that both clients call, with Postgres behind it</h1>
+<p class="lede">Read from the repository at <code>master@9a845207</code> (2026-12-09), without changing any app code. Everything is REST over HTTPS: no GraphQL, no WebSocket. Anything not visible in code is marked <span class="inf">[inferred]</span>. Drag to pan, scroll or use the buttons to zoom, click a box to open its details.</p>
+</header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<main>
+<section class="stagewrap">
+<div class="bar"><div class="seg" id="seg"></div>
+<div class="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button><button id="zf" aria-label="Fit to view" style="width:auto;padding:0 12px">Fit</button></div></div>
+<div class="stage" id="stage"><div class="canvas" id="canvas"></div></div>
+<div class="hint" id="hint">Loading the diagram renderer…</div>
+<div id="extra"></div>
+</section>
+<aside>
+<div class="card"><h2 id="ptitle"></h2><p id="pintro"></p>
+<div class="legend"><span><i class="sw" style="background:var(--web)"></i>Web</span><span><i class="sw" style="background:var(--ios)"></i>iOS</span><span><i class="sw" style="background:var(--be)"></i>Backend / network</span><span><i class="sw" style="background:var(--st)"></i>Storage</span><span><i class="sw" style="background:var(--ext)"></i>External</span></div></div>
+<div class="card"><h2>Details</h2><div id="items"></div></div>
+</aside>
+</main>
+
+<script>
+{
+const CL=`
+classDef web fill:#2f6fde,stroke:#1d4fa8,color:#fff
+classDef ios fill:#c2255c,stroke:#8f1a44,color:#fff
+classDef be fill:#e04400,stroke:#a33200,color:#fff
+classDef st fill:#0f8b8d,stroke:#0a6466,color:#fff
+classDef ext fill:#5b5f66,stroke:#3d4045,color:#fff`;
+const clicks=ids=>ids.map(i=>`click ${i} call showDetail("${i}")`).join('\n');
+
+const TOPO=`flowchart LR
+subgraph CL1["Clients"]
+WEB["Web client<br/>Next.js 15 PWA in the browser"]:::web
+IOS["iOS client<br/>SwiftUI, iOS app"]:::ios
+end
+subgraph VER["Vercel (edge)"]
+CDN["Vercel CDN + ISR data cache<br/>tag-based revalidation"]:::web
+NEXT["Next.js server<br/>RSC pages + route handlers"]:::web
+end
+subgraph RW["Railway"]
+GW["FastAPI middleware = gateway<br/>CORS, SlowAPI, X-API-Key, Cache-Control"]:::be
+ROUT["Public REST routers<br/>/votes /deputies /lois /feed ..."]:::be
+ACCT["/account routes<br/>Supabase JWT verification"]:::be
+RAG["RAG chain<br/>llm_router, sql_router, hybrid_retriever"]:::be
+MEM["In-process caches<br/>JWKS 600s, API keys, rate buckets"]:::st
+end
+subgraph SB["Supabase"]
+AUTH["Supabase Auth<br/>JWKS ES256 / RS256"]:::ext
+PG[("Postgres public schema<br/>votes, deputies, vote_positions")]:::st
+PRIV[("app_private schema<br/>profiles, follows, bookmarks")]:::st
+VEC[("pgvector<br/>document_chunks 1536-d")]:::st
+MART[("dbt marts<br/>scorecard, alignment, vote_summary")]:::st
+end
+subgraph EX["Third parties"]
+AN["Assemblée nationale<br/>open data"]:::ext
+GROQ["Groq LLM API"]:::ext
+OAI["OpenAI embeddings"]:::ext
+GEO["data.geopf.fr<br/>geo.api.gouv.fr"]:::ext
+SEN["Sentry"]:::ext
+end
+GHA["GitHub Actions cron<br/>06:00 UTC weekdays"]:::be
+WEB -->|"HTTPS: HTML / RSC"| CDN
+CDN -->|"ISR miss or revalidate"| NEXT
+NEXT -->|"REST JSON, fetch revalidate + tags"| GW
+WEB -->|"REST JSON: POST /search, SWR GET /votes"| GW
+IOS -->|"REST JSON, OpenAPI client, URLCache"| GW
+IOS -->|"REST: geocoding"| GEO
+GW --> ROUT
+GW --> ACCT
+ROUT -->|"SQL, psycopg2 public pool, 5s timeout"| PG
+ROUT -->|"SQL"| MART
+ROUT -->|"POST /search, /verify"| RAG
+RAG -->|"SQL vector search"| VEC
+RAG -->|"HTTPS chat completions"| GROQ
+RAG -->|"HTTPS embeddings"| OAI
+ACCT -->|"HTTPS JWKS fetch"| AUTH
+ACCT -->|"SQL, restricted-role pool"| PRIV
+ACCT -.-> MEM
+GW -.-> MEM
+NEXT -.->|"session token [inferred]"| AUTH
+GHA -->|"HTTPS dumps"| AN
+GHA -->|"SQL upsert, dbt run, index build"| PG
+GHA -->|"dbt run"| MART
+GHA -->|"POST /api/revalidate"| NEXT
+NEXT -.-> SEN
+GW -.-> SEN
+${CL}
+${clicks(['WEB','IOS','CDN','NEXT','GW','ROUT','ACCT','RAG','MEM','AUTH','PG','PRIV','VEC','MART','AN','GROQ','OAI','GEO','SEN','GHA'])}`;
+
+const BOXES=`box rgba(47,111,222,.14) Web
+participant B as Browser
+participant N as Next.js server
+end
+box rgba(194,37,92,.14) iOS
+participant I as iOS app
+participant K as Keychain
+end
+box rgba(224,68,0,.14) Backend
+participant A as FastAPI /account
+end
+box rgba(15,139,141,.14) Storage and external
+participant S as Supabase Auth
+participant D as Postgres app_private
+end`;
+const AUTHSEQ=`sequenceDiagram
+autonumber
+${BOXES}
+Note over B,N: Web sign-in [inferred from ADR-040, no client code in frontend/src yet]
+B->>N: Submit sign-in
+N->>S: Sign in (password or OAuth) [inferred]
+S-->>N: Access token (JWT) + refresh token
+N-->>B: Set-Cookie httpOnly session [inferred]
+B->>N: Open an account page
+N->>A: GET /account/me with Authorization Bearer access token
+A->>S: GET JWKS (cached 600 s)
+S-->>A: EC / RSA public keys
+A->>A: Verify ES256/RS256, aud=authenticated, exp with 30 s skew, 120/min per sub
+A->>D: SELECT profiles WHERE auth_user_id = sub
+D-->>A: Profile row
+A-->>N: 200 account JSON (401 WWW-Authenticate Bearer on failure)
+N-->>B: Rendered page
+Note over N,S: Token refresh [inferred]
+N->>S: refresh_token grant when the access token expires
+S-->>N: New access + refresh token
+Note over I,K: iOS sign-in is planned, MonEluAccount is a stub [inferred]
+I->>S: Sign in [inferred]
+S-->>I: Tokens
+I->>K: Store refresh token [inferred]
+I->>A: Bearer access token on /account/*
+A-->>I: 200 or 401`;
+
+const READSEQ=`sequenceDiagram
+autonumber
+box rgba(47,111,222,.14) Web
+participant B as Browser
+participant V as Vercel CDN / ISR
+participant N as Next.js RSC
+end
+box rgba(194,37,92,.14) iOS
+participant I as VoteDetailScreen
+participant C as OpenAPI Client + URLCache
+end
+box rgba(224,68,0,.14) Backend
+participant A as FastAPI /votes
+end
+box rgba(15,139,141,.14) Storage
+participant D as Postgres
+end
+B->>V: GET /votes/VTANR5L17V1234
+alt ISR cache fresh
+V-->>B: Cached HTML
+else Miss or stale
+V->>N: Render app/votes/[id]/page.tsx
+N->>A: GET /votes/{vote_id} via apiFetch (revalidate + voteTag)
+A->>D: SELECT votes, vote_positions, deputies, dossiers
+D-->>A: Rows
+A-->>N: 200 VoteDetail JSON, Cache-Control public max-age=300
+N-->>V: HTML stored under cache tags
+V-->>B: HTML
+end
+I->>C: LiveVotesService.vote(id) calls client.getVote
+alt URLCache fresh (under 300 s)
+C-->>I: Cached JSON
+else Not cached
+C->>A: GET /votes/{vote_id} (RetryMiddleware)
+A->>D: Same queries
+A-->>C: VoteDetail JSON
+C-->>I: Decoded into VoteDetail model
+end
+Note over A,D: Weekdays 06:00 UTC: ingestion, dbt run, then POST /api/revalidate purges tags`;
+
+const WRITESEQ=`sequenceDiagram
+autonumber
+box rgba(47,111,222,.14) Web
+participant B as Browser ChatClient
+participant N as Next.js server
+end
+box rgba(194,37,92,.14) iOS
+participant I as iOS AskModel
+end
+box rgba(224,68,0,.14) Backend
+participant A as FastAPI
+end
+box rgba(15,139,141,.14) Storage and external
+participant G as Groq
+participant O as OpenAI
+participant P as Postgres + pgvector
+end
+B->>A: POST /search with the question (rate limited)
+I->>A: POST /search via LiveAskService
+A->>G: Classify the question (llm_router)
+alt Statistics question [inferred routing]
+A->>P: sql_router parametrised SQL
+else Open question
+A->>O: Embed the question
+A->>P: pgvector top-20, BM25 rerank
+end
+A->>G: Answer from retrieved sources (rag_chain)
+A-->>B: answer, sources, confidence
+B->>B: Save to localStorage monelu-conversations
+opt Share the answer
+B->>A: POST /search/share
+A->>P: INSERT chat_shares
+A-->>B: Share id, page /chat/s/{id}
+end
+Note over B,I: Follow a deputy today stays on the device
+B->>B: localStorage monelu-followed-deputy
+I->>I: UserDefaults FollowedDeputyStore
+Note over N,P: Server follow exists in the API but no client calls it yet
+N->>A: PUT /account/follows/deputies/{deputy_id} with Bearer [inferred caller]
+A->>P: INSERT app_private.followed_deputies
+A-->>N: 204`;
+
+const WEBG=`flowchart TB
+subgraph RT["Routing: src/app (App Router)"]
+R1["/votes/[id], /deputes/[id], /lois/[dossier_id]"]:::web
+R2["/chat, /mon-depute, /quiz, /deputes/comparer"]:::web
+R3["Route handlers: /api/revalidate, /api/oembed,<br/>/flux.xml, /llms.txt, /md/*"]:::web
+end
+subgraph PC["Pages and components"]
+P1["Server components<br/>page.tsx files, async data"]:::web
+P2["Client components<br/>ChatClient, VotesClient, DeputiesClient,<br/>ComparerClient, MonDeputeClient"]:::web
+P3["Shared UI: src/components<br/>HemicycleChart, GlobalSearch, Nav, BottomNav"]:::web
+end
+subgraph SS["State"]
+S1["Next data cache<br/>lib/cachePolicy.ts, lib/cacheTags.ts"]:::st
+S2["SWR (VotesClient only)"]:::web
+S3["React state + ThemeProvider context<br/>no global store"]:::web
+end
+subgraph AC["API client"]
+A1["src/lib/api.ts<br/>apiFetch, ApiError, api.*, csvUrl"]:::be
+A2["API_BASE = NEXT_PUBLIC_API_URL<br/>default Railway URL"]:::be
+end
+subgraph LS["Local storage"]
+L1["localStorage: monelu-followed-deputy,<br/>monelu-conversations, theme"]:::st
+L2["PWA service worker cache<br/>@ducanh2912/next-pwa"]:::st
+end
+R1 --> P1
+R2 --> P2
+R3 -->|"revalidateTag"| S1
+P1 --> P3
+P2 --> P3
+P1 -->|"await api.*"| A1
+P2 -->|"useSWR"| S2
+P2 --> S3
+S2 --> A1
+A1 -->|"fetch with next.revalidate + tags"| S1
+A1 --> A2
+P2 -->|"lib/mon-depute.ts"| L1
+S3 -->|"lib/theme.ts"| L1
+P1 -.-> L2
+${CL}
+${clicks(['R1','R2','R3','P1','P2','P3','S1','S2','S3','A1','A2','L1','L2'])}`;
+
+const IOSG=`flowchart TB
+subgraph AP["App target: ios/MonElu/Sources"]
+V0["MonEluApp, LaunchGate,<br/>RootTabView, Router, RouteDestination"]:::ios
+end
+subgraph VW["Views (SwiftUI)"]
+V1["Feature screens: HomeScreen, ExploreScreen,<br/>VoteDetailScreen, DeputyProfileScreen, AskScreen ..."]:::ios
+V2["MonEluUI components<br/>HemicycleChart, VoteSplitBar, LoadStateView"]:::ios
+end
+subgraph VM["ViewModels and state"]
+M1["@Observable models<br/>VotesListModel, DeputiesListModel, AskModel,<br/>QuizModel, MonDeputeModel, FollowedDeputiesModel"]:::ios
+M2["MonEluCore: LoadState, LoadCache,<br/>AppRoute, AppTab"]:::ios
+end
+subgraph SV["Services"]
+X1["AppServices: protocols + Live* impls<br/>VotesService, DeputiesService, FeedService ..."]:::be
+X2["AppConfigService (min version gate)"]:::be
+end
+subgraph NW["Network"]
+N1["MonEluAPI Client<br/>generated from openapi.json"]:::be
+N2["RetryMiddleware, APIDateTranscoder,<br/>URLSessionTransport"]:::be
+end
+subgraph PS["Persistence"]
+K1["Keychain: none yet<br/>MonEluAccount is a stub"]:::st
+K2["UserDefaults: FollowedDeputyStore,<br/>FollowedThemesStore, @AppStorage appearance"]:::st
+K3["URLCache 8 MB memory / 64 MB disk"]:::st
+end
+V0 --> V1
+V1 --> V2
+V1 --> M1
+M1 --> M2
+M1 --> X1
+V0 --> X2
+X1 --> N1
+X2 --> N1
+N1 --> N2
+N2 -->|"HTTPS"| K3
+X1 --> K2
+X1 -.->|"planned"| K1
+${CL}
+${clicks(['V0','V1','V2','M1','M2','X1','X2','N1','N2','K1','K2','K3'])}`;
+
+const ER=`erDiagram
+DEPUTIES ||--o{ VOTE_POSITIONS : casts
+VOTES ||--o{ VOTE_POSITIONS : records
+DEPUTIES ||--o{ DEPUTY_MANDATES : holds
+DOSSIERS ||--o{ DOSSIER_ACTES : has
+DOSSIERS ||--o{ VOTE_BILLS : links
+VOTES ||--o{ VOTE_BILLS : links
+VOTES ||--o{ VOTE_AMENDMENTS : concerns
+VOTES ||--o{ VOTE_ARTICLES : concerns
+PROFILES ||--o{ FOLLOWED_DEPUTIES : follows
+DEPUTIES ||--o{ FOLLOWED_DEPUTIES : "followed by"
+PROFILES ||--o{ FOLLOWED_THEMES : follows
+PROFILES ||--o{ BOOKMARKS : saves
+VOTES ||--o{ BOOKMARKS : "saved in"
+PROFILES ||--o| NOTIFICATION_PREFERENCES : has
+API_KEYS ||--o{ API_KEY_USAGE : logs
+DEPUTIES ||--o| MART_DEPUTY_SCORECARD : "dbt scores"
+VOTES ||--o| MART_VOTE_SUMMARY : "dbt summarises"
+DEPUTIES {
+ text deputy_id PK "AN uid PA..."
+ text full_name
+ text first_name
+ text last_name
+ text party "full group name"
+ text party_short
+ text circonscription "TEXT"
+ text department
+ date mandate_start
+ date mandate_end "null if active"
+ text photo_url
+}
+VOTES {
+ text vote_id PK "VTANR5L17V..."
+ timestamptz voted_at "nullable"
+ text vote_title
+ text vote_type
+ text result "nullable"
+ int votes_for
+ int votes_against
+ int abstentions
+ int total_voters
+ text dossier_id
+ text summary_plain
+ text theme
+ text summary_basis
+ text scrutin_kind
+}
+VOTE_POSITIONS {
+ text vote_id PK,FK
+ text deputy_id PK,FK
+ varchar position "pour contre abstention nonVotant"
+}
+PROFILES {
+ uuid id PK
+ uuid auth_user_id UK "Supabase auth.users.id"
+ text display_name
+ text preferred_language
+ text department_code
+ text circonscription
+}
+FOLLOWED_DEPUTIES {
+ uuid profile_id PK,FK
+ text deputy_id PK,FK
+}
+FOLLOWED_THEMES {
+ uuid profile_id PK,FK
+ text theme_slug PK "CHECK list"
+}
+BOOKMARKS {
+ uuid profile_id PK,FK
+ text vote_id PK,FK
+}
+NOTIFICATION_PREFERENCES {
+ uuid profile_id PK,FK
+ bool followed_deputy_votes
+ bool followed_theme_votes
+ bool weekly_digest
+}`;
+
+const DTO=`erDiagram
+VOTES ||--|| API_VOTE_SUMMARY : "api/schemas.py"
+API_VOTE_SUMMARY ||--|| WEB_VOTE : "frontend/src/lib/api.ts"
+API_VOTE_SUMMARY ||--|| IOS_VOTE_ITEM : "VoteModels.swift"
+DEPUTIES ||--|| API_DEPUTY_DETAIL : "api/schemas.py"
+API_DEPUTY_DETAIL ||--|| WEB_DEPUTY : "frontend/src/lib/api.ts"
+API_DEPUTY_DETAIL ||--|| IOS_DEPUTY_ITEM : "DeputyModels.swift"
+API_VOTE_SUMMARY {
+ str vote_id
+ datetime voted_at "Optional"
+ str vote_title
+ str result "Optional"
+ int votes_for "Optional"
+ int total_voters "Optional"
+ str dossier_id "Optional"
+ VoteDossierRef dossier "Optional"
+}
+WEB_VOTE {
+ string vote_id
+ string voted_at "MISMATCH non-null"
+ string vote_title
+ string result "MISMATCH non-null"
+ number votes_for "MISMATCH non-null"
+ number total_voters "MISMATCH non-null"
+ none dossier_id "MISSING"
+ VoteDossierRef dossier
+}
+IOS_VOTE_ITEM {
+ String id "renamed vote_id"
+ Date date "renamed voted_at"
+ String title "renamed vote_title"
+ String result "optional"
+ Int votesFor "optional"
+ none total_voters "MISSING"
+ none dossier "MISSING"
+}
+API_DEPUTY_DETAIL {
+ str deputy_id
+ str full_name
+ str party "Optional"
+ str party_short "Optional"
+ str circonscription "Optional"
+ str photo_url "Optional"
+ date mandate_start
+}
+WEB_DEPUTY {
+ string deputy_id
+ string full_name
+ string party
+ none party_short "MISSING"
+ none circonscription "MISSING"
+ string photo_url
+ string mandate_start
+}
+IOS_DEPUTY_ITEM {
+ String id "renamed deputy_id"
+ String name "renamed full_name"
+ String group "renamed party"
+ String groupShort "renamed party_short"
+ String circonscription
+ URL photoURL "parsed URL"
+}`;
+
+const T=[
+{id:'topology',name:'System topology',intro:'Two clients, one API. The website renders on Vercel and reads the API from the server side, except chat and the vote list, which call it from the browser. The iPhone app calls the API directly. A weekday GitHub Actions job ingests the Assemblée nationale data, rebuilds dbt marts and the vector index, then purges the Vercel cache.',
+ d:[{k:'Topology',src:TOPO}],
+ items:[
+ ['WEB','Web client','web',['frontend/src/app/layout.tsx','frontend/next.config.mjs (withPWAInit from @ducanh2912/next-pwa)','frontend/instrumentation-client.ts (Sentry)'],'Next.js 15.5, React 18, Tailwind 3. Installable PWA with an offline page at /~offline.'],
+ ['IOS','iOS client','ios',['ios/MonElu/Sources/MonEluApp.swift','ios/MonElu/Sources/AppEnvironment.swift (MonEluAPIBaseURL from Info.plist)','ios/Project.swift (Tuist)'],'SwiftUI app split into local Swift packages: MonEluCore, MonEluAPI, MonEluUI, MonEluFeatures, MonEluAccount.'],
+ ['CDN','Vercel CDN + ISR cache','web',['frontend/vercel.json','frontend/src/lib/cachePolicy.ts','frontend/src/lib/cacheTags.ts'],'Pages are ISR-cached and tagged (votes, deputies, positions, marts, agenda). A website visit does not reach Railway unless the cache misses.'],
+ ['NEXT','Next.js server','web',['frontend/src/app/api/revalidate/route.ts','frontend/src/app/api/portraits/[id]/route.ts','frontend/src/app/api/oembed/route.ts','frontend/src/app/.well-known/apple-app-site-association/route.ts'],'/api/revalidate checks a shared secret with timingSafeEqual and calls revalidateTag / revalidatePath per scope.'],
+ ['GW','FastAPI middleware (the gateway)','be',['api/main.py: SlowAPIMiddleware, CORSMiddleware (CORS_ORIGINS)','api/auth.py: X-API-Key header, resolve_api_key, record_usage','api/cache_headers.py: public, max-age=300','api/limiter.py'],'There is no separate API gateway product: the FastAPI app is deployed on Railway (railway.json, Dockerfile) and its middleware plays that role. A CDN in front of the API is planned (#433) [inferred].'],
+ ['ROUT','Public REST routers','be',['api/routers/votes.py: GET /votes, /votes/latest, /votes/{vote_id}, /votes/{vote_id}/positions.csv','api/routers/deputies.py: GET /deputies, /deputies/{id}, /scorecard, /alignment, /dissident-votes','api/routers/lois.py, groups.py, themes.py, departments.py, circonscriptions.py','api/routers/feed.py: GET /feed, /feed/week','api/routers/agenda.py, election.py, quiz.py, app_config.py (GET /app/config)'],'All JSON, all read-only except quiz/search shares, feedback and install events.'],
+ ['ACCT','/account routes','be',['api/routers/account.py: GET/POST/PATCH/DELETE /account/me, GET /account/export','PUT/DELETE /account/follows/deputies/{deputy_id}, /follows/themes/{slug}, /bookmarks/{vote_id}','GET/PATCH/DELETE /account/preferences','api/account_auth.py'],'Only ES256/RS256 tokens verified against the Supabase JWKS; HS256 refused. 120 requests/min per verified sub. Never cached.'],
+ ['RAG','RAG chain','be',['rag/chain/llm_router.py (Groq classifier)','rag/chain/sql_router.py','rag/chain/hybrid_retriever.py (pgvector top-20, BM25 rerank)','rag/chain/rag_chain.py','api/routers/search.py: POST /search, /search/share','api/routers/verify.py: POST /verify'],'Answers chat questions and fact-checks claims.'],
+ ['MEM','In-process caches','st',['api/account_auth.py: JWKS cache 600 s, MemoryStorage rate limiter','api/auth.py: _reload_cache for API keys'],'No Redis or Memcached anywhere. Caches live in the API process, so they reset on each Railway deploy.'],
+ ['AUTH','Supabase Auth','ext',['api/account_auth.py (SUPABASE_AUDIENCE = authenticated)'],'Issues sessions. The API only fetches its JWKS. Client-side sign-in code does not exist yet in frontend/ or ios/ [inferred from ADR-040/041].'],
+ ['PG','Postgres (Supabase)','st',['api/db.py: _AutocommitPool on DATABASE_URL, 2-10 conns, SET LOCAL statement_timeout 5s','data/migrations/001_init.sql ... 024_presence_dates.sql','scripts/migrate.py'],'Reached through Supabase transaction-mode pooler; RLS enabled with public read policies.'],
+ ['PRIV','app_private schema','st',['data/migrations/013_account_schema.sql','api/db.py: init_account_pool on ACCOUNT_DATABASE_URL (1-5 conns, restricted role)'],'A separate role and pool, so a bug in a public route cannot read account data.'],
+ ['VEC','pgvector','st',['data/migrations/001_init.sql: document_chunks embedding vector(1536)','rag/pipeline/embedder.py','rag/pipeline/index_manager.py'],'Same Postgres instance.'],
+ ['MART','dbt marts','st',['transform/models/marts/mart_deputy_scorecard.sql','transform/models/marts/mart_party_alignment.sql','transform/models/marts/mart_vote_summary.sql','api/db.py: fetch_mart_rows, MART_UNAVAILABLE 503'],'Rebuilt by dbt each weekday; routes degrade or answer 503 if a mart is missing.'],
+ ['AN','Assemblée nationale open data','ext',['scripts/ingest_votes.py, ingest_positions.py, ingest_deputies.py, ingest_dossiers.py, ingest_agenda.py','scripts/run_ingestion_prod.py'],'Source: data.assemblee-nationale.fr exports.'],
+ ['GROQ','Groq','ext',['rag/chain/llm_router.py, rag/chain/rag_chain.py (from groq import Groq)','api/groq_health.py','scripts/generate_vote_summaries.py [inferred provider]'],'LLM for classification, answers and plain-French vote summaries.'],
+ ['OAI','OpenAI','ext',['rag/pipeline/embedder.py, rag/chain/hybrid_retriever.py (from openai import OpenAI)'],'Embeddings only.'],
+ ['GEO','French geo APIs','ext',['ios/Packages/MonEluFeatures/Sources/MonEluFeatures/MonDepute/AddressLookup.swift (data.geopf.fr)','.../MonDepute/PostalCode.swift (geo.api.gouv.fr)','frontend/src/lib/address.ts, postal.ts'],'Address and postal-code lookup to find a deputy.'],
+ ['SEN','Sentry','ext',['api/main.py sentry_sdk.init (PII stripped, query strings dropped)','frontend/sentry.server.config.ts, sentry.edge.config.ts'],'No Sentry in the iOS packages.'],
+ ['GHA','GitHub Actions','be',['.github/workflows/ingest_prod.yml (cron 0 6 * * 1-5)','.github/workflows/deploy.yml (dbt on master; Railway auto-deploys)','.github/workflows/ios.yml, ci.yml'],'Ingest, embed, dbt run, then POST $FRONTEND_URL/api/revalidate.']]},
+{id:'sequence',name:'Request and auth',intro:'Three flows across both clients. The vote detail page is the main read. Asking a question is the main write that exists today; account follows are built in the API but not yet called by either client.',
+ d:[{k:'Sign-in and refresh',src:AUTHSEQ},{k:'Read: vote detail',src:READSEQ},{k:'Write: ask and follow',src:WRITESEQ}],
+ items:[
+ ['s1','Bearer verification','be',['api/account_auth.py: ALLOWED_ALGORITHMS = ["ES256","RS256"], _JWKS_CACHE_SECONDS = 600, _CLOCK_SKEW_SECONDS = 30','ACCOUNT_RATE_LIMIT = 120/minute keyed on sub'],'Failures are logged by exception class only and return one generic 401.'],
+ ['s2','Who holds the session','web',['ADR-040 §4 as quoted in api/account_auth.py docstring'],'The Next.js server holds the Supabase session and forwards the access token. No Supabase SDK is in frontend/package.json yet, so the client half of sign-in and refresh is [inferred].'],
+ ['s3','iOS sign-in','ios',['ios/Packages/MonEluAccount/Sources/MonEluAccount/MonEluAccount.swift (empty enum)'],'No Keychain or SecItem code anywhere in ios/. The flow drawn is the expected shape [inferred].'],
+ ['s4','Vote detail read','be',['frontend/src/app/votes/[id]/page.tsx','frontend/src/lib/api.ts apiFetch with next: { revalidate, tags }','ios/.../Votes/VotesService.swift LiveVotesService.vote(id)','api/routers/votes.py get_vote'],'Both paths end in the same handler and the same SQL.'],
+ ['s5','Cache layers on a read','st',['Vercel ISR (web)','URLCache 8/64 MB, honouring Cache-Control max-age=300 (iOS)','LoadCache in MonEluCore (in-memory page cache)'],'The API sets public max-age=300 only on 2xx GETs outside /account, /keys, /health.'],
+ ['s6','Ask a question','be',['frontend/src/app/chat/ChatClient.tsx: api.search, api.verify, api.shareAnswer','ios/.../Ask/AskService.swift','api/routers/search.py'],'Conversation history lives in localStorage key monelu-conversations (web).'],
+ ['s7','Follow a deputy','st',['frontend/src/lib/mon-depute.ts (monelu-followed-deputy)','ios/.../MonDepute/FollowedDeputyStore.swift (UserDefaultsFollowedDeputyStore)','api/routers/account.py PUT /follows/deputies/{deputy_id}'],'GET /feed takes followed deputies and themes as query parameters, which main.py strips from access logs.']]},
+{id:'web',name:'Web app layers',intro:'Server components fetch through one typed client into the Next data cache. There is no global client store: SWR on the vote list, React state elsewhere, localStorage for the few things a visitor keeps.',
+ d:[{k:'Web layers',src:WEBG}],
+ items:[
+ ['R1','Content routes','web',['frontend/src/app/votes/[id]/page.tsx','frontend/src/app/deputes/[id]/page.tsx','frontend/src/app/lois/[dossier_id]/page.tsx','groupes/[slug], themes/[slug], departements/[code], agenda'],'ISR pages with per-family revalidation.'],
+ ['R2','Interactive routes','web',['frontend/src/app/chat/page.tsx','frontend/src/app/mon-depute/page.tsx','frontend/src/app/quiz/page.tsx','frontend/src/app/deputes/comparer/page.tsx'],'Thin pages that mount a client component.'],
+ ['R3','Route handlers','web',['src/app/api/revalidate/route.ts','src/app/api/oembed/route.ts','src/app/flux.xml/route.ts','src/app/llms.txt/route.ts, llms-full.txt, md/votes/[id], md/deputes/[id]'],'Machine-readable outputs (RSS, llms.txt, Markdown) and cache control.'],
+ ['P1','Server components','web',['page.tsx files under src/app'],'Call api.* directly during render.'],
+ ['P2','Client components','web',['src/app/chat/ChatClient.tsx','src/app/votes/VotesClient.tsx','src/app/deputes/DeputiesClient.tsx','src/app/deputes/comparer/ComparerClient.tsx','src/app/mon-depute/MonDeputeClient.tsx'],'Marked use client; call the API from the browser.'],
+ ['P3','Shared components','web',['src/components/HemicycleChart.tsx, GlobalSearch.tsx, FollowDeputyButton.tsx, Nav.tsx, BottomNav.tsx','src/components/ui, home, nav, phone'],''],
+ ['S1','Next data cache','st',['src/lib/cachePolicy.ts (DAILY_REVALIDATE_SECONDS, WINDOWED_REVALIDATE_SECONDS)','src/lib/cacheTags.ts (VOTES_TAG, DEPUTIES_TAG, voteTag, deputyTag, tagsForScope)'],'Every apiFetch call must state its revalidate; there is no default.'],
+ ['S2','SWR','web',['src/app/votes/VotesClient.tsx: useSWR'],'Only use of SWR in the codebase.'],
+ ['S3','React state','web',['src/components/ThemeProvider.tsx','src/lib/theme.ts'],'No Redux, Zustand or React Query.'],
+ ['A1','API client','be',['src/lib/api.ts: apiFetch, apiFetchOptional, ApiError, nullIfMissing, export const api, csvUrl'],'Retries, typed DTOs (Vote, Deputy, Scorecard, VoteParticipation ...), 404/422 to null.'],
+ ['A2','API base','be',['src/lib/api.ts: API_BASE = NEXT_PUBLIC_API_URL || https://monelu-production.up.railway.app'],'Inlined at build time.'],
+ ['L1','localStorage','st',['src/lib/mon-depute.ts: monelu-followed-deputy + last-seen prefix','src/app/chat/ChatClient.tsx: monelu-conversations','src/lib/theme.ts: THEME_STORAGE_KEY','src/lib/installEvents.ts'],'Web follows a single deputy; iOS keeps a list.'],
+ ['L2','Service worker','st',['frontend/next.config.mjs withPWAInit'],'Runtime caching rules are the plugin defaults [inferred].']]},
+{id:'ios',name:'iOS app layers',intro:'Screens own @Observable models, models call protocol services injected through AppServices, services call one generated OpenAPI client. Everything a user keeps lives in UserDefaults; there is no Keychain use yet.',
+ d:[{k:'iOS layers',src:IOSG}],
+ items:[
+ ['V0','App target','ios',['ios/MonElu/Sources/MonEluApp.swift','LaunchGate.swift, RootTabView.swift, Router.swift, RouteDestination.swift'],'Builds one Client and one AppServices at launch. Tabs: home, explore, election, quiz, ask (MonEluCore/AppTab.swift).'],
+ ['V1','Feature screens','ios',['ios/Packages/MonEluFeatures/Sources/MonEluFeatures/*/…Screen.swift'],'Votes, Deputies, Lois, Agenda, Groups, Themes, Departments, Compare, Ask, Quiz, Feed, MonDepute, Election2027, Settings.'],
+ ['V2','MonEluUI','ios',['ios/Packages/MonEluUI/Sources/MonEluUI/*.swift'],'Design system: Palette, Typography, Card, HemicycleChart, VoteSplitBar, LoadStateView.'],
+ ['M1','@Observable models','ios',['Votes/VotesListModel.swift','Deputies/DeputiesListModel.swift','Ask/AskModel.swift, Quiz/QuizModel.swift','MonDepute/MonDeputeModel.swift, Feed/FollowedDeputiesModel.swift'],'Observation framework, not ObservableObject.'],
+ ['M2','MonEluCore','ios',['LoadState.swift, LoadCache.swift, LoadTrace.swift','AppRoute.swift (deputy, vote, loi, group, theme, department, compare ...)'],'LoadCache is an in-memory page cache, switchable off in DEBUG.'],
+ ['X1','AppServices','be',['MonEluFeatures/AppServices.swift'],'One protocol per feature with a Live* implementation; tests inject fakes and Unavailable* defaults.'],
+ ['X2','AppConfigService','be',['MonEluAPI/AppConfigService.swift','calls GET /app/config'],'Drives UpdateRequiredScreen.'],
+ ['N1','Generated client','be',['ios/Packages/MonEluAPI/Sources/MonEluAPI/openapi.json','openapi-generator-config.yaml','swift-openapi-generator 1.13.1, runtime 1.12.2, urlsession 1.3.1','scripts/export_openapi.py (exports the spec from FastAPI) [inferred link]'],'Types are generated from the API schema, then mapped to hand-written models.'],
+ ['N2','Transport','be',['MonEluAPI/RetryMiddleware.swift','MonEluAPI/APIDateTranscoder.swift','MonEluAPI/Caching.swift (ClientError wraps LoadFailure)'],''],
+ ['K1','Keychain','st',['MonEluAccount/MonEluAccount.swift'],'Not used. Token storage will land with account sign-in [inferred].'],
+ ['K2','UserDefaults','st',['MonDepute/FollowedDeputyStore.swift','Feed/FollowedThemesStore.swift','Settings/SettingsScreen.swift (@AppStorage)'],'The only copy of a user\'s follows.'],
+ ['K3','URLCache','st',['MonEluAPI/Caching.swift: urlCacheMemoryBytes 8 MB, urlCacheDiskBytes 64 MB'],'Configured once in MonEluApp.init.']]},
+{id:'data',name:'Data model',intro:'Public tables come from the Assemblée nationale; app_private holds accounts. The second diagram traces two DTOs from table to API schema to each client and flags where they disagree.',
+ d:[{k:'Database ER',src:ER},{k:'DTO mapping',src:DTO}],
+ items:[
+ ['e1','Core tables','st',['data/migrations/001_init.sql (deputies, votes, vote_positions, document_chunks)','002 summary_plain/theme, 012 dossiers, 015-017 vote_amendments/articles/bills, 022 deputy_mandates'],'vote_positions has a composite PK (vote_id, deputy_id).'],
+ ['e2','Account tables','st',['data/migrations/013_account_schema.sql'],'app_private.profiles, followed_deputies, followed_themes, bookmarks, notification_preferences. No client DTO exists for any of them yet.'],
+ ['e3','Other tables','st',['004 api_keys, api_key_usage','005 verifications, feedback','007 chat_shares, 008 quiz_shares, 009 agenda_items, 014 install_event_counts'],'Not drawn to keep the graph readable.'],
+ ['e4','API schemas','be',['api/schemas.py: DeputySummary, DeputyDetail, DeputyScorecard, VoteSummary, VotePosition, VoteParticipation'],''],
+ ['e5','Web DTOs','web',['frontend/src/lib/api.ts: Deputy, Vote, Scorecard, DeputyVoteItem, Seat'],'Hand-written TypeScript, not generated.'],
+ ['e6','iOS models','ios',['MonEluFeatures/Votes/VoteModels.swift: VoteItem, DeputyPosition','MonEluFeatures/Deputies/DeputyModels.swift: DeputyItem, DeputyProfile, DeputyScorecard'],'Mapped from generated OpenAPI types.']]}
+];
+
+const MISMATCH=[
+['votes.voted_at','Optional[datetime]','string (non-null)','Date? (date)','Web type claims non-null; DB and API allow null (003_schema_cleanup).'],
+['votes.result','Optional[str]','string (non-null)','String?','Same nullability gap on web.'],
+['votes_for / total_voters','Optional[int]','number (non-null)','Int? / missing','Web non-null; iOS VoteItem has no total_voters.'],
+['votes.dossier_id','Optional[str]','missing','missing','Both clients rely on the nested dossier ref instead (iOS VoteItem has neither).'],
+['deputies.party_short','Optional[str]','missing on Deputy','groupShort','Web Deputy type drops it though DeputyDetail returns it.'],
+['deputies.circonscription','TEXT / Optional[str]','missing on Deputy; number on Seat','String?','Type differs between web Seat (number) and every other model (string).'],
+['scrutin_kind (deputy votes)','Optional[str]','missing on DeputyVoteItem','-','Field returned by GET /deputies/{id}/votes but untyped on web.'],
+['scorecard pct fields','votes_for_pct, abstention_pct, present_votes','present','missing','iOS DeputyScorecard omits them.'],
+['followed deputies','app_private.followed_deputies (many)','localStorage, one id','UserDefaults list','Cardinality differs across all three; no client syncs to the server.']];
+
+let cur=null,sub=0,state={x:0,y:0,k:1},svgW=1,svgH=1,ready=false,failed=false,seq=0;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stage=$('#stage'),canvas=$('#canvas'),hint=$('#hint');
+const LAY={web:'Web',ios:'iOS',be:'Backend / network',st:'Storage',ext:'External'};
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+
+$('#tabs').innerHTML=T.map(t=>`<a href="#${t.id}" role="tab" id="tab-${t.id}" aria-selected="false">${esc(t.name)}</a>`).join('');
+
+function initMermaid(){
+ const d=isDark();
+ window.mermaid.initialize({startOnLoad:false,securityLevel:'loose',theme:'base',
+  fontFamily:'Geist, system-ui, sans-serif',
+  themeVariables:{fontSize:'14px',background:d?'#1c1d20':'#f6f6f7',primaryColor:d?'#2a2c31':'#ffffff',primaryTextColor:d?'#ececee':'#111214',
+   primaryBorderColor:d?'#4a4d55':'#9a9ea6',lineColor:d?'#9a9ea6':'#5d6168',textColor:d?'#ececee':'#111214',
+   clusterBkg:d?'rgba(255,255,255,.03)':'rgba(0,0,0,.025)',clusterBorder:d?'#3a3d44':'#c4c7cc',
+   edgeLabelBackground:d?'#1c1d20':'#f6f6f7',actorBkg:d?'#2a2c31':'#ffffff',actorBorder:d?'#6b6f77':'#8a8e96',
+   noteBkgColor:d?'#3a2a1f':'#fff1e8',noteBorderColor:'#ff4f00',noteTextColor:d?'#ececee':'#111214',
+   signalColor:d?'#ececee':'#111214',signalTextColor:d?'#ececee':'#111214',labelBoxBkgColor:d?'#2a2c31':'#ffffff',
+   attributeBackgroundColorOdd:d?'#202226':'#ffffff',attributeBackgroundColorEven:d?'#26282d':'#f1f2f4'},
+  flowchart:{htmlLabels:true,curve:'basis',padding:12,nodeSpacing:36,rankSpacing:56},
+  sequence:{mirrorActors:false,useMaxWidth:false,boxMargin:8},er:{useMaxWidth:false,layoutDirection:'TB'}});
+}
+
+function apply(){canvas.style.transform=`translate(${state.x}px,${state.y}px) scale(${state.k})`}
+function fit(){
+ const W=stage.clientWidth,H=stage.clientHeight;
+ const k=Math.min((W-32)/svgW,(H-32)/svgH,1.4);
+ state={k:Math.max(k,.08),x:(W-svgW*Math.max(k,.08))/2,y:Math.max(16,(H-svgH*Math.max(k,.08))/2)};apply();
+}
+function start(){
+ const W=stage.clientWidth,H=stage.clientHeight,k=Math.min((W-32)/svgW,(H-32)/svgH,1.4);
+ if(k>=.6){fit();return;}
+ const fw=(W-32)/svgW,r=fw>=.6?Math.min(fw,1.2):.8;
+ state={k:r,x:16,y:Math.max(16,(H-svgH*r)/2)};if(svgH*r>H-32)state.y=16;apply();
+ if(!hint.textContent.includes('reading size'))hint.textContent+=' Opened at reading size: press Fit for the whole diagram.';
+}
+function zoomAt(f,cx,cy){
+ const k=Math.min(Math.max(state.k*f,.08),5);
+ state.x=cx-(cx-state.x)*(k/state.k);state.y=cy-(cy-state.y)*(k/state.k);state.k=k;apply();
+}
+
+async function draw(){
+ const t=cur,dg=t.d[sub],my=++seq;
+ if(failed||!ready){
+  canvas.innerHTML='';
+  stage.querySelector('.fallback')?.remove();
+  if(failed){const f=document.createElement('div');f.className='fallback';
+   f.innerHTML=`<p>The Mermaid renderer could not load (offline or CDN blocked). The diagram source is below; paste it into any Mermaid viewer. The details panel still works.</p><pre>${esc(dg.src)}</pre>`;stage.appendChild(f);
+   hint.textContent='Offline fallback: showing diagram source.';}
+  return;
+ }
+ stage.querySelector('.fallback')?.remove();
+ hint.textContent='Rendering…';
+ try{
+  const {svg,bindFunctions}=await window.mermaid.render('m'+my,dg.src);
+  if(my!==seq)return;
+  canvas.innerHTML=svg;
+  const el=canvas.querySelector('svg');
+  const vb=el.viewBox.baseVal;svgW=vb&&vb.width?vb.width:el.getBBox().width;svgH=vb&&vb.height?vb.height:el.getBBox().height;
+  el.setAttribute('width',svgW);el.setAttribute('height',svgH);el.style.maxWidth='none';
+  bindFunctions?.(canvas);
+  el.querySelectorAll('text,span').forEach(n=>{if(/^(MISMATCH|MISSING)/.test(n.textContent.trim())){n.style.fill='#e04400';n.style.color='#e04400';n.style.fontWeight='600';}});
+  hint.textContent=t.id==='topology'||t.id==='web'||t.id==='ios'?'Click a box to open its details. Drag to pan, scroll to zoom.':'Drag to pan, scroll to zoom. Details are in the panel.';
+  start();
+ }catch(e){hint.textContent='Diagram failed to render: '+e.message;}
+}
+
+function renderSide(){
+ const t=cur;
+ $('#ptitle').textContent=t.name;$('#pintro').textContent=t.intro;
+ $('#items').innerHTML=t.items.map(([id,ti,l,paths,note])=>`<details id="d-${id}"><summary><i class="sw" style="background:var(--${l})"></i>${esc(ti)}</summary>
+  <div class="mono" style="color:var(--mute);font-size:12px">${LAY[l]}</div>
+  <ul>${paths.map(p=>`<li><code>${esc(p).replace('[inferred]','<span class="inf">[inferred]</span>')}</code></li>`).join('')}</ul>
+  ${note?`<p style="font-size:14px;margin:4px 0 0">${esc(note).replace(/\[inferred[^\]]*\]/g,m=>`<span class="inf">${m}</span>`)}</p>`:''}</details>`).join('');
+ $('#seg').innerHTML=t.d.length>1?t.d.map((d,i)=>`<button data-i="${i}" aria-pressed="${i===sub}">${esc(d.k)}</button>`).join(''):'';
+ $('#extra').innerHTML=t.id==='data'?`<div class="card mm"><h2>Field mismatches between the API and the clients</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>DB / API</th><th>Web (lib/api.ts)</th><th>iOS</th><th>Why it matters</th></tr></thead><tbody>
+  ${MISMATCH.map(r=>`<tr>${r.map((c,i)=>`<td${i===2||i===3?(/missing|non-null|number|one id/.test(c)?' class="bad"':''):''}>${esc(c)}</td>`).join('')}</tr>`).join('')}
+  </tbody></table></div></div>`:'';
+}
+
+window.showDetail=id=>{
+ const d=document.getElementById('d-'+id);if(!d)return;
+ document.querySelectorAll('#items details[open]').forEach(x=>{if(x!==d)x.open=false});
+ d.open=true;d.classList.remove('hit');void d.offsetWidth;d.classList.add('hit');
+ d.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+};
+
+function route(){
+ const id=(location.hash||'').slice(1);
+ const t=T.find(x=>x.id===id)||T[0];
+ if(t!==cur){cur=t;sub=0;}
+ document.querySelectorAll('#tabs a').forEach(a=>a.setAttribute('aria-selected',a.id==='tab-'+t.id));
+ renderSide();draw();
+}
+
+$('#seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sub=+b.dataset.i;renderSide();draw();});
+$('#zi').addEventListener('click',()=>zoomAt(1.25,stage.clientWidth/2,stage.clientHeight/2));
+$('#zo').addEventListener('click',()=>zoomAt(.8,stage.clientWidth/2,stage.clientHeight/2));
+$('#zf').addEventListener('click',fit);
+stage.addEventListener('wheel',e=>{if(failed)return;e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(e.deltaY<0?1.12:.89,e.clientX-r.left,e.clientY-r.top);},{passive:false});
+let drag=null,moved=false;
+stage.addEventListener('pointerdown',e=>{if(failed||e.button!==0)return;drag={x:e.clientX,y:e.clientY,sx:state.x,sy:state.y};moved=false;});
+window.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!moved&&Math.hypot(dx,dy)>4){moved=true;stage.classList.add('drag');}if(moved){state.x=drag.sx+dx;state.y=drag.sy+dy;apply();}});
+window.addEventListener('pointerup',()=>{drag=null;stage.classList.remove('drag');});
+stage.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false;}},true);
+stage.tabIndex=0;stage.setAttribute('aria-label','Diagram. Arrow keys pan, plus and minus zoom, 0 fits.');
+stage.addEventListener('keydown',e=>{const s=40,m={ArrowLeft:[s,0],ArrowRight:[-s,0],ArrowUp:[0,s],ArrowDown:[0,-s]}[e.key];
+ if(m){state.x+=m[0];state.y+=m[1];apply();e.preventDefault();}else if(e.key==='+'||e.key==='=')zoomAt(1.2,stage.clientWidth/2,stage.clientHeight/2);else if(e.key==='-')zoomAt(.83,stage.clientWidth/2,stage.clientHeight/2);else if(e.key==='0')fit();});
+const ro=new ResizeObserver(()=>{if(ready&&canvas.firstChild)start();});ro.observe(stage);
+window.addEventListener('hashchange',route);
+const mo=new MutationObserver(()=>{if(ready){initMermaid();draw();}});mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(ready&&!document.documentElement.dataset.theme){initMermaid();draw();}});
+
+route();
+const SRC=['https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js','https://unpkg.com/mermaid@10.9.1/dist/mermaid.min.js'];
+(function load(i){
+ if(i>=SRC.length){failed=true;draw();return;}
+ const s=document.createElement('script');s.src=SRC[i];
+ s.onload=()=>{if(!window.mermaid){load(i+1);return;}ready=true;initMermaid();draw();};
+ s.onerror=()=>load(i+1);document.body.appendChild(s);
+})(0);
+}
+</script>
+</body>
+</html>

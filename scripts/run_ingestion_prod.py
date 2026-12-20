@@ -26,9 +26,25 @@ from psycopg2 import sql
 try:
     from scripts._cache_scope import CacheScope, changed_ids, publish_scope, read_changed_ids
     from scripts._http import download_with_retry
+    from scripts._runs import (
+        INGESTION_LOCK_KEY,
+        Run,
+        abandon_unfinished_runs,
+        close_run,
+        open_run,
+        try_acquire_ingestion_lock,
+    )
 except ImportError:  # running as a plain file: python scripts/run_ingestion_prod.py
     from _cache_scope import CacheScope, changed_ids, publish_scope, read_changed_ids
     from _http import download_with_retry
+    from _runs import (
+        INGESTION_LOCK_KEY,
+        Run,
+        abandon_unfinished_runs,
+        close_run,
+        open_run,
+        try_acquire_ingestion_lock,
+    )
 
 # The repository root, so `api` imports when this runs as a plain file, which is
 # how ingest_prod.yml runs it.
@@ -47,7 +63,7 @@ log = logging.getLogger(__name__)
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Arbitrary app-specific key — must be unique across all pg_advisory_lock callers in this DB.
-_INGESTION_LOCK_KEY = 7_391_204
+_INGESTION_LOCK_KEY = INGESTION_LOCK_KEY
 
 _ALLOWED_TABLES = {"deputies", "votes", "vote_positions", "document_chunks"}
 
@@ -80,9 +96,7 @@ def _download_zips(tmp_dir: str) -> tuple[str, str]:
 
 
 def _try_acquire_lock(conn) -> bool:
-    with conn.cursor() as cur:
-        cur.execute("SELECT pg_try_advisory_lock(%s)", (_INGESTION_LOCK_KEY,))
-        return cur.fetchone()[0]
+    return try_acquire_ingestion_lock(conn)
 
 
 def row_count(conn, table: str) -> int:
@@ -124,7 +138,11 @@ def visible_agenda_count(conn) -> int:
 
 
 def run_step(
-    label: str, script: str, extra_args: list[str] | None = None, critical: bool = True
+    label: str,
+    script: str,
+    extra_args: list[str] | None = None,
+    critical: bool = True,
+    run: Run | None = None,
 ) -> float | None:
     """Run a script file as a subprocess, streaming its output. Returns elapsed seconds.
 
@@ -136,6 +154,9 @@ def run_step(
     parsing bug in the party step blocked mart refreshes for days even though votes
     and positions had ingested fine). A non-critical failure logs a `::error::`
     annotation, visible in the run summary, and returns None instead of raising.
+
+    With `run`, the outcome is also an `ingestion_run_steps` row, written before
+    a critical failure raises (#684).
     """
     script_path = os.path.join(PROJECT_ROOT, "scripts", script)
     cmd = [sys.executable, script_path] + (extra_args or [])
@@ -144,6 +165,8 @@ def run_step(
     env = {**os.environ, "PYTHONPATH": PROJECT_ROOT}
     result = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env)
     elapsed = time.perf_counter() - t0
+    if run is not None:
+        run.record(script, succeeded=result.returncode == 0, critical=critical, duration_s=elapsed)
     if result.returncode != 0:
         message = f"{label} failed with exit code {result.returncode}"
         if critical:
@@ -153,6 +176,19 @@ def run_step(
         return None
     log.info("━━━ Done: %s (%.1fs) ━━━", label, elapsed)
     return elapsed
+
+
+def _close_failed_run(conn, run_id: int) -> None:
+    """Close the run as failed, without hiding the error that ended it.
+
+    When the ledger write fails too, the row stays `running` and the next run
+    marks it failed when it takes the lock.
+    """
+    try:
+        conn.rollback()
+        close_run(conn, run_id, "failed")
+    except Exception:
+        log.exception("Could not close run %s as failed.", run_id)
 
 
 def main() -> None:
@@ -179,6 +215,11 @@ def main() -> None:
         sys.exit(0)
 
     log.info("Advisory lock acquired (key=%d).", _INGESTION_LOCK_KEY)
+    abandoned = abandon_unfinished_runs(lock_conn)
+    if abandoned:
+        log.warning("Marked %d unfinished earlier run(s) as failed.", abandoned)
+    run = Run(lock_conn, open_run(lock_conn, args.since))
+    log.info("Ingestion run %s opened.", run.run_id)
     total_start = time.perf_counter()
     # Read before any step writes, so `ingested_at >= run_started_at` is exactly
     # "this run changed it" (GH #353). The upserts all carry an IS DISTINCT FROM
@@ -201,20 +242,27 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             scrutins_zip, deputies_zip = _download_zips(tmp_dir)
 
-            t_deputies = run_step("Deputies", "ingest_deputies.py", ["--zip-path", deputies_zip])
+            t_deputies = run_step(
+                "Deputies", "ingest_deputies.py", ["--zip-path", deputies_zip], run=run
+            )
             t_votes = run_step(
-                "Votes", "ingest_votes.py", ["--since", args.since, "--zip-path", scrutins_zip]
+                "Votes",
+                "ingest_votes.py",
+                ["--since", args.since, "--zip-path", scrutins_zip],
+                run=run,
             )
             t_positions = run_step(
                 "Positions",
                 "ingest_positions.py",
                 ["--since", args.since, "--zip-path", scrutins_zip],
+                run=run,
             )
             t_party = run_step(
                 "Fix party + department names",
                 "update_party.py",
                 ["--zip-path", deputies_zip],
                 critical=False,
+                run=run,
             )
             if t_party is None:
                 soft_failures.append("Fix party + department names")
@@ -231,7 +279,11 @@ def main() -> None:
             # critical would let an upstream agenda-only change block the votes
             # and positions ingestion that ADR-030 explicitly separated it from.
             t_agenda = run_step(
-                "Agenda", "ingest_agenda.py", ["--since", args.since], critical=False
+                "Agenda",
+                "ingest_agenda.py",
+                ["--since", args.since, "--run-id", str(run.run_id)],
+                critical=False,
+                run=run,
             )
             if t_agenda is None:
                 soft_failures.append("Agenda")
@@ -246,7 +298,13 @@ def main() -> None:
             # It takes no --since: the acte parcours is the full legislature by
             # construction (ADR-035 §1 - it is complete precisely where
             # `votes.dossier_id` is not), and the export is 10 MB.
-            t_dossiers = run_step("Dossiers", "ingest_dossiers.py", critical=False)
+            t_dossiers = run_step(
+                "Dossiers",
+                "ingest_dossiers.py",
+                ["--run-id", str(run.run_id)],
+                critical=False,
+                run=run,
+            )
             if t_dossiers is None:
                 soft_failures.append("Dossiers")
 
@@ -254,20 +312,26 @@ def main() -> None:
             # matches scrutin titles to the official amendments (#630, ADR-043).
             # It only downloads the export when a vote in the window has no text.
             t_amendments = run_step(
-                "Amendments", "ingest_amendments.py", ["--since", args.since], critical=False
+                "Amendments",
+                "ingest_amendments.py",
+                ["--since", args.since],
+                critical=False,
+                run=run,
             )
             if t_amendments is None:
                 soft_failures.append("Amendments")
 
             # Same reasoning for article text (#642, ADR-044).
             t_articles = run_step(
-                "Articles", "ingest_articles.py", ["--since", args.since], critical=False
+                "Articles", "ingest_articles.py", ["--since", args.since], critical=False, run=run
             )
             if t_articles is None:
                 soft_failures.append("Articles")
 
             # Same reasoning for whole-text votes (#645, ADR-046).
-            t_bills = run_step("Bills", "ingest_bills.py", ["--since", args.since], critical=False)
+            t_bills = run_step(
+                "Bills", "ingest_bills.py", ["--since", args.since], critical=False, run=run
+            )
             if t_bills is None:
                 soft_failures.append("Bills")
 
@@ -339,6 +403,7 @@ def main() -> None:
                 vote_summary_ids_path,
             ],
             critical=False,
+            run=run,
         )
         if t_summaries is None:
             soft_failures.append("Vote summaries")
@@ -359,6 +424,7 @@ def main() -> None:
             "generate_agenda_summaries.py",
             ["--changed-ids-out", agenda_summary_ids_path],
             critical=False,
+            run=run,
         )
         if t_agenda_summaries is None:
             soft_failures.append("Agenda summaries")
@@ -388,6 +454,13 @@ def main() -> None:
         # every way this can go wrong over-purges rather than under-purges.
         publish_scope(scope)
         log.info("Cache invalidation scope: %s", scope.describe())
+        close_run(
+            lock_conn,
+            run.run_id,
+            "partial" if soft_failures else "succeeded",
+            cache_scope=scope.to_payload(),
+            cache_scope_summary=scope.describe(),
+        )
 
         total_elapsed = time.perf_counter() - total_start
 
@@ -415,8 +488,9 @@ def main() -> None:
                 f"{', '.join(soft_failures)}. Core data (deputies/votes/positions) is fine; "
                 f"these steps should be re-run or fixed."
             )
-    except Exception:
+    except BaseException:
         log.error("Ingestion failed — see above for details.")
+        _close_failed_run(lock_conn, run.run_id)
         raise
     finally:
         shutil.rmtree(ids_dir, ignore_errors=True)

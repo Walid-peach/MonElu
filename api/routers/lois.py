@@ -18,6 +18,10 @@ Three rules this router exists to enforce:
   (ADR-035 §4 - one dossier has 395 of them).
 - The derived `status` always travels with the raw AN `status_label`
   (ADR-035 §5).
+
+An acte is shown only when the run that last saw its dossier also saw it
+(`last_seen_run_id`, #684): an acte the export dropped keeps an older run id
+and leaves the parcours.
 """
 
 from datetime import date, datetime
@@ -28,7 +32,7 @@ from starlette.requests import Request
 
 from api.config import frontend_base_url
 from api.db import get_conn
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import (
     LoiActe,
     LoiAmendementScrutin,
@@ -72,7 +76,7 @@ SQL_ACTES = f"""
     FROM dossier_actes a
     JOIN dossiers d ON d.dossier_uid = a.dossier_uid
     WHERE a.dossier_uid = %(dossier_uid)s
-      AND a.last_seen_at >= d.last_seen_at
+      AND a.last_seen_run_id >= d.last_seen_run_id
     ORDER BY a.ordinal
 """
 
@@ -197,7 +201,7 @@ def _require_known_status(status: Optional[str]) -> None:
     response_model=LoiListResponse,
     summary="Bills with at least one recorded scrutin, most recently voted first",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_lois(
     request: Request,
     status: Optional[str] = Query(
@@ -279,7 +283,7 @@ def _load_dossier(cur, dossier_uid: str) -> tuple[dict, list[dict]]:
     response_model=LoiDetail,
     summary="One bill's full parcours, with its headline scrutins attached",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_loi(request: Request, dossier_uid: str):
     """Where one bill stands: every procedural step from deposit onward, with votes attached.
 
@@ -385,7 +389,7 @@ def get_loi(request: Request, dossier_uid: str):
     response_model=LoiAmendementsResponse,
     summary="One bill's amendment and article scrutins, on demand",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_loi_amendements(
     request: Request,
     dossier_uid: str,

@@ -1,9 +1,6 @@
 import { SUMMARY_OFFICIAL_TEXT_CAVEAT, SUMMARY_PROCEDURE_CAVEAT } from '@/lib/llms'
 import { canonicalUrl } from '@/lib/site'
 
-/** What a stored summary was built from (`votes.summary_basis`, ADR-046). */
-export type SummaryBasis = 'official_text' | 'procedure'
-
 /** The Méthodologie section every label points to. */
 export const SUMMARY_METHOD_PATH = '/methodologie#resumes'
 

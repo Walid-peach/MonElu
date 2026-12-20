@@ -1,6 +1,7 @@
 ---
 name: delete-comment
 description: Clears the code comments from one area of MonÉlu under ADR-050 - lists every comment, classifies each as tautology, stale, excuse or decision record, deletes them, files a GitHub issue per excuse, moves decision records into docs/decisions.md, and lowers comment-baseline.json. Use as /delete-comment <path> (e.g. /delete-comment rag/) or /delete-comment next for the area with the most comments left.
+disable-model-invocation: true
 ---
 
 Clear every comment from one area of the codebase, the way ADR-050 says, and tighten the ratchet so they cannot come back.
@@ -33,7 +34,7 @@ Give each comment block exactly one kind:
 - **Excuse**: explains why a hack is acceptable instead of fixing it - "keep in sync with" with no test, a silent fallback, "acceptable tradeoff at current volume", a duplicated constant that "mirrors" another, a workaround repeated across files.
 - **Decision record**: a non-obvious reason the code cannot show - a measured constant, a rejected alternative, a security or privacy constraint, an upstream quirk.
 
-A decision record that is already stated in an ADR, in `CLAUDE.md` or by a test is a duplicate: treat it as stale.
+A decision record that is already stated in an ADR, in `AGENTS.md` or by a test is a duplicate: treat it as stale.
 A comment that describes an API field for its consumers is a decision record whose home is that field's `Field(description=...)`, which reaches `/openapi.json`; rerun `python scripts/export_openapi.py` after adding one.
 
 Write the classification to the scratchpad as a table (file, line range, kind, one-line reason) before changing anything, and show the user the counts per kind.

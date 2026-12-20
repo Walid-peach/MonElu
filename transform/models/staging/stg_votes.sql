@@ -9,6 +9,7 @@ renamed as (
         trim(lower(vote_type))                   as vote_type,
         lower(result)                            as result,
         voted_at::timestamp                      as voted_at,
+        (voted_at at time zone 'Europe/Paris')::date as voted_on,
         votes_for::integer                       as votes_for,
         votes_against::integer                   as votes_against,
         abstentions::integer                     as abstentions,

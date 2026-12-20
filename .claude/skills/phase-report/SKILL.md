@@ -1,6 +1,7 @@
 ---
 name: phase-report
 description: Generates or updates a standalone HTML report for a phase or major update — infers content from PR notes, git log, and code, renders in the MonÉlu navy/red/white visual style, saves to notes/phases/, and opens in the browser. Use as /phase-report <N> or /phase-report <N> <topic>.
+disable-model-invocation: true
 ---
 
 Generate a self-contained HTML report documenting what was built in a given phase or major update. Follow every instruction below exactly.
@@ -21,7 +22,7 @@ Run all of these reads before producing a single line of HTML. Do not skip any.
 
 1. `git log --oneline -30` — identify commits relevant to this phase
 2. Search `notes/prs/` for PR description files: `ls notes/prs/`. Read every file whose name or content references this phase number or topic. PR notes are the richest source of intent — they contain What / Why / Changes / Risks written at merge time. **Priority: PR notes > git log > code reading.**
-3. If the phase involves Airflow DAGs: read all files in `ingestion/dags/`
+3. If the phase involves Airflow DAGs: read all files in `archive/airflow-local/` (archived, MON-239)
 4. If the phase involves the API: read `api/routers/` and `api/main.py`
 5. If the phase involves RAG / semantic search: read `rag/pipeline/` and `rag/chain/`
 6. If the phase involves schema changes: read `data/migrations/`

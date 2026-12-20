@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { positionStyle } from '@/lib/vote-position'
+import { voteOutcome, type OutcomeTone } from '@/lib/voteOutcome'
 
 // The phone page kit: the small pieces every page's `md:hidden` layout is
 // built from, so the redesigned pages share one look (the "MonÉlu pages
@@ -115,17 +116,17 @@ export function PositionChip({ position, prefix }: { position: string; prefix?: 
 }
 
 /** "Adopté" / "Rejeté", from the API's `result`. */
+const RESULT_BADGE_CLASS: Record<OutcomeTone, string> = {
+  adopted: 'bg-[color:var(--dp-badge-pos-bg)] text-[color:var(--dp-badge-pos-text)]',
+  rejected: 'bg-[color:var(--dp-badge-neg-bg)] text-[color:var(--dp-badge-neg-text)]',
+  unknown: 'bg-[color:var(--dp-track-bg)] text-[color:var(--dp-text-secondary)]',
+}
+
 export function ResultBadge({ result }: { result: string | null | undefined }) {
-  const adopted = result === 'adopté'
+  const outcome = voteOutcome(result)
   return (
-    <span
-      className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${
-        adopted
-          ? 'bg-[color:var(--dp-badge-pos-bg)] text-[color:var(--dp-badge-pos-text)]'
-          : 'bg-[color:var(--dp-badge-neg-bg)] text-[color:var(--dp-badge-neg-text)]'
-      }`}
-    >
-      {adopted ? 'Adopté' : 'Rejeté'}
+    <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-bold ${RESULT_BADGE_CLASS[outcome.tone]}`}>
+      {outcome.label}
     </span>
   )
 }

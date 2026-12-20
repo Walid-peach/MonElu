@@ -42,6 +42,12 @@ models:
               max_value: 1
       - name: total_votes_cast
         tests: [not_null]
+      - name: eligible_votes
+        description: >
+          Scrutins held on a day the deputy sat, the denominator of
+          presence_rate. The SQL router ranks presence over the deputies with
+          at least 100 of them.
+        tests: [not_null]
       - name: solennel_participation_rate
         tests:
           - not_null

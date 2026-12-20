@@ -39,7 +39,7 @@ When syncing documentation with code changes, follow this workflow:
    - `README.md`
      - For setup, usage, configuration, examples, commands, and user-facing behavior
 
-   - `CLAUDE.md`
+   - `AGENTS.md`
      - For repository instructions, coding workflow, agent behavior, team conventions, or execution rules
 
    - Other docs, runbooks, or notes
@@ -95,8 +95,8 @@ One to three sentences explaining whether docs needed updating and why.
    - examples
    - behavior visible to users or contributors
 
-11. Special rules for `CLAUDE.md`
-   Update `CLAUDE.md` only when the branch changes:
+11. Special rules for `AGENTS.md`
+   Update `AGENTS.md` only when the branch changes:
    - repository workflow
    - coding or review conventions
    - project-specific agent instructions

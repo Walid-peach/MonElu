@@ -38,7 +38,7 @@ export const SUMMARY_PROCEDURE_CAVEAT = 'Phrase type écrite sans IA, selon le t
 
 export const CAVEATS = [
   '`nonVotant` n\'est pas `abstention`. Un non-votant était présent dans l\'hémicycle sans exprimer de vote ; une abstention est une position exprimée. Les pourcentages pour/contre/abstention se calculent sur les seules positions exprimées.',
-  'Le taux de présence compte le `nonVotant` comme présent, et son dénominateur est limité aux scrutins tenus pendant le mandat du député - un député élu en cours de législature n\'est pas pénalisé pour les votes antérieurs.',
+  'Le taux de présence compte le `nonVotant` comme présent, et son dénominateur est limité aux scrutins tenus pendant que le député siège, à partir du jour où il a pris ses fonctions - un député élu en cours de législature n\'est pas pénalisé pour les votes antérieurs, ni un député revenu du gouvernement pour ceux de son suppléant.',
   'Yaël Braun-Pivet affiche 100 % de présence parce qu\'elle préside l\'Assemblée et figure sur chaque scrutin par construction des données source. Ce n\'est pas une performance, et ce n\'est pas une anomalie.',
   'La base de production couvre les scrutins depuis le **1er juillet 2025**. La XVIIe législature a commencé le 7 juillet 2024 ; l\'historique antérieur existe en développement mais n\'est pas servi ici.',
   'L\'alignement de groupe compare tout l\'historique d\'un député à son groupe **actuel**, même s\'il en a changé en cours de mandat.',
@@ -100,7 +100,7 @@ function machineReadable(): string {
 - [Lineage dbt](https://walid-peach.github.io/MonElu/dbt-docs/) : le graphe de transformation des données.
 - [Code source](${REPO}) : ingestion, transformations et API.
 
-L'API est soumise à un rate-limiting (30 req/min, 10 req/min sur la recherche et les scorecards). Les colonnes des exports CSV sont documentées sur [/donnees](${SITE_URL}/donnees).`
+L'API est soumise à un rate-limiting par adresse (1 200 req/min partagées entre les lectures publiques, 10 req/min sur la recherche, la vérification, les scorecards de tous les députés en JSON et les exports CSV). Les colonnes des exports CSV sont documentées sur [/donnees](${SITE_URL}/donnees).`
 }
 
 function licence(): string {
@@ -162,7 +162,7 @@ export function buildLlmsTxt(): string {
 export function calculationDefinitions(): string {
   return `### Taux de présence
 
-Numérateur : les scrutins où une position du député est enregistrée, quelle qu'elle soit - \`pour\`, \`contre\`, \`abstention\` **ou** \`nonVotant\`. Dénominateur : les scrutins tenus entre la date de début et, le cas échéant, la date de fin de son mandat. C'est l'unique définition utilisée par le site, l'API et l'assistant.
+Numérateur : les scrutins où une position du député est enregistrée, quelle qu'elle soit - \`pour\`, \`contre\`, \`abstention\` **ou** \`nonVotant\`. Dénominateur : les scrutins tenus pendant que le député siège, sur chacun de ses mandats de la législature et à partir du jour où il a pris ses fonctions. C'est l'unique définition utilisée par le site, l'API et l'assistant.
 
 Source : \`transform/models/marts/mart_deputy_scorecard.sql\`.
 

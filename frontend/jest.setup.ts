@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom'
+import fc from 'fast-check'
 
 // Mock Next.js navigation hooks — components that use useRouter/useSearchParams
 // require the App Router context which is not available in jsdom.
@@ -34,3 +35,8 @@ if (typeof window !== 'undefined') {
     })),
   })
 }
+
+fc.configureGlobal({
+  numRuns: 200,
+  ...(process.env.CI ? { seed: Number(process.env.FAST_CHECK_SEED ?? 20261130) } : {}),
+})

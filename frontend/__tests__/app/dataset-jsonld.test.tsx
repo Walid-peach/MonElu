@@ -56,7 +56,7 @@ describe('buildDataCatalogJsonLd', () => {
   })
 
   it('advertises only the coverage production actually holds', () => {
-    // 2025-07-01, not the start of the legislature - CLAUDE.md decision 7.
+    // 2025-07-01, not the start of the legislature - ADR-053 decision 7.
     expect(DATA_TEMPORAL_COVERAGE).toBe('2025-07-01/..')
     for (const dataset of datasets) {
       expect(dataset.temporalCoverage).toBe(DATA_TEMPORAL_COVERAGE)

@@ -74,12 +74,14 @@ from shapely.geometry import shape
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from api.circonscriptions_data import seat_key_from_source  # noqa: E402
+from api.circonscriptions_data import (  # noqa: E402
+    METRES_PER_DEGREE,
+    ground_distances_m,
+    seat_key_from_source,
+)
 from api.routers.circonscriptions import MAX_SEAT_LATITUDE  # noqa: E402
 
-EARTH_RADIUS_M = 6_371_000
 TOLERANCES_M = (0, 50, 100, 250, 500, 1000)
-METRES_PER_DEGREE = 111_320
 
 # The three communes that vote by arrondissement, reported on their own (#670).
 PLM_COMMUNES = {"75056": "Paris", "13055": "Marseille", "69123": "Lyon"}
@@ -237,15 +239,6 @@ def reu_sample(path, reu_codes, seat_of_bureau, seats_of_commune, index_of, min_
 SURE_RIGHT, SURE_WRONG, SEVERAL_RIGHT, SEVERAL_WRONG, NO_SEAT = range(5)
 
 
-def haversine_m_arrays(lon1, lat1, lon2, lat2):
-    lon1, lat1, lon2, lat2 = map(np.radians, (lon1, lat1, lon2, lat2))
-    h = (
-        np.sin((lat2 - lat1) / 2) ** 2
-        + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
-    )
-    return 2 * EARTH_RADIUS_M * np.arcsin(np.sqrt(h))
-
-
 class Matcher:
     """Answers every address of a sample the way the locator would (ADR-047 §5)."""
 
@@ -273,9 +266,7 @@ class Matcher:
         near_keys = near_p.astype(np.int64) * len(self.geoms) + near_g
         outside = ~np.isin(near_keys, inside_keys)
         out_p, out_g = near_p[outside], near_g[outside]
-        lines = shapely.shortest_line(self.points[out_p], self.geoms[out_g])
-        ends = shapely.get_coordinates(lines).reshape(-1, 2, 2)
-        metres = haversine_m_arrays(ends[:, 0, 0], ends[:, 0, 1], ends[:, 1, 0], ends[:, 1, 1])
+        metres = ground_distances_m(self.lon[out_p], self.lat[out_p], self.geoms[out_g], tolerance)
         keep = metres <= tolerance
         return (
             np.concatenate([self.inside[0], out_p[keep]]),

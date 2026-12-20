@@ -16,7 +16,7 @@ from starlette.requests import Request
 
 from api.db import fetch_mart_rows, get_conn
 from api.groups_data import CANONICAL_SHORT_LABELS, GROUP_SLUGS, normalize_slug
-from api.limiter import limiter, tiered_limit
+from api.limiter import public_read_limit
 from api.schemas import (
     GroupDetail,
     GroupListResponse,
@@ -38,16 +38,19 @@ SQL_MART_RATES = """
 """
 
 SQL_GROUP_VOTES = """
-    WITH tallies AS (
-        SELECT v.vote_id, v.voted_at, v.vote_title, v.result,
-               COUNT(*) FILTER (WHERE vp.position = 'pour')       AS pour,
-               COUNT(*) FILTER (WHERE vp.position = 'contre')     AS contre,
-               COUNT(*) FILTER (WHERE vp.position = 'abstention') AS abstention
-        FROM vote_positions vp
-        JOIN votes v ON v.vote_id = vp.vote_id
-        WHERE vp.deputy_id = ANY(%(deputy_ids)s)
-          AND vp.position IN ('pour', 'contre', 'abstention')
-        GROUP BY v.vote_id, v.voted_at, v.vote_title, v.result
+    WITH counts AS (
+        SELECT vote_id,
+               COUNT(*) FILTER (WHERE position = 'pour')       AS pour,
+               COUNT(*) FILTER (WHERE position = 'contre')     AS contre,
+               COUNT(*) FILTER (WHERE position = 'abstention') AS abstention
+        FROM vote_positions
+        WHERE deputy_id = ANY(%(deputy_ids)s)
+          AND position IN ('pour', 'contre', 'abstention')
+        GROUP BY vote_id
+    ), tallies AS (
+        SELECT c.vote_id, v.voted_at, c.pour, c.contre, c.abstention
+        FROM counts c
+        JOIN votes v ON v.vote_id = c.vote_id
     ), divided AS (
         SELECT vote_id FROM tallies
         WHERE pour > 0 AND contre > 0
@@ -58,9 +61,11 @@ SQL_GROUP_VOTES = """
         ORDER BY voted_at DESC NULLS LAST, vote_id DESC
         LIMIT %(recent_limit)s
     )
-    SELECT * FROM tallies
-    WHERE vote_id IN (SELECT vote_id FROM divided UNION SELECT vote_id FROM recent)
-    ORDER BY voted_at DESC NULLS LAST, vote_id DESC
+    SELECT v.vote_id, v.voted_at, v.vote_title, v.result, t.pour, t.contre, t.abstention
+    FROM tallies t
+    JOIN votes v ON v.vote_id = t.vote_id
+    WHERE t.vote_id IN (SELECT vote_id FROM divided UNION SELECT vote_id FROM recent)
+    ORDER BY t.voted_at DESC NULLS LAST, t.vote_id DESC
 """
 
 router = APIRouter()
@@ -91,7 +96,7 @@ def _majority_position(pour: int, contre: int, abstention: int) -> str:
     response_model=GroupListResponse,
     summary="Every parliamentary group with its current seat count",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def list_groups(request: Request):
     """The 12 groups of the Assemblée, largest first, with the slug `GET /groups/{slug}` takes.
 
@@ -134,7 +139,7 @@ def list_groups(request: Request):
     response_model=GroupDetail,
     summary="A parliamentary group: roster, cohesion, and its most divided votes",
 )
-@limiter.limit(tiered_limit(30))
+@public_read_limit()
 def get_group(
     request: Request,
     slug: str,

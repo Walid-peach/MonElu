@@ -13,6 +13,7 @@ import { VoteRowSkeleton } from './VoteRowSkeleton'
 import { VotesMobile } from './VotesMobile'
 import { SummaryTag } from '@/components/SummaryLabel'
 import { BillLink } from '@/components/BillLink'
+import { DATE_MISSING_LABEL, OUTCOME_COLORS, TALLY_MISSING_LABEL, voteOutcome, voteTally } from '@/lib/voteOutcome'
 
 const SKELETON_ROW_COUNT = 8
 
@@ -34,7 +35,8 @@ const THEMES = [
 
 export const PAGE_SIZE = 50
 
-function shortDate(dateStr: string): string {
+function shortDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return DATE_MISSING_LABEL
   return new Date(dateStr).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
@@ -262,11 +264,9 @@ export function VotesClient({ initial, heroStats }: { initial: VoteList; heroSta
               <div style={{ padding: '40px 26px', textAlign: 'center', color: 'var(--dp-text-muted)', fontSize: 14 }}>Aucun scrutin trouvé.</div>
             ) : (
               votes.map((vote) => {
-                const total_v = vote.total_voters || 1
-                const forPct  = Math.round(vote.votes_for     / total_v * 100)
-                const agtPct  = Math.round(vote.votes_against / total_v * 100)
+                const tally = voteTally(vote)
                 const tc = themeColors(vote.theme ?? null)
-                const adopted = vote.result === 'adopté'
+                const outcome = voteOutcome(vote.result)
                 return (
                   <div key={vote.vote_id}>
                   <Link href={`/votes/${vote.vote_id}`}
@@ -313,18 +313,20 @@ export function VotesClient({ initial, heroStats }: { initial: VoteList; heroSta
                     {/* Result */}
                     <div className="order-4 sm:order-none">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 7, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', padding: '3px 10px', borderRadius: 999, background: adopted ? 'var(--dp-badge-pos-bg)' : 'var(--dp-badge-neg-bg)', color: adopted ? 'var(--dp-badge-pos-text)' : 'var(--dp-badge-neg-text)' }}>
-                          {adopted ? 'Adopté' : 'Rejeté'}
+                        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', padding: '3px 10px', borderRadius: 999, ...OUTCOME_COLORS[outcome.tone] }}>
+                          {outcome.label}
                         </span>
                         <span className="font-mono" style={{ fontSize: 11.5, color: 'var(--dp-text-secondary)' }}>
-                          {vote.votes_for} pour · {vote.votes_against} contre
+                          {tally ? `${tally.pour} pour · ${tally.contre} contre` : TALLY_MISSING_LABEL}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', height: 5, borderRadius: 999, overflow: 'hidden', background: 'var(--dp-track-bg)' }}>
-                        <div style={{ height: '100%', background: 'var(--dp-green)', width: `${forPct}%` }} />
-                        <div style={{ height: '100%', background: 'var(--dp-red)', width: `${agtPct}%` }} />
-                        <div style={{ height: '100%', background: 'var(--dp-abstention)', flex: 1 }} />
-                      </div>
+                      {tally && (
+                        <div style={{ display: 'flex', height: 5, borderRadius: 999, overflow: 'hidden', background: 'var(--dp-track-bg)' }}>
+                          <div style={{ height: '100%', background: 'var(--dp-green)', width: `${tally.pourPct}%` }} />
+                          <div style={{ height: '100%', background: 'var(--dp-red)', width: `${tally.contrePct}%` }} />
+                          <div style={{ height: '100%', background: 'var(--dp-abstention)', flex: 1 }} />
+                        </div>
+                      )}
                     </div>
 
                     {/* Chevron */}

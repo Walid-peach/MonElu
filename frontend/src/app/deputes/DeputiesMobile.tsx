@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import type { Deputy } from '@/lib/api'
+import type { DeputyListItem } from '@/lib/api'
 import { partyHex, partyShort } from '@/lib/utils'
 import { departmentLabel } from '@/lib/departments'
 import { DeputyAvatar } from '@/components/DeputyAvatar'
@@ -34,7 +34,7 @@ export function DeputiesMobile({
   onSearch: (value: string) => void
   sort: SortKey
   onSort: (value: SortKey) => void
-  filtered: Deputy[]
+  filtered: DeputyListItem[]
   groups: Array<{ party: string; count: number }>
   postalNotFound: boolean
   departmentLink: { href: string; label: string } | null
@@ -128,11 +128,6 @@ export function DeputiesMobile({
                   {d.party ?? 'Non inscrit'} · {departmentLabel(d.department) ?? d.department ?? '—'}
                 </span>
               </span>
-              {d.mandate_end && (
-                <span className="flex-none rounded-md bg-[color:var(--dp-track-bg)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--dp-text-secondary)]">
-                  Ancien
-                </span>
-              )}
             </Link>
           </li>
         ))}

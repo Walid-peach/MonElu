@@ -208,6 +208,33 @@ ON CONFLICT (deputy_id) DO UPDATE SET
 # real deputies upsert on a fixture row re-stamps the roster this way after.
 STAMP_ROSTER_SQL = "UPDATE deputies SET last_listed_at = NOW() WHERE mandate_end IS NULL"
 
+AGENDA_STEP = "ingest_agenda"
+DOSSIERS_STEP = "ingest_dossiers"
+
+
+def ingestion_run(cur, *succeeded_steps: str, rows_seen: int = 1) -> int:
+    """Write a finished ingestion run whose named steps succeeded. Returns its id.
+
+    Rows a test stamps with this id are what that run saw. Each step is written
+    as having seen `rows_seen` rows, so with the default the run counts as one
+    that saw items; the latest such `ingest_agenda` run decides what GET /agenda
+    shows. A test that writes the rows first and counts them for real uses
+    `scripts._runs.record_step` instead.
+    """
+    cur.execute(
+        "INSERT INTO ingestion_runs (status, finished_at) "
+        "VALUES ('succeeded', clock_timestamp()) RETURNING run_id"
+    )
+    row = cur.fetchone()
+    run_id = row["run_id"] if isinstance(row, dict) else row[0]
+    for step in succeeded_steps:
+        cur.execute(
+            "INSERT INTO ingestion_run_steps (run_id, step, status, critical, rows_seen) "
+            "VALUES (%s, %s, 'succeeded', FALSE, %s)",
+            (run_id, step, rows_seen),
+        )
+    return run_id
+
 
 def _make_vote(i: int, result: str = "adopté") -> dict:
     from datetime import datetime, timezone
@@ -223,6 +250,7 @@ def _make_vote(i: int, result: str = "adopté") -> dict:
         "votes_against": 100 if result == "adopté" else 300,
         "abstentions": 50,
         "total_voters": 450,
+        "suffrages_requis": 201,
         "dossier_id": None,
         # Every column the real ingest_votes upsert binds, including the one
         # migration 012 added (ADR-035 §4) - test_upsert.py runs that exact SQL.
