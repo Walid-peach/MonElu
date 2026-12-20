@@ -62,6 +62,18 @@ def test_ios_workflow_runs_on_prs_that_can_affect_the_app():
     assert "workflow_dispatch" in triggers
 
 
+def test_the_snapshot_drift_test_stands_in_for_api_paths():
+    """ADR-055: ios.yml leaves `api/**` out because ci.yml fails any API PR
+    whose spec drifts from the snapshot, forcing a change under ios/. If that
+    test leaves ci.yml's run, `api/**` has to come back into ios.yml."""
+    drift = (ROOT / "tests" / "unit" / "test_openapi_snapshot.py").read_text()
+    assert "def test_committed_snapshot_matches_the_app" in drift
+    assert 'main(["--check"])' in drift
+    jobs = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())["jobs"]
+    runs = [step.get("run", "") for job in jobs.values() for step in job.get("steps", [])]
+    assert any(run.startswith("pytest tests/ ") and "not integration" in run for run in runs)
+
+
 @pytest.mark.parametrize(
     ("changed", "runs_ci", "runs_ios"),
     [
