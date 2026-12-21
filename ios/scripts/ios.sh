@@ -253,7 +253,7 @@ for devices in json.load(sys.stdin)["devices"].values():
     done
     if [[ "${CI:-}" == true ]]; then
         local waited=0 load
-        while load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')" && ((load > 6 && waited < 600)); do
+        while load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')" && ((load > 6 && waited < 180)); do
             echo "Waiting for the boot load to settle: $load" >&2
             sleep 20
             waited=$((waited + 20))

@@ -111,13 +111,18 @@ jobs:
           echo "IOS_SIMULATOR_ID=$id" >> "$GITHUB_ENV"
 
       - name: Build and test
-        timeout-minutes: 38
+        timeout-minutes: 33
         env:
           # xcodebuild forwards TEST_RUNNER_* variables into the test process
           # without the prefix: swift-snapshot-testing writes a failing
           # snapshot's actual image there.
           TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/snapshot-artifacts
         run: make ios-test PKG="${{ matrix.targets }}"
+
+      - name: Shut down the Simulator
+        if: always()
+        timeout-minutes: 3
+        run: xcrun simctl shutdown all || true
 
       - name: Upload snapshot diffs
         if: failure()
@@ -173,8 +178,13 @@ jobs:
           java-version: "17"
 
       - name: Smoke flows
-        timeout-minutes: 38
+        timeout-minutes: 33
         run: make ios-smoke
+
+      - name: Shut down the Simulator
+        if: always()
+        timeout-minutes: 3
+        run: xcrun simctl shutdown all || true
 
       # Every run, not only failures: these are what a reviewer who does not
       # read Swift looks at (ios-run skill).

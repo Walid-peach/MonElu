@@ -152,6 +152,10 @@ def test_jobs_keep_their_timeouts():
         assert long_step["timeout-minutes"] < jobs[job]["timeout-minutes"], (
             "a step that times out before its job still uploads its log and artifacts"
         )
+        names = [s.get("name") for s in jobs[job]["steps"]]
+        shutdown = jobs[job]["steps"][names.index("Shut down the Simulator")]
+        assert shutdown["if"] == "always()"
+        assert names.index(step) + 1 == names.index("Shut down the Simulator")
 
 
 def test_the_committed_client_is_checked_on_linux():
