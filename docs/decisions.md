@@ -2772,17 +2772,24 @@ An API PR that leaves the snapshot alone changes nothing the app builds, and its
    With `api/**` out of the trigger list, every run touches the app, so `smoke` runs on every run.
 7. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, so a hung Simulator fails before it holds a runner for long.
    Their long step times out at 33 minutes and the Simulator is shut down after it, so the job ends on its own terms and uploads its log and artifacts; a job cut off by its own timeout keeps neither.
+8. **On a PR, the three Xcode jobs do not fail the run while actions/runner-images#15553 is open.**
+   With every change above, each job passed inside its timeout at least once, but in seven runs (50711421795 to 50740541853) the four jobs never all passed together: once a Simulator boots, the load stays between 365 and 630 and a job passes or times out by luck.
+   A private repository is reported unaffected, but its macOS minutes are paid, and no paid runner or service is an option.
+   So `test` and `smoke` carry `continue-on-error` on `pull_request` events: their results still show on the PR and their logs and artifacts are still uploaded, but a red Xcode job does not turn the run red, and the reviewer reads it.
+   The Linux `client` job stays a hard gate, and on a push to `master` and a manual run every job fails the run as before.
+   `test_ios_ci_paths.py` pins both halves.
 
 ### Consequences
 
 - An API PR runs `ci.yml` only and does not wait on macOS runners; one that refreshes the snapshot also runs `make ios-api`, which the drift test's message and `ios/CLAUDE.md` say.
 - About 650 KB of generated Swift is committed, marked `linguist-generated` so reviews collapse it; its diff shows what an API change does to the app's client.
-- The measured CI timings of the first green run are recorded on #756 and PR #824.
+- The measured CI timings of every run are recorded on #756 and PR #824; no run had all four jobs green before decision 8.
+- While decision 8 holds, a PR that breaks the app can show a green run: the reviewer opens the Xcode jobs, and `master`'s run after the merge fails loudly.
 - If the snapshot drift test is ever removed or moved out of `ci.yml`, `api/**` has to come back into `ios.yml`'s paths.
 
 ### Would reopen this
 
-actions/runner-images#15553 is fixed (booting first would again cost nothing, but building first stays harmless), a job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for a build folder, the generator gains a step that cannot run outside a build, or the app starts reading anything from the API that is not in the snapshot.
+actions/runner-images#15553 is fixed (booting first would again cost nothing, but building first stays harmless, and decision 8's `continue-on-error` goes), a job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for a build folder, the generator gains a step that cannot run outside a build, or the app starts reading anything from the API that is not in the snapshot.
 
 ---
 

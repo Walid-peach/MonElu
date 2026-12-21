@@ -158,6 +158,17 @@ def test_jobs_keep_their_timeouts():
         assert names.index(step) + 1 == names.index("Shut down the Simulator")
 
 
+def test_only_the_xcode_jobs_are_advisory_and_only_on_prs():
+    """ADR-055 decision 8: while actions/runner-images#15553 keeps a booted
+    Simulator overloading the runner, the Xcode jobs report on a PR without
+    failing the run. The Linux client check always gates, and a push to
+    master or a manual run fails on any job."""
+    jobs = _jobs()
+    for job in ("test", "smoke"):
+        assert jobs[job]["continue-on-error"] == "${{ github.event_name == 'pull_request' }}"
+    assert "continue-on-error" not in jobs["client"]
+
+
 def test_the_committed_client_is_checked_on_linux():
     """ADR-055: the app compiles the committed client in Generated/ instead of
     running the generator's build plugin, whose toolchain was most of every

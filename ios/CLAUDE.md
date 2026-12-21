@@ -144,6 +144,7 @@ An API-only PR does not run it (ADR-055): an API change the app can see has to r
 It has three parallel Xcode jobs: `test (app)` (the app and MonEluFeatures), `test (packages)` (the other packages) and `smoke` (the Maestro flows), and a Linux job, `client`, that regenerates the API client and fails when `Generated/` is stale.
 The two test shards are listed in the workflow's matrix, and `tests/unit/test_ios_ci_paths.py` fails when a package under `Packages/` is in neither.
 `smoke` runs in light mode only on a PR, since the snapshots already cover dark mode, and in both appearances after a merge.
+While actions/runner-images#15553 is open, the three Xcode jobs carry `continue-on-error` on PRs (ADR-055 decision 8): a red one does not fail the run, so open them before approving; `client` and every job on `master` still gate.
 Every job pins Xcode 27.0 and an iPhone 18 Pro on iOS 27.0, the only combination the snapshot references match; moving to a new Xcode or Simulator means re-recording every snapshot in the same PR.
 No job uses a build cache (ADR-055, #756): the 2 GB build folder took 5 to 45 minutes to restore on this image, and with the committed client a cold build no longer compiles the generator's toolchain.
 When a snapshot fails, the `snapshot-diffs-<shard>` artifact holds the image the test produced and the `xcresult-<shard>` artifact holds the reference, failure and difference images; compare them before re-recording anything.

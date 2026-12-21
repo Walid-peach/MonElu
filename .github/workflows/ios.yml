@@ -56,6 +56,7 @@ jobs:
     # Xcode 27 is served only on this image (a GitHub public preview label).
     runs-on: xcode-27
     timeout-minutes: 45
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -143,6 +144,7 @@ jobs:
   smoke:
     runs-on: xcode-27
     timeout-minutes: 45
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
     env:
       # Light only on a PR: the snapshot tests cover dark mode there. Both
       # appearances after a merge to master and on a manual run.
