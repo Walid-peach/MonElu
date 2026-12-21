@@ -108,7 +108,6 @@ jobs:
       - name: Create the Simulator
         run: |
           id=$(xcrun simctl create "CI $SIMULATOR_DEVICE" "$SIMULATOR_DEVICE" "$SIMULATOR_RUNTIME")
-          xcrun simctl boot "$id"
           echo "IOS_SIMULATOR_ID=$id" >> "$GITHUB_ENV"
 
       - name: Build and test
@@ -162,7 +161,6 @@ jobs:
       - name: Create the Simulator
         run: |
           id=$(xcrun simctl create "CI $SIMULATOR_DEVICE" "$SIMULATOR_DEVICE" "$SIMULATOR_RUNTIME")
-          xcrun simctl boot "$id"
           echo "IOS_SIMULATOR_ID=$id" >> "$GITHUB_ENV"
 
       # Maestro runs on Java; ios/scripts/install-maestro.sh installs the

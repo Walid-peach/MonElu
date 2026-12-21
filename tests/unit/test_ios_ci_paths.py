@@ -168,6 +168,24 @@ def test_the_committed_client_is_checked_on_linux():
     assert 'swift-openapi-generator", exact: "1.13.1"' in tool
 
 
+def test_nothing_boots_the_simulator_before_the_build():
+    """ADR-055: on the xcode-27 image of 2026-12-16 a booted iOS Simulator
+    keeps the runner overloaded and Swift compiles about ten times slower
+    (actions/runner-images#15553). The workflow only creates the Simulator,
+    and ios.sh builds every target before it boots it."""
+    for job in ("test", "smoke"):
+        runs = "\n".join(step.get("run", "") for step in _jobs()[job]["steps"])
+        assert "simctl create" in runs
+        assert "simctl boot" not in runs and "bootstatus" not in runs
+    script = (ROOT / "ios" / "scripts" / "ios.sh").read_text()
+    test_all = script[script.index("test_all() {") :]
+    test_all = test_all[: test_all.index("\n}\n")]
+    assert test_all.index("build-for-testing") < test_all.index('ensure_booted "$id"')
+    assert test_all.index('ensure_booted "$id"') < test_all.index("test-without-building")
+    install = script[script.index("install_app() {") :]
+    assert install.index("build >&2") < install.index("ensure_booted")
+
+
 def test_smoke_is_light_only_on_pull_requests():
     """The snapshot tests cover dark mode on every PR; both appearances run
     after a merge to master."""

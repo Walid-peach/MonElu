@@ -2710,14 +2710,19 @@ The rest of ADR-029 (donations first, the manual supporter tier, grants) stands;
 
 ---
 
-## ADR-055 - The iOS workflow builds without a cache, compiles a committed API client, and leaves API-only PRs to the snapshot (#756)
+## ADR-055 - The iOS workflow builds before it boots the Simulator, without a cache, from a committed API client, and leaves API-only PRs to the snapshot (#756)
 
 **Status:** Accepted, 2026-12-21.
 
 ### Context
 
 From 2026-12-18 to 2026-12-20 every `ios.yml` run was cancelled: 30 runs in a row, on six open PRs and on `master`.
-Three causes compounded.
+Four causes compounded.
+
+- **The runner image regressed.**
+  The `xcode-27` image rolled out on 2026-12-17 (`20261216.0451.1`, which added Xcode 27.3 RC) keeps a 3-core runner at a load average above 400 for as long as an iOS Simulator is booted, and Swift compiles about ten times slower meanwhile (actions/runner-images#15553, open, reproduced by other public repositories since 2026-12-17).
+  `ios.yml` booted the Simulator in its first steps, so every compile ran on an overloaded machine.
+  No file under `ios/` other than documentation changed between the last green run on 2026-12-05 and the first failure.
 
 - **The build cache had become the slowest step.**
   Its key hashes only the package manifests, which had not changed since 2026-09-30, so every job got an exact hit and `actions/cache` never saved again.
@@ -2741,20 +2746,24 @@ An API PR that leaves the snapshot alone changes nothing the app builds, and its
 
 ### Decision
 
-1. **The generated client is committed, not built by a plugin.**
+1. **Build before booting.**
+   The workflow only creates the Simulator; `ios.sh test` builds every target with `build-for-testing`, then boots the Simulator, then runs `test-without-building`, and `ios.sh build` already built before `install_app` boots it.
+   `test_ios_ci_paths.py` pins that order.
+2. **The generated client is committed, not built by a plugin.**
    `make ios-api` (`ios/scripts/generate-api.sh`) builds Swift OpenAPI Generator 1.13.1 from `ios/Tools/OpenAPIGenerator`, a package of its own outside the app's graph, runs it on the snapshot with the existing config, strips its comment lines (ADR-050, as the website's generated types drop annotations) and writes `Packages/MonEluAPI/Sources/MonEluAPI/Generated/`.
    `MonEluAPI` no longer depends on the generator, so the app's package graph loses OpenAPIKit, ArgumentParser, Yams, Algorithms and swift-numerics, and `ios.sh` no longer needs `-skipPackagePluginValidation`.
    The same cold `MonEluAPI` build now compiles for 101 CPU-seconds (19 s wall) into 465 MB; the full `make ios-test` from an empty build folder takes 251 s on the same Mac.
-2. **A Linux job keeps it honest.**
+3. **A Linux job keeps it honest.**
    `ios.yml`'s `client` job runs `generate-api.sh --check` in the `swift:6.1` image on `ubuntu-latest` and fails when `Generated/` differs from what the snapshot generates, so a refreshed snapshot without `make ios-api` fails CI without using a macOS runner.
-3. **`ios.yml` no longer triggers on `api/**`.**
+4. **`ios.yml` no longer triggers on `api/**`.**
    Its paths are `ios/**`, `data/reference/**` and the workflow itself, pinned by `tests/unit/test_ios_ci_paths.py`, which also pins the drift test that makes this safe.
-4. **No build cache.**
+5. **No build cache.**
    Every Xcode job builds from scratch; `test_ios_ci_paths.py` fails if a job uses `actions/cache`.
    A refreshed cache would still move hundreds of megabytes through a download measured between 5 and 45 minutes on this image.
-5. **The `changes` job goes.**
+6. **The `changes` job goes.**
    With `api/**` out of the trigger list, every run touches the app, so `smoke` runs on every run.
-6. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, so a hung Simulator fails before it holds a runner for long.
+7. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, so a hung Simulator fails before it holds a runner for long.
+   Their long step times out at 38 minutes, so the job ends on its own terms and uploads its log and artifacts; a job cut off by its own timeout keeps neither.
 
 ### Consequences
 
@@ -2765,7 +2774,7 @@ An API PR that leaves the snapshot alone changes nothing the app builds, and its
 
 ### Would reopen this
 
-A job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for a build folder, the generator gains a step that cannot run outside a build, or the app starts reading anything from the API that is not in the snapshot.
+actions/runner-images#15553 is fixed (booting first would again cost nothing, but building first stays harmless), a job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for a build folder, the generator gains a step that cannot run outside a build, or the app starts reading anything from the API that is not in the snapshot.
 
 ---
 

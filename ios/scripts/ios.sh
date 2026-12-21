@@ -142,13 +142,6 @@ xcb() {
     xcodebuild -quiet "$@"
 }
 
-xcb_test() {
-    # Simulator diagnostics collection can stall for ten minutes after a run
-    # that reported runtime issues; the .xcresult already holds what a
-    # failure needs.
-    xcb test -collect-test-diagnostics never "$@"
-}
-
 generate() {
     tuist generate --no-open
 }
@@ -161,6 +154,27 @@ build() {
         -configuration Debug \
         -destination "platform=iOS Simulator,id=$(simulator_id)" \
         -derivedDataPath "$DERIVED_DATA"
+}
+
+test_target() {
+    local target="$1" action="$2" dest="$3"
+    shift 3
+    if [[ "$target" == app ]]; then
+        [[ "$action" == build-for-testing ]] && generate
+        xcb "$action" \
+            -workspace MonElu.xcworkspace \
+            -scheme MonElu \
+            -destination "$dest" \
+            -derivedDataPath "$DERIVED_DATA" "$@"
+        return
+    fi
+    # Each package keeps its own build folder: a shared one compiles shared
+    # dependencies once, but hung the MonEluFeatures tests indefinitely when
+    # tried (#469).
+    (cd "Packages/$target" && xcb "$action" \
+        -scheme "$target" \
+        -destination "$dest" \
+        -derivedDataPath "$BUILD_ROOT/Packages/$target" "$@")
 }
 
 # Tests the given targets, `app` or a package under Packages/, or all of them
@@ -181,27 +195,15 @@ test_all() {
     done
     local id dest
     id="$(simulator_id)"
-    ensure_booted "$id"
     dest="platform=iOS Simulator,id=$id"
     for target in "${targets[@]}"; do
-        if [[ "$target" == app ]]; then
-            generate
-            echo "==> MonElu (app)"
-            xcb_test \
-                -workspace MonElu.xcworkspace \
-                -scheme MonElu \
-                -destination "$dest" \
-                -derivedDataPath "$DERIVED_DATA"
-            continue
-        fi
-        # Each package keeps its own build folder: a shared one compiles shared
-        # dependencies once, but hung the MonEluFeatures tests indefinitely when
-        # tried (#469).
-        echo "==> $target"
-        (cd "Packages/$target" && xcb_test \
-            -scheme "$target" \
-            -destination "$dest" \
-            -derivedDataPath "$BUILD_ROOT/Packages/$target")
+        echo "==> build $target"
+        test_target "$target" build-for-testing "$dest"
+    done
+    ensure_booted "$id"
+    for target in "${targets[@]}"; do
+        echo "==> test $target"
+        test_target "$target" test-without-building "$dest" -collect-test-diagnostics never
     done
     echo "iOS tests passed: ${targets[*]}"
 }
