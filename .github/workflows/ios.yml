@@ -112,6 +112,7 @@ jobs:
           echo "IOS_SIMULATOR_ID=$id" >> "$GITHUB_ENV"
 
       - name: Build and test
+        timeout-minutes: 38
         env:
           # xcodebuild forwards TEST_RUNNER_* variables into the test process
           # without the prefix: swift-snapshot-testing writes a failing
@@ -173,6 +174,7 @@ jobs:
           java-version: "17"
 
       - name: Smoke flows
+        timeout-minutes: 38
         run: make ios-smoke
 
       # Every run, not only failures: these are what a reviewer who does not

@@ -140,11 +140,18 @@ def test_no_job_restores_a_build_cache():
 
 def test_jobs_keep_their_timeouts():
     """A hung Simulator fails its job before it holds a macOS runner for
-    long; the Linux client check is a few minutes."""
+    long; the Linux client check is a few minutes. The long step times out
+    first, so the job ends normally and its log and xcresult are uploaded;
+    a job cut off at its own timeout keeps neither (run 50691497118)."""
     jobs = _jobs()
     assert jobs["test"]["timeout-minutes"] == 45
     assert jobs["smoke"]["timeout-minutes"] == 45
     assert jobs["client"]["timeout-minutes"] == 15
+    for job, step in (("test", "Build and test"), ("smoke", "Smoke flows")):
+        long_step = next(s for s in jobs[job]["steps"] if s.get("name") == step)
+        assert long_step["timeout-minutes"] < jobs[job]["timeout-minutes"], (
+            "a step that times out before its job still uploads its log and artifacts"
+        )
 
 
 def test_the_committed_client_is_checked_on_linux():
