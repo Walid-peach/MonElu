@@ -242,7 +242,7 @@ for devices in json.load(sys.stdin)["devices"].values():
         sleep 30
         if [[ "${CI:-}" == true ]] && kill -0 "$boot" 2>/dev/null; then
             uptime >&2
-            ps -Ao pcpu,comm -r | head -8 >&2
+            ps -Ao pcpu,comm -r | head -8 >&2 || true
         fi
     done
     wait "$boot"
