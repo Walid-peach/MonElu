@@ -37,6 +37,14 @@ DERIVED_DATA="$BUILD_ROOT/DerivedData"
 # pins the same pair); another one renders text differently.
 SIMULATOR_DEVICE="${IOS_SIMULATOR_DEVICE:-iPhone 18 Pro}"
 SIMULATOR_RUNTIME="${IOS_SIMULATOR_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}"
+LOOPING_SERVICES=(
+    com.apple.siriactionsd
+    com.apple.siriinferenced
+    com.apple.siriknowledged
+    com.apple.sirittsd
+    com.apple.tipsd
+    com.apple.speechmaintenanced
+)
 
 tuist() {
     if ! command -v mise >/dev/null 2>&1; then
@@ -228,7 +236,21 @@ for devices in json.load(sys.stdin)["devices"].values():
         echo "Other MonÉlu Simulators are running and slow this one down; shut them down if no session is using them:" >&2
         echo "$others" >&2
     fi
-    xcrun simctl bootstatus "$id" -b >/dev/null
+    xcrun simctl bootstatus "$id" -b >/dev/null &
+    local boot=$!
+    while kill -0 "$boot" 2>/dev/null; do
+        sleep 30
+        if [[ "${CI:-}" == true ]] && kill -0 "$boot" 2>/dev/null; then
+            uptime >&2
+            ps -Ao pcpu,comm -r | head -8 >&2
+        fi
+    done
+    wait "$boot"
+    local service
+    for service in "${LOOPING_SERVICES[@]}"; do
+        xcrun simctl spawn "$id" launchctl disable "system/$service" 2>/dev/null || true
+        xcrun simctl spawn "$id" launchctl bootout "system/$service" 2>/dev/null || true
+    done
 }
 
 APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/MonElu.app"

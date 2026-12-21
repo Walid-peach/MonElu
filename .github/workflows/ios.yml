@@ -171,16 +171,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build the app before the Simulator boots
-        timeout-minutes: 30
-        run: make ios-build
-
-      - name: Boot the Simulator without the services that loop on this image
-        timeout-minutes: 10
-        run: ios/scripts/quiet-simulator.sh "$IOS_SIMULATOR_ID"
-
       - name: Smoke flows
-        timeout-minutes: 30
+        timeout-minutes: 38
         run: make ios-smoke
 
       # Every run, not only failures: these are what a reviewer who does not

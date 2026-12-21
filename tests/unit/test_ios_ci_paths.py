@@ -184,11 +184,9 @@ def test_nothing_boots_the_simulator_before_the_build():
     assert test_all.index('ensure_booted "$id"') < test_all.index("test-without-building")
     install = script[script.index("install_app() {") :]
     assert install.index("build >&2") < install.index("ensure_booted")
-    smoke = [step.get("run", "") for step in _jobs()["smoke"]["steps"]]
-    build = smoke.index("make ios-build")
-    quiet = smoke.index('ios/scripts/quiet-simulator.sh "$IOS_SIMULATOR_ID"')
-    flows = smoke.index("make ios-smoke")
-    assert build < quiet < flows
+    booted = script[script.index("ensure_booted() {") :]
+    booted = booted[: booted.index("\n}\n")]
+    assert booted.index("bootstatus") < booted.index('launchctl disable "system/$service"')
 
 
 def test_smoke_is_light_only_on_pull_requests():
