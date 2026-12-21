@@ -251,6 +251,15 @@ for devices in json.load(sys.stdin)["devices"].values():
         xcrun simctl spawn "$id" launchctl disable "system/$service" 2>/dev/null || true
         xcrun simctl spawn "$id" launchctl bootout "system/$service" 2>/dev/null || true
     done
+    if [[ "${CI:-}" == true ]]; then
+        local waited=0 load
+        while load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')" && ((load > 6 && waited < 600)); do
+            echo "Waiting for the boot load to settle: $load" >&2
+            sleep 20
+            waited=$((waited + 20))
+        done
+        uptime >&2
+    fi
 }
 
 APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/MonElu.app"

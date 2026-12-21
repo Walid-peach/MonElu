@@ -142,6 +142,7 @@ jobs:
       # Light only on a PR: the snapshot tests cover dark mode there. Both
       # appearances after a merge to master and on a manual run.
       IOS_APPEARANCES: ${{ github.event_name == 'pull_request' && 'light' || 'light dark' }}
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
       - uses: actions/checkout@v4
 
