@@ -41,6 +41,16 @@ env:
   SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-0
 
 jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generated API client matches openapi.json
+        run: ios/scripts/generate-api.sh --check
+
   test:
     name: test (${{ matrix.shard }})
     # Xcode 27 is served only on this image (a GitHub public preview label).

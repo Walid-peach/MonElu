@@ -111,7 +111,7 @@ def _jobs() -> dict:
 def test_tests_and_smoke_run_as_parallel_jobs():
     """#469: the smoke flows do not wait for the unit and snapshot tests."""
     jobs = _jobs()
-    assert set(jobs) == {"test", "smoke"}
+    assert set(jobs) == {"client", "test", "smoke"}
     assert any(step.get("run", "").startswith("make ios-test") for step in jobs["test"]["steps"])
     assert "needs" not in jobs["smoke"]
 
@@ -138,12 +138,27 @@ def test_no_job_restores_a_build_cache():
             assert not step.get("uses", "").startswith("actions/cache"), step
 
 
-def test_every_job_fits_its_timeout():
-    """The macOS jobs take about 20 minutes without the cache; the timeout
-    stops a hung Simulator well before the queue behind it grows."""
+def test_jobs_keep_their_timeouts():
+    """A hung Simulator fails its job before it holds a macOS runner for
+    long; the Linux client check is a few minutes."""
     jobs = _jobs()
     assert jobs["test"]["timeout-minutes"] == 45
     assert jobs["smoke"]["timeout-minutes"] == 45
+    assert jobs["client"]["timeout-minutes"] == 15
+
+
+def test_the_committed_client_is_checked_on_linux():
+    """ADR-055: the app compiles the committed client in Generated/ instead of
+    running the generator's build plugin, whose toolchain was most of every
+    cold build. A Linux job regenerates it and fails when it is stale."""
+    client = _jobs()["client"]
+    assert client["runs-on"] == "ubuntu-latest"
+    assert "ios/scripts/generate-api.sh --check" in [s.get("run", "") for s in client["steps"]]
+    manifest = (ROOT / "ios" / "Packages" / "MonEluAPI" / "Package.swift").read_text()
+    assert "swift-openapi-generator" not in manifest
+    assert ".plugin(" not in manifest
+    tool = (ROOT / "ios" / "Tools" / "OpenAPIGenerator" / "Package.swift").read_text()
+    assert 'swift-openapi-generator", exact: "1.13.1"' in tool
 
 
 def test_smoke_is_light_only_on_pull_requests():

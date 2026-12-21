@@ -2254,7 +2254,7 @@ Agents read comments as instructions and copy their patterns, so an excuse sprea
 
 1. **No comments in code.**
    Python, Swift, TypeScript, JavaScript, CSS, SQL, YAML, shell, TOML and the Makefile carry none.
-   Directives that a tool reads are not comments and stay (`noqa`, `type: ignore`, `pragma: allowlist secret`, `eslint-disable`, `@ts-expect-error`, `swiftlint:`, dbt `depends_on:`, shebangs).
+   Directives that a tool reads are not comments and stay (`noqa`, `type: ignore`, `pragma: allowlist secret`, `eslint-disable`, `@ts-expect-error`, `swiftlint:`, `swift-tools-version:`, dbt `depends_on:`, shebangs).
    Python docstrings are not comments: route docstrings are the OpenAPI manual (MON-260), and a module or function docstring stays the place to say what something is for.
 2. **Each kind has one fate.**
    A tautology or a stale comment is deleted.
@@ -2710,24 +2710,28 @@ The rest of ADR-029 (donations first, the manual supporter tier, grants) stands;
 
 ---
 
-## ADR-055 - The iOS workflow builds without a cache and leaves API-only PRs to the snapshot (#756)
+## ADR-055 - The iOS workflow builds without a cache, compiles a committed API client, and leaves API-only PRs to the snapshot (#756)
 
-**Status:** Accepted, 2026-12-20.
+**Status:** Accepted, 2026-12-21.
 
 ### Context
 
 From 2026-12-18 to 2026-12-20 every `ios.yml` run was cancelled: 30 runs in a row, on six open PRs and on `master`.
-Two causes compounded.
+Three causes compounded.
 
 - **The build cache had become the slowest step.**
   Its key hashes only the package manifests, which had not changed since 2026-09-30, so every job got an exact hit and `actions/cache` never saved again.
   The cache was a 1,966 MB copy of September's build folders.
   Restoring it took 4 to 5 minutes on 2026-10-01, 7 minutes on 2026-12-05 (run 47575891986), and 20 to 45 minutes on 2026-12-20 (runs 50538664417, 50545180173, 50584152333), where it hit the 45-minute job timeout before any test ran.
-  It no longer saved much either: on 2026-12-05 `test (app)` built and tested for 18 minutes behind the restore, against 7 minutes on 2026-10-01 with a fresh cache, and the 2026-09-30 run without any cache built and tested everything in one 21-minute job.
+- **A cold build mostly compiled the code generator, several times per job.**
+  `MonEluAPI` ran Swift OpenAPI Generator as a build plugin, so every build folder that depended on it compiled the generator's own toolchain (`_OpenAPIGeneratorCore`, OpenAPIKit, ArgumentParser, Yams, Algorithms, swift-collections) before it could turn the same `openapi.json` into the same Swift code.
+  `ios.sh` keeps one build folder per package (#469), so `test (app)` paid it for the app and for MonEluFeatures, and `test (packages)` for MonEluAPI.
+  Measured on a 10-core Mac with Xcode 27.3, a cold `MonEluAPI` build compiled for 231 CPU-seconds (48 s wall) into a 1.5 GB folder; the runner has a few slow cores.
+  Run 50691497118, with the cache removed and the plugin kept, timed out at 45 minutes in all three jobs, still building.
 - **API-only PRs filled the macOS queue.**
   `api/**` was in the trigger list because the app's client is generated from the API's spec, so each API PR started three `xcode-27` jobs.
   Six of the seven PRs blocked on 2026-12-19 changed only the API.
-  macOS jobs share one concurrency limit across the account, so their jobs queued behind each other for one to three hours before they started.
+  macOS jobs share one concurrency limit across the account, so their jobs queued for one to three hours before they started.
   The concurrency group `ios-${{ github.ref }}` cancels a superseded run on the same branch only, by design: one PR's push must not cancel another PR's run.
 
 The app reads the API's contract only through the committed snapshot `ios/Packages/MonEluAPI/Sources/MonEluAPI/openapi.json` (ADR-041 §4).
@@ -2737,25 +2741,31 @@ An API PR that leaves the snapshot alone changes nothing the app builds, and its
 
 ### Decision
 
-1. **`ios.yml` no longer triggers on `api/**`.**
-   Its paths are `ios/**`, `data/reference/**` and the workflow itself, pinned by `tests/unit/test_ios_ci_paths.py`.
-   The guarantee that an API change builds the app now rests on the snapshot drift test, which is what made it true before.
-2. **No build cache.**
+1. **The generated client is committed, not built by a plugin.**
+   `make ios-api` (`ios/scripts/generate-api.sh`) builds Swift OpenAPI Generator 1.13.1 from `ios/Tools/OpenAPIGenerator`, a package of its own outside the app's graph, runs it on the snapshot with the existing config, strips its comment lines (ADR-050, as the website's generated types drop annotations) and writes `Packages/MonEluAPI/Sources/MonEluAPI/Generated/`.
+   `MonEluAPI` no longer depends on the generator, so the app's package graph loses OpenAPIKit, ArgumentParser, Yams, Algorithms and swift-numerics, and `ios.sh` no longer needs `-skipPackagePluginValidation`.
+   The same cold `MonEluAPI` build now compiles for 101 CPU-seconds (19 s wall) into 465 MB; the full `make ios-test` from an empty build folder takes 251 s on the same Mac.
+2. **A Linux job keeps it honest.**
+   `ios.yml`'s `client` job runs `generate-api.sh --check` in the `swift:6.1` image on `ubuntu-latest` and fails when `Generated/` differs from what the snapshot generates, so a refreshed snapshot without `make ios-api` fails CI without using a macOS runner.
+3. **`ios.yml` no longer triggers on `api/**`.**
+   Its paths are `ios/**`, `data/reference/**` and the workflow itself, pinned by `tests/unit/test_ios_ci_paths.py`, which also pins the drift test that makes this safe.
+4. **No build cache.**
    Every Xcode job builds from scratch; `test_ios_ci_paths.py` fails if a job uses `actions/cache`.
-   A cache that is refreshed would still have to move about 2 GB through a download that has been measured between 5 and 45 minutes on this image, which is the length of a full build.
-3. **The `changes` job goes.**
+   A refreshed cache would still move hundreds of megabytes through a download measured between 5 and 45 minutes on this image.
+5. **The `changes` job goes.**
    With `api/**` out of the trigger list, every run touches the app, so `smoke` runs on every run.
-4. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, about twice a job's expected length, so a hung Simulator fails before it holds a runner for long.
+6. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, so a hung Simulator fails before it holds a runner for long.
 
 ### Consequences
 
-- An API PR runs `ci.yml` only, and does not wait on macOS runners.
-- An `ios/` PR builds every dependency in each job; the first measured run of this shape is recorded in #756.
+- An API PR runs `ci.yml` only and does not wait on macOS runners; one that refreshes the snapshot also runs `make ios-api`, which the drift test's message and `ios/CLAUDE.md` say.
+- About 650 KB of generated Swift is committed, marked `linguist-generated` so reviews collapse it; its diff shows what an API change does to the app's client.
+- The measured CI timings of the first green run are recorded on #756 and PR #824.
 - If the snapshot drift test is ever removed or moved out of `ci.yml`, `api/**` has to come back into `ios.yml`'s paths.
 
 ### Would reopen this
 
-A job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for the build folder, or the app starts reading anything from the API that is not in the snapshot.
+A job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for a build folder, the generator gains a step that cannot run outside a build, or the app starts reading anything from the API that is not in the snapshot.
 
 ---
 
