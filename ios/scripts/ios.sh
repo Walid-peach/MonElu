@@ -236,13 +236,15 @@ for devices in json.load(sys.stdin)["devices"].values():
         echo "Other MonÉlu Simulators are running and slow this one down; shut them down if no session is using them:" >&2
         echo "$others" >&2
     fi
+    if [[ "${CI:-}" == true ]]; then
+        quiet_runner
+    fi
     xcrun simctl bootstatus "$id" -b >/dev/null &
     local boot=$!
     while kill -0 "$boot" 2>/dev/null; do
         sleep 30
         if [[ "${CI:-}" == true ]] && kill -0 "$boot" 2>/dev/null; then
-            uptime >&2
-            ps -Ao pcpu,comm -r | head -8 >&2 || true
+            runner_load
         fi
     done
     wait "$boot"
@@ -252,14 +254,23 @@ for devices in json.load(sys.stdin)["devices"].values():
         xcrun simctl spawn "$id" launchctl bootout "system/$service" 2>/dev/null || true
     done
     if [[ "${CI:-}" == true ]]; then
-        local waited=0 load
-        while load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')" && ((load > 6 && waited < 180)); do
-            echo "Waiting for the boot load to settle: $load" >&2
-            sleep 20
-            waited=$((waited + 20))
-        done
-        uptime >&2
+        echo "Services exiting non-zero in the Simulator:" >&2
+        xcrun simctl spawn "$id" launchctl list 2>/dev/null | awk '$2 != "0" && $2 != "-" && NR > 1' >&2 || true
+        runner_load
     fi
+}
+
+quiet_runner() {
+    sudo mdutil -a -i off >/dev/null 2>&1 || true
+    sudo launchctl bootout system/com.apple.ReportCrash.Root 2>/dev/null || true
+    sudo launchctl bootout system/com.apple.spindump 2>/dev/null || true
+    launchctl bootout "gui/$(id -u)/com.apple.ReportCrash" 2>/dev/null || true
+}
+
+runner_load() {
+    uptime >&2
+    echo "$(ps -A | wc -l) processes; most numerous:" >&2
+    ps -Ao comm= | awk -F/ '{ print $NF }' | sort | uniq -c | sort -rn | head -8 >&2 || true
 }
 
 APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/MonElu.app"
