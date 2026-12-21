@@ -2749,6 +2749,8 @@ An API PR that leaves the snapshot alone changes nothing the app builds, and its
 1. **Build before booting.**
    The workflow only creates the Simulator; `ios.sh test` builds every target with `build-for-testing`, then boots the Simulator, then runs `test-without-building`, and `ios.sh build` already built before `install_app` boots it.
    `test_ios_ci_paths.py` pins that order.
+   The test shards then passed in 14 and 16 minutes (run 50711421795), but `smoke` drives the booted Simulator through Maestro, whose first call to the device waited five minutes and failed.
+   So `smoke` builds the app first, then `ios/scripts/quiet-simulator.sh` boots the Simulator and stops the Siri, Tips and speech services that the issue and `launchctl list` show crash-looping, and turns off Spotlight indexing on the runner, before the flows run.
 2. **The generated client is committed, not built by a plugin.**
    `make ios-api` (`ios/scripts/generate-api.sh`) builds Swift OpenAPI Generator 1.13.1 from `ios/Tools/OpenAPIGenerator`, a package of its own outside the app's graph, runs it on the snapshot with the existing config, strips its comment lines (ADR-050, as the website's generated types drop annotations) and writes `Packages/MonEluAPI/Sources/MonEluAPI/Generated/`.
    `MonEluAPI` no longer depends on the generator, so the app's package graph loses OpenAPIKit, ArgumentParser, Yams, Algorithms and swift-numerics, and `ios.sh` no longer needs `-skipPackagePluginValidation`.
