@@ -39,10 +39,11 @@ The work is tracked under epic #429, one phase epic at a time.
 
 ## Talking to the API
 
-- `MonEluAPI.client(baseURL:)` returns the client Swift OpenAPI Generator builds from `Packages/MonEluAPI/Sources/MonEluAPI/openapi.json`.
+- `MonEluAPI.client(baseURL:)` returns the client Swift OpenAPI Generator generates from `Packages/MonEluAPI/Sources/MonEluAPI/openapi.json`.
+  The generated code is committed in `Generated/` (ADR-055), not built by a plugin: `make ios-api` rewrites it, and never edit it by hand.
   Its methods are the API's operationIds (`listVotes`, `getDeputy`, `getAppConfig`, …); call those, never `URLSession` by hand.
 - The snapshot is written by `python scripts/export_openapi.py` from `api.main:app.openapi()`, in-process, with no network.
-  `tests/unit/test_openapi_snapshot.py` fails when an API change lands without a refreshed snapshot, so change `api/` and the snapshot in the same PR.
+  `tests/unit/test_openapi_snapshot.py` fails when an API change lands without a refreshed snapshot, so change `api/`, the snapshot and `Generated/` (`make ios-api`) in the same PR; `ios.yml`'s `client` job fails when `Generated/` is stale.
 - The exporter rewrites FastAPI's `anyOf: [T, {"type": "null"}]` as an optional `T`, because the generator drops any property whose schema includes `null`.
   A nullable field is therefore always a Swift optional, even when the API always sends it.
 - `APIDateTranscoder` reads every timestamp shape the API emits (`Z`, `+00:00`, no zone, microseconds); a missing zone means UTC.
@@ -138,13 +139,15 @@ The work is tracked under epic #429, one phase epic at a time.
 
 ## CI
 
-`.github/workflows/ios.yml` runs on every PR touching `ios/`, `api/` or `data/reference/`, and `ci.yml` skips PRs confined to `ios/` - except one touching the OpenAPI snapshot, whose drift test lives in `ci.yml`.
-It has three parallel Xcode jobs: `test (app)` (the app and MonEluFeatures), `test (packages)` (the other packages) and `smoke` (the Maestro flows).
+`.github/workflows/ios.yml` runs on every PR touching `ios/` or `data/reference/`, and `ci.yml` skips PRs confined to `ios/` - except one touching the OpenAPI snapshot, whose drift test lives in `ci.yml`.
+An API-only PR does not run it (ADR-055): an API change the app can see has to refresh the snapshot under `ios/`, and that triggers it.
+It has three parallel Xcode jobs: `test (app)` (the app and MonEluFeatures), `test (packages)` (the other packages) and `smoke` (the Maestro flows), and a Linux job, `client`, that regenerates the API client and fails when `Generated/` is stale.
 The two test shards are listed in the workflow's matrix, and `tests/unit/test_ios_ci_paths.py` fails when a package under `Packages/` is in neither.
-`smoke` runs in light mode only on a PR, since the snapshots already cover dark mode, and in both appearances after a merge; it is skipped when a change touches neither `ios/` nor `data/reference/`, because it runs against the production API.
+`smoke` runs in light mode only on a PR, since the snapshots already cover dark mode, and in both appearances after a merge.
+While actions/runner-images#15553 is open, the three Xcode jobs carry `continue-on-error` on PRs (ADR-055 decision 8): a failed one does not fail the run, but one that reaches its 45-minute limit still marks it cancelled.
+Open those jobs before approving, and run `make ios-test` on a Mac before merging an iOS change; `client` and every job on `master` still gate.
 Every job pins Xcode 27.0 and an iPhone 18 Pro on iOS 27.0, the only combination the snapshot references match; moving to a new Xcode or Simulator means re-recording every snapshot in the same PR.
-Every job restores the build cache and only `test (app)` saves it (#469).
-Restoring costs 5 to 7 minutes, but without it every package compiles its dependencies from scratch and a single test job took 22 to 37 minutes.
+No job uses a build cache (ADR-055, #756): the 2 GB build folder took 5 to 45 minutes to restore on this image, and with the committed client a cold build no longer compiles the generator's toolchain.
 When a snapshot fails, the `snapshot-diffs-<shard>` artifact holds the image the test produced and the `xcresult-<shard>` artifact holds the reference, failure and difference images; compare them before re-recording anything.
 
 ## Simulators and parallel worktrees

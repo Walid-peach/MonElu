@@ -37,6 +37,14 @@ DERIVED_DATA="$BUILD_ROOT/DerivedData"
 # pins the same pair); another one renders text differently.
 SIMULATOR_DEVICE="${IOS_SIMULATOR_DEVICE:-iPhone 18 Pro}"
 SIMULATOR_RUNTIME="${IOS_SIMULATOR_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}"
+LOOPING_SERVICES=(
+    com.apple.siriactionsd
+    com.apple.siriinferenced
+    com.apple.siriknowledged
+    com.apple.sirittsd
+    com.apple.tipsd
+    com.apple.speechmaintenanced
+)
 
 tuist() {
     if ! command -v mise >/dev/null 2>&1; then
@@ -139,17 +147,7 @@ checkout_simulator() {
 
 xcb() {
     # -quiet keeps the log to warnings and errors; failures still print in full.
-    # -skipPackagePluginValidation lets Swift OpenAPI Generator's build plugin
-    # run without the interactive trust prompt Xcode shows for it (#448); the
-    # plugin's version is pinned exactly in Packages/MonEluAPI/Package.swift.
-    xcodebuild -quiet -skipPackagePluginValidation "$@"
-}
-
-xcb_test() {
-    # Simulator diagnostics collection can stall for ten minutes after a run
-    # that reported runtime issues; the .xcresult already holds what a
-    # failure needs.
-    xcb test -collect-test-diagnostics never "$@"
+    xcodebuild -quiet "$@"
 }
 
 generate() {
@@ -164,6 +162,27 @@ build() {
         -configuration Debug \
         -destination "platform=iOS Simulator,id=$(simulator_id)" \
         -derivedDataPath "$DERIVED_DATA"
+}
+
+test_target() {
+    local target="$1" action="$2" dest="$3"
+    shift 3
+    if [[ "$target" == app ]]; then
+        [[ "$action" == build-for-testing ]] && generate
+        xcb "$action" \
+            -workspace MonElu.xcworkspace \
+            -scheme MonElu \
+            -destination "$dest" \
+            -derivedDataPath "$DERIVED_DATA" "$@"
+        return
+    fi
+    # Each package keeps its own build folder: a shared one compiles shared
+    # dependencies once, but hung the MonEluFeatures tests indefinitely when
+    # tried (#469).
+    (cd "Packages/$target" && xcb "$action" \
+        -scheme "$target" \
+        -destination "$dest" \
+        -derivedDataPath "$BUILD_ROOT/Packages/$target" "$@")
 }
 
 # Tests the given targets, `app` or a package under Packages/, or all of them
@@ -184,27 +203,15 @@ test_all() {
     done
     local id dest
     id="$(simulator_id)"
-    ensure_booted "$id"
     dest="platform=iOS Simulator,id=$id"
     for target in "${targets[@]}"; do
-        if [[ "$target" == app ]]; then
-            generate
-            echo "==> MonElu (app)"
-            xcb_test \
-                -workspace MonElu.xcworkspace \
-                -scheme MonElu \
-                -destination "$dest" \
-                -derivedDataPath "$DERIVED_DATA"
-            continue
-        fi
-        # Each package keeps its own build folder: a shared one compiles shared
-        # dependencies once, but hung the MonEluFeatures tests indefinitely when
-        # tried (#469).
-        echo "==> $target"
-        (cd "Packages/$target" && xcb_test \
-            -scheme "$target" \
-            -destination "$dest" \
-            -derivedDataPath "$BUILD_ROOT/Packages/$target")
+        echo "==> build $target"
+        test_target "$target" build-for-testing "$dest"
+    done
+    ensure_booted "$id"
+    for target in "${targets[@]}"; do
+        echo "==> test $target"
+        test_target "$target" test-without-building "$dest" -collect-test-diagnostics never
     done
     echo "iOS tests passed: ${targets[*]}"
 }
@@ -229,7 +236,41 @@ for devices in json.load(sys.stdin)["devices"].values():
         echo "Other MonÉlu Simulators are running and slow this one down; shut them down if no session is using them:" >&2
         echo "$others" >&2
     fi
-    xcrun simctl bootstatus "$id" -b >/dev/null
+    if [[ "${CI:-}" == true ]]; then
+        quiet_runner
+    fi
+    xcrun simctl bootstatus "$id" -b >/dev/null &
+    local boot=$!
+    while kill -0 "$boot" 2>/dev/null; do
+        sleep 30
+        if [[ "${CI:-}" == true ]] && kill -0 "$boot" 2>/dev/null; then
+            runner_load
+        fi
+    done
+    wait "$boot"
+    local service
+    for service in "${LOOPING_SERVICES[@]}"; do
+        xcrun simctl spawn "$id" launchctl disable "system/$service" 2>/dev/null || true
+        xcrun simctl spawn "$id" launchctl bootout "system/$service" 2>/dev/null || true
+    done
+    if [[ "${CI:-}" == true ]]; then
+        echo "Services exiting non-zero in the Simulator:" >&2
+        xcrun simctl spawn "$id" launchctl list 2>/dev/null | awk '$2 != "0" && $2 != "-" && NR > 1' >&2 || true
+        runner_load
+    fi
+}
+
+quiet_runner() {
+    sudo mdutil -a -i off >/dev/null 2>&1 || true
+    sudo launchctl bootout system/com.apple.ReportCrash.Root 2>/dev/null || true
+    sudo launchctl bootout system/com.apple.spindump 2>/dev/null || true
+    launchctl bootout "gui/$(id -u)/com.apple.ReportCrash" 2>/dev/null || true
+}
+
+runner_load() {
+    uptime >&2
+    echo "$(ps -A | wc -l) processes; most numerous:" >&2
+    ps -Ao comm= | awk -F/ '{ print $NF }' | sort | uniq -c | sort -rn | head -8 >&2 || true
 }
 
 APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/MonElu.app"

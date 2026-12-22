@@ -6,7 +6,8 @@ whether or not the iOS workflow runs.
 
 Fix a failure by running `python scripts/export_openapi.py`, then
 `npm run generate:api-types` in `frontend/` (the website's types come from the
-same snapshot, #779), and committing both, never by editing the JSON by hand.
+same snapshot, #779) and `make ios-api` (the app's committed client, ADR-055),
+and committing all three, never by editing the JSON by hand.
 """
 
 import json
@@ -65,8 +66,8 @@ def test_snapshot_does_not_depend_on_the_frontend_origin(monkeypatch):
 
 
 def test_snapshot_lives_in_the_generator_target():
-    """Swift OpenAPI Generator's build plugin reads the spec from the target's
-    own source directory, next to its config file."""
+    """ios/scripts/generate-api.sh reads the spec from the MonEluAPI target's
+    source directory, next to its config file (ADR-055)."""
     assert DEFAULT_OUT.parent.name == "MonEluAPI"
     assert (DEFAULT_OUT.parent / "openapi-generator-config.yaml").exists()
 
