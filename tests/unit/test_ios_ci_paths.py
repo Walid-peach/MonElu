@@ -160,9 +160,10 @@ def test_jobs_keep_their_timeouts():
 
 def test_only_the_xcode_jobs_are_advisory_and_only_on_prs():
     """ADR-055 decision 8: while actions/runner-images#15553 keeps a booted
-    Simulator overloading the runner, the Xcode jobs report on a PR without
-    failing the run. The Linux client check always gates, and a push to
-    master or a manual run fails on any job."""
+    Simulator overloading the runner, a failed Xcode job does not fail a PR's
+    run (one cut off at its job timeout still cancels it). The Linux
+    client check always gates, and a push to master or a manual run fails on
+    any job."""
     jobs = _jobs()
     for job in ("test", "smoke"):
         assert jobs[job]["continue-on-error"] == "${{ github.event_name == 'pull_request' }}"
