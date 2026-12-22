@@ -3,9 +3,10 @@ Guards the split between the web checks and the iOS checks (ADR-041 §3, #449).
 
 `ci.yml` skips PRs confined to `ios/`, and `ios.yml` runs only on PRs that can
 affect the app. A filter that drifts fails silently in one of two ways: web
-jobs burn minutes on every Swift change, or - worse - an API change stops
-building the app whose client is generated from it. Both filters are pinned
-here, alongside the deploy filters in test_ios_deploy_isolation.py.
+jobs burn minutes on every Swift change, or - worse - a change to the OpenAPI
+snapshot the app's client is generated from stops building the app. Both
+filters are pinned here, alongside the deploy filters in
+test_ios_deploy_isolation.py.
 """
 
 import fnmatch
@@ -18,7 +19,7 @@ yaml = pytest.importorskip("yaml")
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 
-IOS_PATHS = ["ios/**", "api/**", "data/reference/**", ".github/workflows/ios.yml"]
+IOS_PATHS = ["ios/**", "data/reference/**", ".github/workflows/ios.yml"]
 
 
 def _triggers(name: str) -> dict:
@@ -61,12 +62,25 @@ def test_ios_workflow_runs_on_prs_that_can_affect_the_app():
     assert "workflow_dispatch" in triggers
 
 
+def test_the_snapshot_drift_test_stands_in_for_api_paths():
+    """ADR-055: ios.yml leaves `api/**` out because ci.yml fails any API PR
+    whose spec drifts from the snapshot, forcing a change under ios/. If that
+    test leaves ci.yml's run, `api/**` has to come back into ios.yml."""
+    drift = (ROOT / "tests" / "unit" / "test_openapi_snapshot.py").read_text()
+    assert "def test_committed_snapshot_matches_the_app" in drift
+    assert 'main(["--check"])' in drift
+    jobs = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())["jobs"]
+    runs = [step.get("run", "") for job in jobs.values() for step in job.get("steps", [])]
+    assert any(run.startswith("pytest tests/ ") and "not integration" in run for run in runs)
+
+
 @pytest.mark.parametrize(
     ("changed", "runs_ci", "runs_ios"),
     [
         (["ios/MonElu/Sources/RootTabView.swift"], False, True),
         (["frontend/src/app/page.tsx"], True, False),
-        (["api/routers/votes.py"], True, True),
+        (["api/routers/votes.py"], True, False),
+        (["api/routers/votes.py", SNAPSHOT], True, True),
         (["data/reference/groups.json"], True, True),
         (["ios/Project.swift", "frontend/src/lib/api.ts"], True, True),
         # The snapshot's drift test lives in ci.yml, so a hand edit runs it.
@@ -97,10 +111,9 @@ def _jobs() -> dict:
 def test_tests_and_smoke_run_as_parallel_jobs():
     """#469: the smoke flows do not wait for the unit and snapshot tests."""
     jobs = _jobs()
-    assert set(jobs) == {"changes", "test", "smoke"}
+    assert set(jobs) == {"client", "test", "smoke"}
     assert any(step.get("run", "").startswith("make ios-test") for step in jobs["test"]["steps"])
-    assert jobs["smoke"]["needs"] == "changes"
-    assert "test" not in str(jobs["smoke"].get("needs"))
+    assert "needs" not in jobs["smoke"]
 
 
 def test_test_shards_cover_the_app_and_every_package_once():
@@ -116,27 +129,80 @@ def test_test_shards_cover_the_app_and_every_package_once():
     assert 'make ios-test PKG="${{ matrix.targets }}"' in runs
 
 
-def test_only_the_app_shard_saves_the_build_cache():
-    """Without the cache every package compiles its dependencies from scratch
-    (#469). Every Xcode job restores it; only the app test shard saves it, so
-    parallel jobs do not race to save one key."""
-    jobs = _jobs()
-    saves = [s for s in jobs["test"]["steps"] if s.get("uses") == "actions/cache@v4"]
-    restores = [s for s in jobs["test"]["steps"] if s.get("uses") == "actions/cache/restore@v4"]
-    assert [s["if"] for s in saves] == ["matrix.shard == 'app'"]
-    assert [s["if"] for s in restores] == ["matrix.shard != 'app'"]
-    smoke = [step.get("uses", "") for step in jobs["smoke"]["steps"]]
-    assert "actions/cache/restore@v4" in smoke
-    assert "actions/cache@v4" not in smoke
+def test_no_job_restores_a_build_cache():
+    """ADR-055, #756: on the xcode-27 image a 2 GB build cache took 5 to 45
+    minutes to restore, more than the build it saved, and its key never
+    changed, so it was never refreshed. Every job builds from scratch."""
+    for job in _jobs().values():
+        for step in job["steps"]:
+            assert not step.get("uses", "").startswith("actions/cache"), step
 
 
-def test_smoke_runs_only_when_the_app_changed():
-    """The smoke flows hit the production API, so an API-only PR cannot be
-    tested by them; it still builds and tests the app."""
+def test_jobs_keep_their_timeouts():
+    """A hung Simulator fails its job before it holds a macOS runner for
+    long; the Linux client check is a few minutes. The long step times out
+    first, so the job ends normally and its log and xcresult are uploaded;
+    a job cut off at its own timeout keeps neither (run 50691497118)."""
     jobs = _jobs()
-    assert jobs["smoke"]["if"] == "needs.changes.outputs.app == 'true'"
-    detect = next(step for step in jobs["changes"]["steps"] if step.get("id") == "diff")["run"]
-    assert "^(ios/|data/reference/|\\.github/workflows/ios\\.yml$)" in detect
+    assert jobs["test"]["timeout-minutes"] == 45
+    assert jobs["smoke"]["timeout-minutes"] == 45
+    assert jobs["client"]["timeout-minutes"] == 15
+    for job, step in (("test", "Build and test"), ("smoke", "Smoke flows")):
+        long_step = next(s for s in jobs[job]["steps"] if s.get("name") == step)
+        assert long_step["timeout-minutes"] < jobs[job]["timeout-minutes"], (
+            "a step that times out before its job still uploads its log and artifacts"
+        )
+        names = [s.get("name") for s in jobs[job]["steps"]]
+        shutdown = jobs[job]["steps"][names.index("Shut down the Simulator")]
+        assert shutdown["if"] == "always()"
+        assert names.index(step) + 1 == names.index("Shut down the Simulator")
+
+
+def test_only_the_xcode_jobs_are_advisory_and_only_on_prs():
+    """ADR-055 decision 8: while actions/runner-images#15553 keeps a booted
+    Simulator overloading the runner, a failed Xcode job does not fail a PR's
+    run (one cut off at its job timeout still cancels it). The Linux
+    client check always gates, and a push to master or a manual run fails on
+    any job."""
+    jobs = _jobs()
+    for job in ("test", "smoke"):
+        assert jobs[job]["continue-on-error"] == "${{ github.event_name == 'pull_request' }}"
+    assert "continue-on-error" not in jobs["client"]
+
+
+def test_the_committed_client_is_checked_on_linux():
+    """ADR-055: the app compiles the committed client in Generated/ instead of
+    running the generator's build plugin, whose toolchain was most of every
+    cold build. A Linux job regenerates it and fails when it is stale."""
+    client = _jobs()["client"]
+    assert client["runs-on"] == "ubuntu-latest"
+    assert "ios/scripts/generate-api.sh --check" in [s.get("run", "") for s in client["steps"]]
+    manifest = (ROOT / "ios" / "Packages" / "MonEluAPI" / "Package.swift").read_text()
+    assert "swift-openapi-generator" not in manifest
+    assert ".plugin(" not in manifest
+    tool = (ROOT / "ios" / "Tools" / "OpenAPIGenerator" / "Package.swift").read_text()
+    assert 'swift-openapi-generator", exact: "1.13.1"' in tool
+
+
+def test_nothing_boots_the_simulator_before_the_build():
+    """ADR-055: on the xcode-27 image of 2026-12-16 a booted iOS Simulator
+    keeps the runner overloaded and Swift compiles about ten times slower
+    (actions/runner-images#15553). The workflow only creates the Simulator,
+    and ios.sh builds every target before it boots it."""
+    for job in ("test", "smoke"):
+        runs = "\n".join(step.get("run", "") for step in _jobs()[job]["steps"])
+        assert "simctl create" in runs
+        assert "simctl boot" not in runs and "bootstatus" not in runs
+    script = (ROOT / "ios" / "scripts" / "ios.sh").read_text()
+    test_all = script[script.index("test_all() {") :]
+    test_all = test_all[: test_all.index("\n}\n")]
+    assert test_all.index("build-for-testing") < test_all.index('ensure_booted "$id"')
+    assert test_all.index('ensure_booted "$id"') < test_all.index("test-without-building")
+    install = script[script.index("install_app() {") :]
+    assert install.index("build >&2") < install.index("ensure_booted")
+    booted = script[script.index("ensure_booted() {") :]
+    booted = booted[: booted.index("\n}\n")]
+    assert booted.index("bootstatus") < booted.index('launchctl disable "system/$service"')
 
 
 def test_smoke_is_light_only_on_pull_requests():

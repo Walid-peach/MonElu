@@ -80,7 +80,7 @@ ROUTER_PREFIXES = [
 SCHEMA_EXEMPT = {("GET", "/")}
 
 # Endpoints defined on the app itself rather than on a router.
-APP_LEVEL = {("GET", "/health"): None}
+APP_LEVEL = {("GET", "/health"): None, ("GET", "/health/freshness"): None}
 
 _ROW = re.compile(
     r"^\|\s*(GET|POST|PUT|PATCH|DELETE)\s*\|\s*`([^`]+)`\s*\|\s*([^|]*?)\s*\|",

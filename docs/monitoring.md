@@ -6,8 +6,8 @@ API and frontend, and a real email alert on ingestion failure or stale data
 `frontend/sentry.server.config.ts` / `frontend/sentry.edge.config.ts`, and
 `.github/workflows/ingest_prod.yml`).
 
-The uptime-checker half is external SaaS configuration, not code — do this
-once, by hand:
+The uptime half is the external checker of section 3, which runs from this
+repository. The rest is configured once, by hand:
 
 ## 1. Sentry (error tracking)
 
@@ -169,36 +169,81 @@ that build (harmlessly: the live index is untouched either way).
 The daily workflow's database-size step cannot catch this. It runs *after* the
 RAG build, which drops and recreates the staging table, so yesterday's orphan is
 already gone by the time the probe reads `/health`. The orphan is visible in the
-window between two runs - to a human, or to the uptime checker's body assertion.
+window between two runs, to a human reading `/health`.
 
-## 3. Uptime checker (UptimeRobot or Better Stack — either free tier works)
+## 3. External checker (ADR-054 layer 10, #795)
 
-Create two monitors:
+ADR-054 makes monitoring an independent external checker that watches three things: API availability, website availability and one freshness address.
+It runs as `.github/workflows/external_checker.yml`, a scheduled GitHub Actions workflow, so it sits outside Railway and Supabase and costs nothing on a public repository.
+Every 15 minutes (at :07, :22, :37 and :52) it runs `scripts/external_check.py`, which uses only the standard library and read-only `GET` requests to public addresses, and needs no new secret.
 
-1. **API health** — `GET https://monelu-production.up.railway.app/health`
-   - Assert HTTP status is `200`. Note: `/health` also returns `207` when
-     degraded (e.g. dbt marts absent) — treat `207` as a warning-level alert,
-     not a hard failure, since it can be expected right after a fresh deploy.
-   - If the provider supports a keyword/body assertion, also check the
-     response body contains `"status":"ok"`.
-   - `groq` is a cached probe of Groq's model catalog (GH #385), not a key
-     check. `"groq":"failing"` means the key was rejected or a configured model
-     was decommissioned - `/search` and `/verify` are down, and `groq_detail`
-     says which. It flips `status` to `degraded`, so it trips the body
-     assertion above. `"groq":"unknown"` means the probe could not reach Groq;
-     it is retried after 60 seconds and does not change `status`.
-   - Check interval: 5 minutes (matches the acceptance criterion "downtime
-     produces an alert within 5 minutes").
-2. **Frontend homepage** — the production Vercel URL, plain HTTP-200 uptime
-   check, same interval.
+| Check | Address | Red when |
+|---|---|---|
+| API availability | `GET <api>/health` | no `200` or `207` after three tries 10 s apart |
+| Website availability | `GET <website>/` | no `200` after three tries, or no website address configured |
+| Freshness: `pipeline_run` | `GET <api>/health/freshness` | the signal is `stale` or `missing`, or the address cannot be read |
+| Freshness: `publication` | same | same |
+| Freshness: `latest_vote` | same | `stale` or `missing`; `recess` stays green |
 
-Set the alert contact to email for both monitors.
+A `207` from `/health` is a degraded service (Groq down, marts absent), which the body assertion of the old monitor reported; availability counts it as up.
+The run summary holds the table above with every signal's source, moment and threshold.
+
+### The freshness address
+
+`GET /health/freshness` is unauthenticated, carries timestamps and thresholds only, and is `private, no-store`, so no cache keeps a copy past any threshold (`api/cache_headers.py`).
+It answers `200` when every signal is `ok` or `recess`, `503` with `"status": "stale"` when one is not, and `503` with `"status": "unavailable"` when the database cannot be read.
+The code is `api/freshness.py`.
+
+| Signal | Reads | Threshold |
+|---|---|---|
+| `pipeline_run`, the last finished pipeline run | the last `succeeded` or `partial` row of `ingestion_runs` (#684) whose `ingest_votes` step succeeded; `deputies.ingested_at` only before migration 025 | a run finished since the last weekday 06:00 UTC slot, once that slot is 3 h overdue |
+| `publication`, the last approved publication | `releases.published_at` once `releases` has a row; `deputies.ingested_at` until then | 7 days |
+| `latest_vote`, the latest parliamentary vote | `MAX(votes.voted_at)` | 30 days, suspended from 15 July to 14 October (Paris) |
+
+The run threshold follows the schedule of `ingest_prod.yml` (`0 6 * * 1-5`), so a weekend is never a missed run and one missed weekday run is red by 09:00 UTC.
+A test fails if the workflow's cron and `api/freshness.py` disagree.
+A `partial` run counts as finished: it failed only non-critical steps and still published, and the daily job itself reports the failed step.
+Only the daily pipeline runs `ingest_votes`, so an agenda or dossiers feed refreshed on its own (`run_alone` in `scripts/_runs.py`) never stands in for a missed pipeline.
+Once `ingestion_runs` exists the ledger is the only source: with no pipeline row the signal is `missing`, never a legacy stamp.
+
+`publication` reads `deputies.ingested_at` today because every successful run writes the published tables in place (rule 24).
+At the B3 cutover (#796, #813) the first row of `releases` switches it to `releases.published_at` with no code change.
+A run that changes nothing writes no release (ADR-054 §7), so #813 decides whether 7 days still fits a quiet stretch, or whether the signal should count a validated no-change run.
+
+`latest_vote` stalls whenever the Assemblée does not sit.
+The ordinary session runs from 1 October to 30 June, July usually holds an extraordinary session, and the Christmas break is under 30 days, so only the summer break needs the suspension.
+Between 15 July and 14 October an old vote reads `recess`, which is green; from 15 October a vote older than 30 days is red again.
+
+### Alerts
+
+A red check fails the run, and GitHub notifies the account that last changed the workflow's cron line, by email if that account's Actions notifications are on.
+When the `MAIL_*` and `NOTIFY_EMAIL_TO` secrets of section 2 are set, the workflow also sends the report by email, once when the verdict turns red and once when it turns green again, not on every red run.
+It finds the previous verdict with `gh run list` and the workflow's own `GITHUB_TOKEN`.
+
+### What to set up by hand
+
+- Nothing is required: the API address defaults to `https://monelu-production.up.railway.app`, and the website address to the existing `FRONTEND_URL` secret.
+- Check that your GitHub notification settings email you on failed workflow runs (Settings, Notifications, Actions).
+- When the domain moves (#419), set the repository variables `CHECK_API_URL` and `CHECK_WEBSITE_URL` (Settings, Secrets and variables, Actions, Variables); they override both defaults.
+- Run the workflow once by hand (Actions, External checker, Run workflow) after merging, and read its summary.
+
+### Limits
+
+- GitHub may start a scheduled run late, sometimes by tens of minutes under load, so an outage is reported within about 15 to 30 minutes, not to the minute.
+- GitHub disables scheduled workflows in a public repository after 60 days without a commit; re-enable it from the Actions tab if that happens.
+- The checker and the daily ingestion both run on GitHub Actions, so an Actions outage silences both. `pipeline_run` turns red once Actions is back, but nothing reports during the outage itself.
+  A free uptime monitor (UptimeRobot or Better Stack) on `GET /health/freshness` expecting `200` would cover that gap; it is optional and needs an account.
+
+### Reading a red signal
+
+- `pipeline_run` red: open the last `MonÉlu Production Ingestion` run. No run at all means the schedule stopped; a failed run names its step, and the `ingestion_runs` query in section 2 shows the history.
+- `publication` red with `pipeline_run` green: runs finish but publish nothing. Before the cutover that means the deputies step stopped writing; after it, the publication gate refused every candidate.
+- `latest_vote` red during the session: the votes feed returns nothing new, or the Assemblée has stopped sitting (a dissolution). Check the votes step's `rows_seen` and the Assemblée's agenda.
+- All three freshness checks red with the API red: the API is down, and the freshness address is unreadable because of it.
 
 ### Optional: public status page
 
-Both UptimeRobot and Better Stack offer a free public status page backed by
-these same monitors — worth turning on for customer-facing trust once the
-above two monitors are live and stable.
+Both UptimeRobot and Better Stack offer a free public status page; it needs the optional uptime monitor above and an account.
 
 ## 4. User feedback triage (MON-101)
 

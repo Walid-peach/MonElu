@@ -48,7 +48,7 @@ DIRECTIVE = re.compile(
     r"^\s*(?:"
     r"noqa\b|type:\s*ignore|pragma\b|fmt:\s*(?:on|off|skip)|ruff:|pylint:|mypy:"
     r"|eslint-|@ts-|prettier-ignore|istanbul ignore|c8 ignore|webpack\w*:"
-    r"|swiftlint:|swift-format-ignore|periphery:"
+    r"|swiftlint:|swift-format-ignore|periphery:|swift-tools-version:"
     r"|shellcheck\b|yamllint\b|yaml-language-server:|zizmor:"
     r"|depends_on:|-\*-|<reference\b|@jest-environment|@refresh\b"
     r")",

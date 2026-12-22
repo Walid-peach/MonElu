@@ -59,7 +59,9 @@ COLLAPSED_KINDS = ("amendement", "article")
 
 SCRUTIN_COVERAGE_START = date(2026, 3, 26)
 
-_BINDABLE_ACTE_PATTERN = r"^(AN[A-Z0-9]*-DEBATS-(SEANCE|DEC)|CMP-DEBATS-AN-(SEANCE|DEC))$"
+_BINDABLE_ACTE_PATTERN = (
+    r"^(AN[A-Z0-9]*-DEBATS-(SEANCE|DEC)|CMP-DEBATS-AN-(SEANCE|DEC)|AN21-MOTION(-VOTE)?)$"
+)
 
 SQL_DOSSIER = """
     SELECT dossier_uid, titre, procedure_label, initiateur, status, status_label,
@@ -167,11 +169,12 @@ def _as_date(value: date | datetime | None) -> Optional[date]:
 def bind_scrutin(voted_at: date | datetime | None, actes: list[dict]) -> Optional[str]:
     """The acte_uid a scrutin falls under, or None when nothing precedes it.
 
-    Candidates are the bindable actes (dated AN séance or decision steps). The
+    Candidates are the bindable actes (dated AN séance or decision steps, and
+    the censure motion on a 49.3 engagement). The
     scrutin binds to the latest one dated on or before the vote, and among
     several on that date to the last in parcours order - so a vote on the whole
-    text lands on the day's decision rather than on its séance. Over the
-    legislature-17 export every tagged scrutin binds to an acte of its own date.
+    text lands on the day's decision rather than on its séance. A censure vote
+    can land on the motion's filing date, a few days before the vote.
     """
     vote_date = _as_date(voted_at)
     if vote_date is None:

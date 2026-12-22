@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { API_BASE } from '@/config/api'
 
 export const runtime = 'edge'
 export const alt = 'MonÉlu - Chaque vote. Chaque député.'
@@ -8,9 +9,7 @@ export const contentType = 'image/png'
 export const revalidate = 86400
 
 export default async function OGImage() {
-  const health = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL ?? 'https://monelu-production.up.railway.app'}/health/`
-  ).then(r => r.json()).catch(() => null)
+  const health = await fetch(`${API_BASE}/health/`).then(r => r.json()).catch(() => null)
 
   const deputies = health?.deputies ? Number(health.deputies).toLocaleString('fr-FR') : null
   const votes = health?.votes ? Number(health.votes).toLocaleString('fr-FR') : null
