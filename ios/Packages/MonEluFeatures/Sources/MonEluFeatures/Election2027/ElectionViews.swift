@@ -350,7 +350,7 @@ struct ElectionQuizCard: View {
 }
 
 /// What the deputy card shows, every figure from the API.
-struct DeputyReview: Hashable, Sendable {
+struct DeputyReview: Codable, Hashable, Sendable {
     let deputy: DeputyItem
     let presenceRate: Double
     /// pour + contre + abstention, as the API counted them.

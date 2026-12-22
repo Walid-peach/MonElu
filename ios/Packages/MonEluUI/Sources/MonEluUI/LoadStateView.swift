@@ -60,8 +60,11 @@ public struct LoadStateView<Value: Sendable, Content: View, Placeholder: View>: 
                 FailureStateView(failure: failure) { await loader.load() }
             case .loaded(let value):
                 VStack(spacing: 0) {
-                    if let failure = loader.refreshFailure {
-                        RefreshFailureBanner(failure: failure)
+                    if RefreshFailureBanner.isShown(failure: loader.refreshFailure, missingSections: loader.missingSections) {
+                        RefreshFailureBanner(
+                            failure: loader.refreshFailure, updatedAt: loader.updatedAt,
+                            missingSections: loader.missingSections
+                        )
                     }
                     content(value)
                 }

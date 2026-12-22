@@ -2,7 +2,7 @@ import Foundation
 import MonEluCore
 
 /// A parliamentary group and its seats today, as `listGroups` returns them.
-public struct GroupSeats: Hashable, Sendable, Identifiable {
+public struct GroupSeats: Codable, Hashable, Sendable, Identifiable {
     public let slug: String
     public let name: String
     public let short: String?
@@ -18,7 +18,7 @@ public struct GroupSeats: Hashable, Sendable, Identifiable {
 }
 
 /// A bill in the list of those with a page.
-public struct LoiListItem: Hashable, Sendable, Identifiable {
+public struct LoiListItem: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let title: String?
     /// The derived status (`promulguee`, `en_navette`, …, ADR-035 §5).
@@ -40,7 +40,7 @@ public struct LoiListItem: Hashable, Sendable, Identifiable {
     }
 }
 
-public struct LoiList: Hashable, Sendable {
+public struct LoiList: Codable, Hashable, Sendable {
     public let items: [LoiListItem]
     public let total: Int
 
@@ -51,7 +51,7 @@ public struct LoiList: Hashable, Sendable {
 }
 
 /// A département by its INSEE code and name, from the bundled table.
-public struct DepartmentRef: Hashable, Sendable, Identifiable {
+public struct DepartmentRef: Codable, Hashable, Sendable, Identifiable {
     public let code: String
     public let name: String
     public var id: String { code }
@@ -65,7 +65,7 @@ public struct DepartmentRef: Hashable, Sendable, Identifiable {
 /// What Explorer's contents page shows beyond the fixed tables: the counts
 /// on its tiles, the groups' seats and the user's own département. Each part
 /// is nil when its request failed, and the page leaves it out.
-public struct ExploreHub: Hashable, Sendable {
+public struct ExploreHub: Codable, Hashable, Sendable {
     /// Deputies in mandate today (`listDeputies?active=true`'s total).
     public let deputiesInMandate: Int?
     /// Bills with a page (`listLois`'s total).

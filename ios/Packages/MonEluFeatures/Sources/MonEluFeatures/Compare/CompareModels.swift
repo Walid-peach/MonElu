@@ -2,7 +2,7 @@ import Foundation
 import MonEluCore
 
 /// One deputy of a comparison: who they are and their scorecard.
-public struct CompareSide: Hashable, Sendable {
+public struct CompareSide: Codable, Hashable, Sendable {
     public let profile: DeputyProfile
     /// Nil when the scorecard failed to load; the rest still shows.
     public let scorecard: DeputyScorecard?
@@ -14,7 +14,7 @@ public struct CompareSide: Hashable, Sendable {
 }
 
 /// A scrutin on which the two deputies took different positions.
-public struct DivergingVote: Hashable, Sendable, Identifiable {
+public struct DivergingVote: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let title: String
     public let date: Date?
@@ -34,7 +34,7 @@ public struct DivergingVote: Hashable, Sendable, Identifiable {
 }
 
 /// The votes where they diverged: how many in all, and the latest.
-public struct DivergingVotes: Hashable, Sendable {
+public struct DivergingVotes: Codable, Hashable, Sendable {
     public let total: Int
     public let items: [DivergingVote]
 
@@ -46,7 +46,7 @@ public struct DivergingVotes: Hashable, Sendable {
 
 /// Everything the comparison shows. `other` is nil until the second
 /// deputy is chosen.
-public struct ComparePage: Hashable, Sendable {
+public struct ComparePage: Codable, Hashable, Sendable {
     public let first: CompareSide
     public let other: CompareSide?
     public let diverging: DivergingVotes?

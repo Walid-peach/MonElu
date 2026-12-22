@@ -46,6 +46,21 @@ struct LoadCacheTests {
         #expect(cache.value(for: "c", as: Int.self) == 3)
     }
 
+    @Test func anOlderValueNeverReplacesANewerOne() {
+        let cache = LoadCache()
+        let newer = Date(timeIntervalSinceNow: -10)
+        #expect(cache.store(2, for: "a", updatedAt: newer, releaseIDs: ["r2"]))
+        #expect(cache.store(1, for: "a", updatedAt: newer.addingTimeInterval(-1)) == false)
+        #expect(cache.entry(for: "a", as: Int.self)?.value == 2)
+        #expect(cache.entry(for: "a", as: Int.self)?.releaseIDs == ["r2"])
+    }
+
+    @Test func fetchStartsOnlyMoveForward() {
+        let first = LoadCache.fetchStart()
+        let second = LoadCache.fetchStart(now: first.addingTimeInterval(-60))
+        #expect(second > first)
+    }
+
     @Test func disabledItKeepsAndReturnsNothing() {
         let cache = LoadCache()
         cache.isEnabled = false

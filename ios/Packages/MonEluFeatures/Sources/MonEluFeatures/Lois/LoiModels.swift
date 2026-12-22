@@ -2,7 +2,7 @@ import Foundation
 import MonEluCore
 
 /// A bill's page as `GET /lois/{dossier_uid}` returns it (ADR-035).
-public struct Loi: Hashable, Sendable {
+public struct Loi: Codable, Hashable, Sendable {
     public let id: String
     public let title: String
     /// "Proposition de loi ordinaire".
@@ -42,7 +42,7 @@ public struct Loi: Hashable, Sendable {
 }
 
 /// One step of the parcours.
-public struct LoiActe: Identifiable, Hashable, Sendable {
+public struct LoiActe: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let parentID: String?
     public let depth: Int
@@ -78,7 +78,7 @@ public struct LoiActe: Identifiable, Hashable, Sendable {
 
 /// A scrutin on the bill: a headline one on the page, or an amendment or
 /// article vote on the amendments list.
-public struct LoiScrutin: Identifiable, Hashable, Sendable {
+public struct LoiScrutin: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let date: Date?
@@ -102,7 +102,7 @@ public struct LoiScrutin: Identifiable, Hashable, Sendable {
 }
 
 /// The next séance item on the agenda for this bill.
-public struct LoiNextSitting: Hashable, Sendable {
+public struct LoiNextSitting: Codable, Hashable, Sendable {
     public let start: Date
     /// "Suite de la discussion".
     public let pointType: String?
@@ -114,7 +114,7 @@ public struct LoiNextSitting: Hashable, Sendable {
 }
 
 /// Everything the bill page shows.
-public struct LoiPage: Hashable, Sendable {
+public struct LoiPage: Codable, Hashable, Sendable {
     public let loi: Loi
     public let nextSitting: LoiNextSitting?
 
@@ -125,7 +125,7 @@ public struct LoiPage: Hashable, Sendable {
 }
 
 /// The amendment and article scrutins of a bill, or of one acte.
-public struct LoiAmendements: Hashable, Sendable {
+public struct LoiAmendements: Codable, Hashable, Sendable {
     public let total: Int
     public let items: [LoiScrutin]
 

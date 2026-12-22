@@ -1,7 +1,8 @@
 import Foundation
+import MonEluCore
 
 /// A deputy as the list shows them.
-public struct DeputyItem: Identifiable, Hashable, Sendable {
+public struct DeputyItem: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
     /// The group's full name (`Rassemblement National`); nil for a deputy the
@@ -49,7 +50,7 @@ public struct DeputyItem: Identifiable, Hashable, Sendable {
 }
 
 /// One page of the deputy list.
-public struct DeputyPage: Sendable {
+public struct DeputyPage: Codable, Sendable {
     public let items: [DeputyItem]
     /// How many deputies match the query in all.
     public let total: Int
@@ -93,7 +94,7 @@ public struct DeputyQuery: Hashable, Sendable {
 }
 
 /// A deputy's identity and mandate.
-public struct DeputyProfile: Hashable, Sendable {
+public struct DeputyProfile: Codable, Hashable, Sendable {
     public let deputy: DeputyItem
     public let mandateStart: Date?
     /// Nil while the deputy holds the seat.
@@ -109,7 +110,7 @@ public struct DeputyProfile: Hashable, Sendable {
 /// A deputy's voting figures, exactly as `getScorecard` returns them. The
 /// rates are the API's, 0 to 1; the app never divides one count by another
 /// (ADR-019: `presence_rate`'s denominator is not even in the response).
-public struct DeputyScorecard: Hashable, Sendable {
+public struct DeputyScorecard: Codable, Hashable, Sendable {
     public let totalVotes: Int
     public let presenceRate: Double
     public let votesFor: Int
@@ -145,7 +146,7 @@ public struct DeputyScorecard: Hashable, Sendable {
 }
 
 /// A scrutin with the deputy's position on it.
-public struct DeputyVote: Identifiable, Hashable, Sendable {
+public struct DeputyVote: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let date: Date?
@@ -184,7 +185,7 @@ public struct DeputyVote: Identifiable, Hashable, Sendable {
 /// Everything a profile shows. The scorecard and recent votes are optional:
 /// the profile still opens when only those requests fail, as on the website,
 /// and it opens before they have arrived.
-public struct DeputyProfilePage: Hashable, Sendable {
+public struct DeputyProfilePage: Codable, Hashable, Sendable {
     public let profile: DeputyProfile
     public var scorecard: DeputyScorecard?
     public var recentVotes: [DeputyVote]?
@@ -201,8 +202,18 @@ public struct DeputyProfilePage: Hashable, Sendable {
     }
 }
 
+extension DeputyProfilePage: PageSections {
+    public var missingSections: [String] {
+        [
+            scorecard == nil ? "l'activité en séance" : nil,
+            alignment == nil ? "la fidélité au groupe" : nil,
+            recentVotes == nil ? "les votes récents" : nil,
+        ].compactMap { $0 }
+    }
+}
+
 /// How often a deputy votes with their group, as `getAlignment` computed it.
-public struct DeputyAlignment: Hashable, Sendable {
+public struct DeputyAlignment: Codable, Hashable, Sendable {
     /// 0 to 1, over the deputy's expressed positions.
     public let alignmentRate: Double
     public let dissidentVotes: Int
@@ -216,7 +227,7 @@ public struct DeputyAlignment: Hashable, Sendable {
 }
 
 /// A scrutin where the deputy voted against their group's majority.
-public struct DissidentVote: Identifiable, Hashable, Sendable {
+public struct DissidentVote: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let date: Date?
@@ -236,7 +247,7 @@ public struct DissidentVote: Identifiable, Hashable, Sendable {
 }
 
 /// The dissident votes: how many in all, and the latest.
-public struct DissidentVotes: Hashable, Sendable {
+public struct DissidentVotes: Codable, Hashable, Sendable {
     public let total: Int
     public let items: [DissidentVote]
 

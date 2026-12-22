@@ -37,7 +37,7 @@ public enum MonEluAPI {
             serverURL: baseURL,
             configuration: Configuration(dateTranscoder: APIDateTranscoder()),
             transport: transport,
-            middlewares: [retry]
+            middlewares: [ReleaseMiddleware(), retry]
         )
     }
 }

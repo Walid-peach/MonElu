@@ -2593,6 +2593,7 @@ V is MonÉlu's target architecture: the ten layer verdicts assembled as one desi
 1. **iOS (layer 1): a persistent page store.**
    Every public civic screen a reader opens stays readable offline for at least 7 days, dated, with missing sections named; an incomplete refresh never replaces a complete page.
    Chat, account and location screens are not stored.
+   Implemented by `PageStore` and `FallbackDiscovery` in the iPhone app (#778); `ios/CLAUDE.md` holds the rules.
 2. **Edge and domain (layer 2): MonÉlu's own domain on Cloudflare, with the proxy and a public edge cache as launch requirements.**
    Phase 3 put the proxy and the cache behind a trigger; phase 5 fired it twice (§17).
    They are turned on in this order: trusted client-address handling first, then an explicit allowlist of cacheable public responses, then the proxy and the edge cache, then a rehearsal of origin failure, stale serving and private-response isolation.

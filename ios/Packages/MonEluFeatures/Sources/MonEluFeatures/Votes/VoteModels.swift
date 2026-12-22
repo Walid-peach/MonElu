@@ -1,7 +1,7 @@
 import Foundation
 
 /// A scrutin as the list shows it.
-public struct VoteItem: Identifiable, Hashable, Sendable {
+public struct VoteItem: Codable, Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let date: Date?
@@ -36,7 +36,7 @@ public struct VoteItem: Identifiable, Hashable, Sendable {
 }
 
 /// One page of the vote list and the cursor for the next one.
-public struct VotePage: Sendable {
+public struct VotePage: Codable, Sendable {
     public let items: [VoteItem]
     public let nextCursor: String?
 
@@ -70,7 +70,7 @@ public struct VoteQuery: Hashable, Sendable {
 }
 
 /// One deputy's position on a scrutin.
-public struct DeputyPosition: Hashable, Sendable {
+public struct DeputyPosition: Codable, Hashable, Sendable {
     public let deputyID: String
     public let name: String
     /// The group's short label (`EPR`, `LFI`, …); nil for a non-inscrit.
@@ -88,7 +88,7 @@ public struct DeputyPosition: Hashable, Sendable {
 
 /// How much of the chamber took part in a scrutin (the API's
 /// `participation`, #627). Every figure is the API's; the app only shows it.
-public struct VoteTurnout: Hashable, Sendable {
+public struct VoteTurnout: Codable, Hashable, Sendable {
     /// Deputies with a recorded position, non-votants included.
     public let participants: Int
     /// Of which non-votants: present, no position taken.
@@ -119,7 +119,7 @@ public struct VoteTurnout: Hashable, Sendable {
 }
 
 /// One group's turnout: its participants over its members on the vote's date.
-public struct GroupTurnout: Hashable, Sendable {
+public struct GroupTurnout: Codable, Hashable, Sendable {
     /// The group's short label; nil for the non-inscrits.
     public let group: String?
     public let participants: Int
@@ -136,7 +136,7 @@ public struct GroupTurnout: Hashable, Sendable {
 }
 
 /// A scrutin's detail.
-public struct VoteDetail: Hashable, Sendable {
+public struct VoteDetail: Codable, Hashable, Sendable {
     public let item: VoteItem
     public let votesFor: Int?
     public let votesAgainst: Int?
@@ -228,7 +228,7 @@ public struct VoteDetail: Hashable, Sendable {
 }
 
 /// How one group split on a scrutin.
-public struct GroupPositions: Identifiable, Hashable, Sendable {
+public struct GroupPositions: Codable, Identifiable, Hashable, Sendable {
     public static let nonInscrit = "Non inscrit"
     /// Display order of the positions, matching `vote_positions.json`.
     public static let positionOrder = ["pour", "contre", "abstention", "nonVotant"]

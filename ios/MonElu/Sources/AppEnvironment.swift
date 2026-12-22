@@ -11,6 +11,16 @@ enum AppEnvironment {
         return url
     }
 
+    static var fallbackOrigins: [URL] {
+        let value = Bundle.main.object(forInfoDictionaryKey: "MonEluFallbackOrigins") as? String ?? ""
+        return value.split(whereSeparator: \.isWhitespace).compactMap { URL(string: String($0)) }
+    }
+
+    static var originDiscoveryURL: URL? {
+        let value = Bundle.main.object(forInfoDictionaryKey: "MonEluOriginDiscoveryURL") as? String ?? ""
+        return value.isEmpty ? nil : URL(string: value)
+    }
+
     /// `CFBundleShortVersionString`, compared against `min_ios_version`.
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

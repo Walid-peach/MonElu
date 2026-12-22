@@ -118,25 +118,52 @@ public struct FailureStateView: View {
 /// A one-line notice above content that is still shown after a failed
 /// refresh, so the reader knows it may be out of date.
 public struct RefreshFailureBanner: View {
-    let failure: LoadFailure
+    let failure: LoadFailure?
+    let updatedAt: Date?
+    let missingSections: [String]
 
-    public init(failure: LoadFailure) {
+    public init(failure: LoadFailure?, updatedAt: Date? = nil, missingSections: [String] = []) {
         self.failure = failure
+        self.updatedAt = updatedAt
+        self.missingSections = missingSections
+    }
+
+    public static func isShown(failure: LoadFailure?, missingSections: [String]) -> Bool {
+        failure != nil || !missingSections.isEmpty
+    }
+
+    var failureText: String? {
+        guard let failure else { return nil }
+        switch (failure, updatedAt) {
+        case (.offline, let date?): return "Hors connexion : page du \(MonEluFormat.moment(date))."
+        case (.server, let date?): return "Mise à jour impossible : page du \(MonEluFormat.moment(date))."
+        case (.offline, nil): return "Hors connexion : ces données peuvent dater."
+        case (.server, nil): return "Mise à jour impossible : ces données peuvent dater."
+        }
+    }
+
+    var missingText: String? {
+        guard !missingSections.isEmpty else { return nil }
+        return "Indisponible pour l'instant : \(missingSections.joined(separator: ", "))."
     }
 
     public var body: some View {
-        Label(
-            failure == .offline
-                ? "Hors connexion : ces données peuvent dater."
-                : "Mise à jour impossible : ces données peuvent dater.",
-            systemImage: failure == .offline ? "wifi.slash" : "exclamationmark.triangle"
-        )
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            if let failureText {
+                Label(failureText, systemImage: failure == .offline ? "wifi.slash" : "exclamationmark.triangle")
+            }
+            if let missingText {
+                Label(missingText, systemImage: "square.dashed")
+            }
+        }
         .font(.footnote.weight(.medium))
         .foregroundStyle(Palette.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.trackBackground)
-        .accessibilityIdentifier("state.refresh-failed")
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(failure == nil ? "state.page-incomplete" : "state.refresh-failed")
     }
 }

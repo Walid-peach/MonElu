@@ -180,6 +180,17 @@ struct ComponentSnapshotTests {
         check(RefreshFailureBanner(failure: .offline), variant)
     }
 
+    @Test(arguments: variants)
+    func storedPageBanner(_ variant: Variant) {
+        check(
+            RefreshFailureBanner(
+                failure: .offline, updatedAt: Date(timeIntervalSince1970: 1_797_599_400),
+                missingSections: ["alignement", "votes récents"]
+            ),
+            variant
+        )
+    }
+
     /// Initials only: a snapshot never reaches the network, which is also
     /// what a missing or failing photo shows.
     @Test(arguments: variants)

@@ -55,6 +55,8 @@ let project = Project(
                 "CFBundleShortVersionString": "$(MARKETING_VERSION)",
                 "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
                 "MonEluAPIBaseURL": "$(MONELU_API_BASE_URL)",
+                "MonEluFallbackOrigins": "$(MONELU_FALLBACK_ORIGINS)",
+                "MonEluOriginDiscoveryURL": "$(MONELU_ORIGIN_DISCOVERY_URL)",
                 "UILaunchScreen": [:],
                 // monelu://deputes/<id> and monelu://votes/<id> open a screen
                 // (AppRoute); universal links will reuse the same parser.

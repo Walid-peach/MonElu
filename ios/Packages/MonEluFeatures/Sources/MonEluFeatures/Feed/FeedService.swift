@@ -4,7 +4,7 @@ import MonEluCore
 
 /// Accueil's two tabs (ADR-042 §4): what the user follows, or the week's
 /// headline business at the Assembly.
-public enum FeedTab: String, CaseIterable, Hashable, Sendable {
+public enum FeedTab: String, Codable, CaseIterable, Hashable, Sendable {
     case pourVous = "pour_vous"
     case assemblee
 
@@ -42,7 +42,7 @@ public struct FeedQuery: Hashable, Sendable {
 }
 
 /// One followed deputy's position on a scrutin, as the API returned it.
-public struct FeedDeputyPosition: Hashable, Sendable {
+public struct FeedDeputyPosition: Codable, Hashable, Sendable {
     public let deputyID: String
     /// `pour`, `contre`, `abstention` or `nonVotant`.
     public let position: String
@@ -54,7 +54,7 @@ public struct FeedDeputyPosition: Hashable, Sendable {
 }
 
 /// One scrutin card, everything it shows as the API computed it.
-public struct FeedScrutinCard: Hashable, Sendable, Identifiable {
+public struct FeedScrutinCard: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let date: Date?
     /// `ensemble`, `motion`, `amendement`, `article` or `autre`.
@@ -101,7 +101,7 @@ public struct FeedScrutinCard: Hashable, Sendable, Identifiable {
 }
 
 /// One followed deputy's other positions of the week, as the API counted them.
-public struct FeedRollup: Hashable, Sendable {
+public struct FeedRollup: Codable, Hashable, Sendable {
     /// The deputy these votes belong to; one roll-up per followed deputy.
     public let deputyID: String?
     /// Votes cast (pour, contre, abstention) that earned no card.
@@ -123,7 +123,7 @@ public struct FeedRollup: Hashable, Sendable {
 }
 
 /// One entry of the feed, in the order the API returned it.
-public enum FeedEntry: Hashable, Sendable, Identifiable {
+public enum FeedEntry: Codable, Hashable, Sendable, Identifiable {
     case scrutin(FeedScrutinCard)
     case agenda(AgendaEntry)
     case rollup(FeedRollup)
@@ -138,7 +138,7 @@ public enum FeedEntry: Hashable, Sendable, Identifiable {
 }
 
 /// One week of the feed.
-public struct FeedPage: Hashable, Sendable {
+public struct FeedPage: Codable, Hashable, Sendable {
     /// The Monday and Sunday of the week shown, `YYYY-MM-DD`.
     public let weekStart: String
     public let weekEnd: String
@@ -161,7 +161,7 @@ public struct FeedPage: Hashable, Sendable {
 }
 
 /// One followed deputy's positions over the week, as the API counted them.
-public struct FeedWeekDeputy: Hashable, Sendable {
+public struct FeedWeekDeputy: Codable, Hashable, Sendable {
     public let deputyID: String
     /// pour + contre + abstention: the votes actually cast.
     public let cast: Int
@@ -182,7 +182,7 @@ public struct FeedWeekDeputy: Hashable, Sendable {
 }
 
 /// The recap card's week (#566): `GET /feed/week`, counted by the API.
-public struct FeedWeek: Hashable, Sendable {
+public struct FeedWeek: Codable, Hashable, Sendable {
     public let weekStart: String
     public let weekEnd: String
     /// True when the current week had no scrutin and an earlier one is counted.
