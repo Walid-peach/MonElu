@@ -61,7 +61,7 @@ Full interactive reference at `/docs`; the raw spec agents and generated clients
 Every route carries a summary and a description written for that reader - what it returns, in what units, and the domain caveat that applies (MON-260).
 Each operationId is the handler's name in camelCase (`listDeputies`, `getVote`), so generated clients get readable method names; renaming a handler is therefore an API change (ADR-041 §5).
 Successful anonymous `GET` responses on the routes allowlisted in `api/cache_headers.py` carry `Cache-Control: public, max-age=300, s-maxage=3600, stale-if-error=604800` and a `Cache-Tag` for purging; every other response is `private, no-store`.
-A request with a cookie, an `Authorization` header or an `X-API-Key` is never answered public, and neither are `/account/*`, `/keys/*`, `/health`, `/search`, `/verify`, writes and errors.
+A request with a cookie, an `Authorization` header or an `X-API-Key` is never answered public, and neither are `/account/*`, `/keys/*`, `/health`, `/health/freshness`, `/search`, `/verify`, writes and errors.
 Rate limits are per minute (column *rpm*); *shared* marks the public reads, which spend one bucket together - see [Rate Limiting](#rate-limiting).
 
 ### Core data
@@ -70,6 +70,7 @@ Rate limits are per minute (column *rpm*); *shared* marks the public reads, whic
 |--------|----------|-----|-------------|
 | GET | `/` | - | Redirects to the Next.js frontend |
 | GET | `/health` | - | API status, live record counts, last ingestion, dbt mart row counts, RAG staging-table orphan check, cached Groq key and model probe |
+| GET | `/health/freshness` | - | The external checker's three freshness signals: last finished run, last publication, latest vote; 503 when one is stale (see [`docs/monitoring.md`](docs/monitoring.md)) |
 | GET | `/deputies` | 1200 shared | List deputies (`search`, `department`, `party`, `active` filters) |
 | GET | `/deputies/stats` | 1200 shared | Aggregate counts by party, department, mandate status |
 | GET | `/deputies/{id}` | 1200 shared | Deputy profile |

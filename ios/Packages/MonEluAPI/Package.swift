@@ -9,7 +9,6 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../MonEluCore"),
-        .package(url: "https://github.com/apple/swift-openapi-generator", exact: "1.13.1"),
         .package(url: "https://github.com/apple/swift-openapi-runtime", exact: "1.12.2"),
         .package(url: "https://github.com/apple/swift-openapi-urlsession", exact: "1.3.1"),
     ],
@@ -21,9 +20,7 @@ let package = Package(
                 .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),
                 .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
             ],
-            plugins: [
-                .plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator"),
-            ]
+            exclude: ["openapi.json", "openapi-generator-config.yaml"]
         ),
         .testTarget(
             name: "MonEluAPITests",

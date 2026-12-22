@@ -2260,7 +2260,7 @@ Agents read comments as instructions and copy their patterns, so an excuse sprea
 
 1. **No comments in code.**
    Python, Swift, TypeScript, JavaScript, CSS, SQL, YAML, shell, TOML and the Makefile carry none.
-   Directives that a tool reads are not comments and stay (`noqa`, `type: ignore`, `pragma: allowlist secret`, `eslint-disable`, `@ts-expect-error`, `swiftlint:`, dbt `depends_on:`, shebangs).
+   Directives that a tool reads are not comments and stay (`noqa`, `type: ignore`, `pragma: allowlist secret`, `eslint-disable`, `@ts-expect-error`, `swiftlint:`, `swift-tools-version:`, dbt `depends_on:`, shebangs).
    Python docstrings are not comments: route docstrings are the OpenAPI manual (MON-260), and a module or function docstring stays the place to say what something is for.
 2. **Each kind has one fate.**
    A tautology or a stale comment is deleted.
@@ -2303,6 +2303,8 @@ Each entry names the symbol, so a grep for it lands here.
 **`api/main.py`**
 - Sentry (MON-99) no-ops when `SENTRY_DSN` is unset, so the integration is safe to ship before the project exists.
 - `_SENTRY_PRIVATE_REQUEST_KEYS`: a request body can hold a question, a claim, quiz answers or a location (ADR-047 §3), and a query string the followed deputies and themes (`GET /feed`); the SDK reads no bodies or frame locals, and the hook removes what an integration still attached, so an event carries the method and path only (#716).
+- `_drop_private_span_attributes`: sentry-sdk 3.x sends traces as streamed spans, which never pass through `before_send`, and has no `before_send_transaction`; `before_send_span` cannot drop a span, so the hook removes the query, body, cookie, client address and user attributes and cuts the query off every URL attribute.
+- `_SENTRY_IP_HEADER_TERMS` are the terms sentry-sdk 2.x itself denylisted for `send_default_pii=False`, so `X-Forwarded-For`, `X-Real-IP` and the like stay out of a request's headers after the 3.x move.
 - `_DropQueryString` relies on uvicorn's access-log record args being the 5-tuple `(client_addr, method, full_path, http_version, status)`; anything else is passed through untouched.
 - The lifespan opens no account connection at startup (`init_account_pool()`), and warms the SQL router pool.
 - `API_DESCRIPTION` is written for the model that reads `/openapi.json` (MON-260): it states the data horizon, `nonVotant` versus `abstention`, what `presence_rate` counts and the offset ceiling, rather than trusting each endpoint to.
@@ -2314,6 +2316,8 @@ Each entry names the symbol, so a grep for it lands here.
 - `rag_staging_chunks` is non-null only while a rebuild runs or after one was killed (MON-256), so an orphan is not mistaken for organic growth.
 - `status` ignores `dbt_marts` (absent on every fresh deploy) and a Groq `unknown` (an inconclusive probe, GH #385), so neither trips Railway's health check.
 - `GZipMiddleware(minimum_size=1000)` is the outermost middleware (#775), so it compresses what the cache-header and CORS middlewares produced and adds `Vary: Accept-Encoding`; a response under 1 KB is not worth the CPU.
+- `VersionPrefixMiddleware` sits just inside it (#791): it rewrites `/v1<path>` to `<path>` rather than mounting every router twice, so the limiter, the cache-header allowlist and API key usage see one path per route, the OpenAPI document keeps one operation per operationId, and a router added later is versioned with no extra line.
+  A redirect it answers to a `/v1` request, such as the trailing-slash redirect, gets the prefix back in its `Location` when it points at the same host, so a client is never sent out of `/v1`.
 - `_database_busy_handler` answers `DatabaseBusy` with 503 and `Retry-After` (#775), never the catch-all 500; a write route that turns its own failures into 500 re-raises `DatabaseBusy` first.
 
 **`api/db.py`**
@@ -2711,6 +2715,91 @@ The rest of ADR-029 (donations first, the manual supporter tier, grants) stands;
 - F becomes the next step after launch if a measured outage refuses first-time readers during a parliamentary event.
 - A failed gate reopens only the layer it names; layer 9 falls back to Next.js on Railway if no way under the file limit meets gate 4's criteria.
 - The product strategy changes (Vision B, 2026-12-15), the reader target changes, or a phase 1 fact is shown wrong.
+
+---
+
+## ADR-055 - The iOS workflow builds before it boots the Simulator, without a cache, from a committed API client, and leaves API-only PRs to the snapshot (#756)
+
+**Status:** Accepted, 2026-12-21.
+
+### Context
+
+From 2026-12-18 to 2026-12-20 every `ios.yml` run was cancelled: 30 runs in a row, on six open PRs and on `master`.
+Four causes compounded.
+
+- **The runner image regressed.**
+  The `xcode-27` image rolled out on 2026-12-17 (`20261216.0451.1`, which added Xcode 27.3 RC) keeps a 3-core runner at a load average above 400 for as long as an iOS Simulator is booted, and Swift compiles about ten times slower meanwhile (actions/runner-images#15553, open, reproduced by other public repositories since 2026-12-17).
+  `ios.yml` booted the Simulator in its first steps, so every compile ran on an overloaded machine.
+  No file under `ios/` other than documentation changed between the last green run on 2026-12-05 and the first failure.
+
+- **The build cache had become the slowest step.**
+  Its key hashes only the package manifests, which had not changed since 2026-09-30, so every job got an exact hit and `actions/cache` never saved again.
+  The cache was a 1,966 MB copy of September's build folders.
+  Restoring it took 4 to 5 minutes on 2026-10-01, 7 minutes on 2026-12-05 (run 47575891986), and 20 to 45 minutes on 2026-12-20 (runs 50538664417, 50545180173, 50584152333), where it hit the 45-minute job timeout before any test ran.
+- **A cold build mostly compiled the code generator, several times per job.**
+  `MonEluAPI` ran Swift OpenAPI Generator as a build plugin, so every build folder that depended on it compiled the generator's own toolchain (`_OpenAPIGeneratorCore`, OpenAPIKit, ArgumentParser, Yams, Algorithms, swift-collections) before it could turn the same `openapi.json` into the same Swift code.
+  `ios.sh` keeps one build folder per package (#469), so `test (app)` paid it for the app and for MonEluFeatures, and `test (packages)` for MonEluAPI.
+  Measured on a 10-core Mac with Xcode 27.3, a cold `MonEluAPI` build compiled for 231 CPU-seconds (48 s wall) into a 1.5 GB folder; the runner has a few slow cores.
+  Run 50691497118, with the cache removed and the plugin kept, timed out at 45 minutes in all three jobs, still building.
+- **API-only PRs filled the macOS queue.**
+  `api/**` was in the trigger list because the app's client is generated from the API's spec, so each API PR started three `xcode-27` jobs.
+  Six of the seven PRs blocked on 2026-12-19 changed only the API.
+  macOS jobs share one concurrency limit across the account, so their jobs queued for one to three hours before they started.
+  The concurrency group `ios-${{ github.ref }}` cancels a superseded run on the same branch only, by design: one PR's push must not cancel another PR's run.
+
+The app reads the API's contract only through the committed snapshot `ios/Packages/MonEluAPI/Sources/MonEluAPI/openapi.json` (ADR-041 §4).
+`tests/unit/test_openapi_snapshot.py` runs in `ci.yml` on every API PR and fails when the API's spec and that snapshot differ.
+An API PR that changes what the app compiles against therefore has to change a file under `ios/`, and that change triggers `ios.yml`.
+An API PR that leaves the snapshot alone changes nothing the app builds, and its runtime behavior against production was never tested here: `smoke` already skipped API-only PRs.
+
+### Decision
+
+1. **Build before booting.**
+   The workflow only creates the Simulator; `ios.sh test` builds every target with `build-for-testing`, then boots the Simulator, then runs `test-without-building`, and `ios.sh build` already built before `install_app` boots it.
+   `test_ios_ci_paths.py` pins that order.
+   The test shards then passed in 14 and 16 minutes (run 50711421795), but `smoke` drives the booted Simulator through Maestro, whose first call to the device waited five minutes and failed.
+   A separate boot step for `smoke` then timed out in its own ten minutes (run 50715158004), and `test (app)` passed in 14 minutes in one run and hit its step timeout in the next: on this image booting a new Simulator is itself what loads the runner.
+   So `ensure_booted` in `ios.sh`, where every job boots, stops the Siri, Tips and speech services that the issue and `launchctl list` show crash-looping as soon as the Simulator is up, and in CI it logs the load and the busiest processes every 30 seconds while the boot runs, so a slow boot leaves evidence.
+   That log showed the load reaching 100 to 150 for about five minutes while the Simulator boots (run 50724491325), and Maestro gave up on its driver after three minutes inside that window.
+   So `smoke` gives Maestro's driver ten minutes to start (`MAESTRO_DRIVER_STARTUP_TIMEOUT`).
+   A wait in `ensure_booted` for the load to settle was tried and dropped: in run 50734120453 the load stayed between 390 and 630 after the boot, and a 20-second sleep took minutes, as the upstream issue reports for this image.
+   In CI `ensure_booted` instead turns off Spotlight indexing and the host's crash reporter and spindump before the boot, and logs the process count, the most numerous processes and the Simulator's services exiting non-zero, so the next slow run shows what multiplies.
+   Every job shuts its Simulator down as soon as its long step ends, before the uploads: with it still booted the uploads took up to eight minutes and the job's own timeout then discarded its log (runs 50704643041 and 50727705700).
+2. **The generated client is committed, not built by a plugin.**
+   `make ios-api` (`ios/scripts/generate-api.sh`) builds Swift OpenAPI Generator 1.13.1 from `ios/Tools/OpenAPIGenerator`, a package of its own outside the app's graph, runs it on the snapshot with the existing config, strips its comment lines (ADR-050, as the website's generated types drop annotations) and writes `Packages/MonEluAPI/Sources/MonEluAPI/Generated/`.
+   `MonEluAPI` no longer depends on the generator, so the app's package graph loses OpenAPIKit, ArgumentParser, Yams, Algorithms and swift-numerics, and `ios.sh` no longer needs `-skipPackagePluginValidation`.
+   The same cold `MonEluAPI` build now compiles for 101 CPU-seconds (19 s wall) into 465 MB; the full `make ios-test` from an empty build folder takes 251 s on the same Mac.
+3. **A Linux job keeps it honest.**
+   `ios.yml`'s `client` job runs `generate-api.sh --check` in the `swift:6.1` image on `ubuntu-latest` and fails when `Generated/` differs from what the snapshot generates, so a refreshed snapshot without `make ios-api` fails CI without using a macOS runner.
+4. **`ios.yml` no longer triggers on `api/**`.**
+   Its paths are `ios/**`, `data/reference/**` and the workflow itself, pinned by `tests/unit/test_ios_ci_paths.py`, which also pins the drift test that makes this safe.
+5. **No build cache.**
+   Every Xcode job builds from scratch; `test_ios_ci_paths.py` fails if a job uses `actions/cache`.
+   A refreshed cache would still move hundreds of megabytes through a download measured between 5 and 45 minutes on this image.
+6. **The `changes` job goes.**
+   With `api/**` out of the trigger list, every run touches the app, so `smoke` runs on every run.
+7. **The shape and the timeouts stay:** two test shards and `smoke` in parallel, 45 minutes each, so a hung Simulator fails before it holds a runner for long.
+   Their long step times out at 33 minutes and the Simulator is shut down after it, so the job ends on its own terms and uploads its log and artifacts; a job cut off by its own timeout keeps neither.
+8. **On a PR, a failed Xcode job does not fail the run while actions/runner-images#15553 is open.**
+   With every change above, each job passed inside its timeout at least once, but in seven runs (50711421795 to 50740541853) the four jobs never all passed together: once a Simulator boots, the load stays between 365 and 630 and a job passes or times out by luck.
+   A private repository is reported unaffected, but its macOS minutes are paid, and no paid runner or service is an option.
+   So `test` and `smoke` carry `continue-on-error` on `pull_request` events: their results still show on the PR and their logs and artifacts are still uploaded, but a job that fails does not turn the run red, and the reviewer reads it.
+   This does not cover a job that reaches its own 45-minute limit: GitHub then marks the whole run cancelled (run 50766772943, where `test (app)` hung past its 33-minute step limit), so a PR's run can still end cancelled because of the runner.
+   The Linux `client` job stays a hard gate, and on a push to `master` and a manual run every job fails the run as before.
+   `test_ios_ci_paths.py` pins both halves.
+
+### Consequences
+
+- An API PR runs `ci.yml` only and does not wait on macOS runners; one that refreshes the snapshot also runs `make ios-api`, which the drift test's message and `ios/CLAUDE.md` say.
+- About 650 KB of generated Swift is committed, marked `linguist-generated` so reviews collapse it; its diff shows what an API change does to the app's client.
+- The measured CI timings of every run are recorded on #756 and PR #824; no run had all four jobs green before decision 8.
+- While decision 8 holds, a PR that breaks the app can show a green run, and `master`'s run can fail because of the runner alone: the reviewer opens the Xcode jobs, and `make ios-test` on a Mac is the reliable check before merging an iOS change.
+- #756 stays open: iOS CI does not yet finish reliably inside its timeout.
+- If the snapshot drift test is ever removed or moved out of `ci.yml`, `api/**` has to come back into `ios.yml`'s paths.
+
+### Would reopen this
+
+actions/runner-images#15553 is fixed (booting first would again cost nothing, but building first stays harmless, and decision 8's `continue-on-error` goes), a job's build and test step goes over 30 minutes without the cache, the `xcode-27` image's cache download is measured under 2 minutes for a build folder, the generator gains a step that cannot run outside a build, or the app starts reading anything from the API that is not in the snapshot.
 
 ---
 

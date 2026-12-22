@@ -9,6 +9,7 @@ import threading
 import time
 import traceback
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import psycopg2.errors
 import sentry_sdk
@@ -54,15 +55,54 @@ def _drop_private_request_data(event, _hint):
     return event
 
 
+_SENTRY_PRIVATE_SPAN_ATTRIBUTES = (
+    "http.query",
+    "url.query",
+    "http.fragment",
+    "url.fragment",
+    "http.request.body.data",
+    "client.address",
+)
+_SENTRY_PRIVATE_SPAN_PREFIXES = ("user.", "http.request.header.cookie")
+_SENTRY_URL_ATTRIBUTES = ("url.full", "http.url")
+
+
+def _drop_private_span_attributes(span, _hint):
+    attributes = span.get("attributes")
+    if not attributes:
+        return span
+    for key in list(attributes):
+        if key in _SENTRY_PRIVATE_SPAN_ATTRIBUTES or key.startswith(_SENTRY_PRIVATE_SPAN_PREFIXES):
+            del attributes[key]
+    for key in _SENTRY_URL_ATTRIBUTES:
+        if isinstance(attributes.get(key), str):
+            attributes[key] = attributes[key].split("?", 1)[0].split("#", 1)[0]
+    return span
+
+
+_SENTRY_IP_HEADER_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
+
+
 sentry_sdk.init(
     dsn=os.getenv("SENTRY_DSN"),
     environment=os.getenv("SENTRY_ENVIRONMENT", "production"),
     traces_sample_rate=_traces_sample_rate(),
     max_request_body_size="never",
-    include_local_variables=False,
-    send_default_pii=False,
+    data_collection={
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "denylist", "terms": _SENTRY_IP_HEADER_TERMS}},
+        "http_bodies": [],
+        "url_query_params": {"mode": "off"},
+        "graphql": {"document": False, "variables": False},
+        "gen_ai": {"inputs": False, "outputs": False},
+        "mcp": {"inputs": False, "outputs": False},
+        "database_query_data": False,
+        "queues": False,
+        "stack_frame_variables": False,
+    },
     before_send=_drop_private_request_data,
-    before_send_transaction=_drop_private_request_data,
+    before_send_span=_drop_private_span_attributes,
 )
 
 
@@ -96,7 +136,7 @@ _warn_if_placeholder("DATABASE_URL", os.getenv("DATABASE_URL"), context="the API
 
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
-from api import groq_health  # noqa: E402
+from api import freshness, groq_health  # noqa: E402
 from api.auth import API_KEY_HEADER, record_usage, resolve_api_key  # noqa: E402
 from api.cache_headers import PRIVATE_NO_STORE, add_cache_control  # noqa: E402
 from api.client_address import TrustedClientMiddleware  # noqa: E402
@@ -111,6 +151,7 @@ from api.db import (  # noqa: E402
 )
 from api.limiter import limiter  # noqa: E402
 from api.route_templates import route_template  # noqa: E402
+from api.versioning import VersionPrefixMiddleware  # noqa: E402
 from rag.chain.sql_router import warm_pool as _warm_sql_pool  # noqa: E402
 
 
@@ -162,6 +203,10 @@ For participation in the votes that matter most politically, prefer
 `/themes/{slug}`). To walk past that ceiling on `/votes`, page with the opaque
 `next_cursor` returned by each response (`?before=<cursor>`), which has no depth
 limit; `/deputies` has no cursor, but 577 seats fit inside the ceiling anyway.
+
+**Versioned paths.** Every route below also answers under `/v1`, identically
+(`/v1/deputies` is `/deputies`); `/health`, `/docs`, `/redoc` and
+`/openapi.json` stay unversioned.
 
 **Rates are 0-1 floats, not percentages.** `0.87` means 87%.
 
@@ -417,6 +462,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_middleware(VersionPrefixMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from api.routers import (  # noqa: E402
@@ -620,3 +666,33 @@ def health() -> JSONResponse:
         )
 
     return JSONResponse(content=body, status_code=200 if all_ok else 207)
+
+
+@app.get(
+    "/health/freshness",
+    tags=["Health"],
+    summary="Three freshness signals for the external checker",
+)
+def health_freshness() -> JSONResponse:
+    """Whether the pipeline, the publication and the parliamentary record are current.
+
+    The external checker (ADR-054 layer 10) reads this address. `signals` holds
+    `pipeline_run` (the last finished ingestion run), `publication` (the last
+    approved publication) and `latest_vote` (the latest scrutin). Each carries
+    its `status`, the `source` it was read from, its moment `at`, the oldest
+    moment it accepts (`required_since`) and its `threshold` in words.
+
+    A signal is `ok`, `stale` (older than its threshold), `missing` (no row to
+    read) or, for `latest_vote` only, `recess` (stale during the summer break,
+    which is expected). Returns 200 when every signal is `ok` or `recess`, 503
+    with `status: stale` otherwise, and 503 with `status: unavailable` when the
+    database cannot be read. It is never cached and carries no personal data.
+    """
+    try:
+        with get_conn() as conn:
+            moments = freshness.read_moments(conn)
+    except Exception as exc:
+        logger.error("Freshness check DB error: %s", exc)
+        return JSONResponse(content={"status": "unavailable", "signals": None}, status_code=503)
+    body = freshness.evaluate(moments, datetime.now(UTC))
+    return JSONResponse(content=body, status_code=200 if body["status"] == freshness.OK else 503)

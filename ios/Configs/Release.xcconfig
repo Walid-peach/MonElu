@@ -1,0 +1,4 @@
+MONELU_API_BASE_URL =
+MONELU_REQUIRE_PUBLIC_ORIGIN = YES
+
+#include "App.xcconfig"

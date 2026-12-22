@@ -1,6 +1,6 @@
-# Swift OpenAPI Generator build plugin (ADR-041 §4, #448). The spec next to
-# this file is a committed snapshot written by scripts/export_openapi.py;
-# never edit it or the generated code by hand.
+# Read by `make ios-api` (ADR-041 §4, ADR-055), which writes Generated/ from
+# the snapshot next to this file (scripts/export_openapi.py writes it); never
+# edit either by hand.
 generate:
   - types
   - client
