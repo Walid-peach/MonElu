@@ -149,6 +149,7 @@ NEVER_CACHED_ROUTES: dict[str, str] = {
     "/account/me": "per-account",
     "/account/preferences": "per-account",
     "/health": "live state; a cached copy would hide an outage",
+    "/health/freshness": "live state; a copy older than a threshold would hide a stale signal",
     "/keys/usage": "per-key",
     "/quiz/share/{share_id}": "one reader's shared result, reachable only by its link",
     "/search/share/{share_id}": "a chat answer (VISION.md): /search is never cached",

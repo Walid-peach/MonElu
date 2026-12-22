@@ -2,8 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { LegalPageLayout, LegalSection } from '@/components/LegalPageLayout'
 import { SITE_URL, canonicalUrl } from '@/lib/site'
-
-const API_BASE = 'https://monelu-production.up.railway.app'
+import { API_BASE, API_DOCS_URL, API_OPENAPI_URL } from '@/config/api'
 
 export const metadata: Metadata = {
   title: 'Développeurs - MonÉlu',
@@ -34,15 +33,15 @@ export default function DeveloppeursPage() {
         </p>
         <ul style={{ fontSize: '15px', lineHeight: 1.85, color: 'var(--dp-text-secondary)', margin: '0 0 10px', paddingLeft: '20px' }}>
           <li>
-            <a href={`${API_BASE}/openapi.json`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--dp-text)', fontWeight: 600 }}>
-              {API_BASE}/openapi.json
+            <a href={API_OPENAPI_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--dp-text)', fontWeight: 600 }}>
+              {API_OPENAPI_URL}
             </a>
             {' '}- la spécification OpenAPI brute. C&apos;est le format à donner à un agent, à un client
             généré, ou à un pont MCP.
           </li>
           <li>
-            <a href={`${API_BASE}/docs`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--dp-text)', fontWeight: 600 }}>
-              {API_BASE}/docs
+            <a href={API_DOCS_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--dp-text)', fontWeight: 600 }}>
+              {API_DOCS_URL}
             </a>
             {' '}- la même spécification, en documentation interactive (Swagger UI), pour explorer à la main.
           </li>

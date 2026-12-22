@@ -47,6 +47,7 @@ def test_swift_skips_strings_and_nests_block_comments():
         '"""\n// inside a multi-line string\n"""\n'
         "/* outer /* inner */ still outer */\n"
         "// swiftlint:disable:next force_unwrapping\n"
+        "// swift-tools-version: 6.0\n"
     )
     found = comments.c_like_comments("m.swift", source, nested=True, line_comments=True)
     assert texts(found) == ["// trailing", "/* outer /* inner */ still outer */"]

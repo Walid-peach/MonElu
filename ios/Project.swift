@@ -11,6 +11,23 @@ let swiftSettings: SettingsDictionary = [
     "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
 ]
 
+let checkAPIOrigin = """
+[ "${MONELU_REQUIRE_PUBLIC_ORIGIN:-NO}" = "YES" ] || exit 0
+origin="${MONELU_API_BASE_URL:-}"
+case "$origin" in
+    "")
+        echo "error: MONELU_API_BASE_URL is empty for $CONFIGURATION: set the public API origin in ios/Configs/Release.xcconfig (#791, #419)."
+        exit 1 ;;
+    *railway.app*)
+        echo "error: a $CONFIGURATION build must not call a Railway host ($origin): a public App Store build talks to the API's own hostname (rule 26)."
+        exit 1 ;;
+    https://*) exit 0 ;;
+    *)
+        echo "error: MONELU_API_BASE_URL must be an https origin, got $origin."
+        exit 1 ;;
+esac
+"""
+
 let project = Project(
     name: "MonElu",
     options: .options(
@@ -21,8 +38,8 @@ let project = Project(
     settings: .settings(
         base: swiftSettings,
         configurations: [
-            .debug(name: .debug, xcconfig: "Configs/App.xcconfig"),
-            .release(name: .release, xcconfig: "Configs/App.xcconfig"),
+            .debug(name: .debug, xcconfig: "Configs/Debug.xcconfig"),
+            .release(name: .release, xcconfig: "Configs/Release.xcconfig"),
         ]
     ),
     targets: [
@@ -56,6 +73,13 @@ let project = Project(
             ]),
             sources: ["MonElu/Sources/**"],
             resources: ["MonElu/Resources/**"],
+            scripts: [
+                .pre(
+                    script: checkAPIOrigin,
+                    name: "Check the API origin",
+                    basedOnDependencyAnalysis: false
+                ),
+            ],
             dependencies: packageNames.map { .package(product: $0) },
             settings: .settings(base: [
                 "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",

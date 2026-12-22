@@ -1,13 +1,13 @@
 import Foundation
 
-/// Values the build settings put in Info.plist (`Configs/App.xcconfig`).
+/// Values the build settings put in Info.plist (`Configs/Debug.xcconfig`, `Configs/Release.xcconfig`).
 enum AppEnvironment {
     /// The API the app talks to. Set per build in the xcconfig, never in code:
     /// a public App Store build must not carry a Railway hostname (ADR-041 §5).
     static var apiBaseURL: URL {
         guard let value = Bundle.main.object(forInfoDictionaryKey: "MonEluAPIBaseURL") as? String,
               let url = URL(string: value)
-        else { preconditionFailure("MonEluAPIBaseURL is missing from Info.plist; see Configs/App.xcconfig") }
+        else { preconditionFailure("MonEluAPIBaseURL is missing from Info.plist; see Configs/Debug.xcconfig and Configs/Release.xcconfig") }
         return url
     }
 
