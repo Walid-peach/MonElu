@@ -5092,574 +5092,6 @@ public enum Operations {
             }
         }
     }
-    public enum ListFollowedDeputies {
-        public static let id: Swift.String = "listFollowedDeputies"
-        public struct Input: Sendable, Hashable {
-            public struct Headers: Sendable, Hashable {
-                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListFollowedDeputies.AcceptableContentType>]
-                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListFollowedDeputies.AcceptableContentType>] = .defaultValues()) {
-                    self.accept = accept
-                }
-            }
-            public var headers: Operations.ListFollowedDeputies.Input.Headers
-            public init(headers: Operations.ListFollowedDeputies.Input.Headers = .init()) {
-                self.headers = headers
-            }
-        }
-        @frozen public enum Output: Sendable, Hashable {
-            public struct Ok: Sendable, Hashable {
-                @frozen public enum Body: Sendable, Hashable {
-                    case json([Components.Schemas.AccountFollowedDeputy])
-                    public var json: [Components.Schemas.AccountFollowedDeputy] {
-                        get throws {
-                            switch self {
-                            case let .json(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                public var body: Operations.ListFollowedDeputies.Output.Ok.Body
-                public init(body: Operations.ListFollowedDeputies.Output.Ok.Body) {
-                    self.body = body
-                }
-            }
-            case ok(Operations.ListFollowedDeputies.Output.Ok)
-            public var ok: Operations.ListFollowedDeputies.Output.Ok {
-                get throws {
-                    switch self {
-                    case let .ok(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "ok",
-                            response: self
-                        )
-                    }
-                }
-            }
-            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
-        }
-        @frozen public enum AcceptableContentType: AcceptableProtocol {
-            case json
-            case other(Swift.String)
-            public init?(rawValue: Swift.String) {
-                switch rawValue.lowercased() {
-                case "application/json":
-                    self = .json
-                default:
-                    self = .other(rawValue)
-                }
-            }
-            public var rawValue: Swift.String {
-                switch self {
-                case let .other(string):
-                    return string
-                case .json:
-                    return "application/json"
-                }
-            }
-            public static var allCases: [Self] {
-                [
-                    .json
-                ]
-            }
-        }
-    }
-    public enum FollowDeputy {
-        public static let id: Swift.String = "followDeputy"
-        public struct Input: Sendable, Hashable {
-            public struct Path: Sendable, Hashable {
-                public var deputyId: Swift.String
-                public init(deputyId: Swift.String) {
-                    self.deputyId = deputyId
-                }
-            }
-            public var path: Operations.FollowDeputy.Input.Path
-            public struct Headers: Sendable, Hashable {
-                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.FollowDeputy.AcceptableContentType>]
-                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.FollowDeputy.AcceptableContentType>] = .defaultValues()) {
-                    self.accept = accept
-                }
-            }
-            public var headers: Operations.FollowDeputy.Input.Headers
-            public init(
-                path: Operations.FollowDeputy.Input.Path,
-                headers: Operations.FollowDeputy.Input.Headers = .init()
-            ) {
-                self.path = path
-                self.headers = headers
-            }
-        }
-        @frozen public enum Output: Sendable, Hashable {
-            public struct NoContent: Sendable, Hashable {
-                public init() {}
-            }
-            case noContent(Operations.FollowDeputy.Output.NoContent)
-            public static var noContent: Self {
-                .noContent(.init())
-            }
-            public var noContent: Operations.FollowDeputy.Output.NoContent {
-                get throws {
-                    switch self {
-                    case let .noContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "noContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            public struct UnprocessableContent: Sendable, Hashable {
-                @frozen public enum Body: Sendable, Hashable {
-                    case json(Components.Schemas.HTTPValidationError)
-                    public var json: Components.Schemas.HTTPValidationError {
-                        get throws {
-                            switch self {
-                            case let .json(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                public var body: Operations.FollowDeputy.Output.UnprocessableContent.Body
-                public init(body: Operations.FollowDeputy.Output.UnprocessableContent.Body) {
-                    self.body = body
-                }
-            }
-            case unprocessableContent(Operations.FollowDeputy.Output.UnprocessableContent)
-            public var unprocessableContent: Operations.FollowDeputy.Output.UnprocessableContent {
-                get throws {
-                    switch self {
-                    case let .unprocessableContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "unprocessableContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
-        }
-        @frozen public enum AcceptableContentType: AcceptableProtocol {
-            case json
-            case other(Swift.String)
-            public init?(rawValue: Swift.String) {
-                switch rawValue.lowercased() {
-                case "application/json":
-                    self = .json
-                default:
-                    self = .other(rawValue)
-                }
-            }
-            public var rawValue: Swift.String {
-                switch self {
-                case let .other(string):
-                    return string
-                case .json:
-                    return "application/json"
-                }
-            }
-            public static var allCases: [Self] {
-                [
-                    .json
-                ]
-            }
-        }
-    }
-    public enum UnfollowDeputy {
-        public static let id: Swift.String = "unfollowDeputy"
-        public struct Input: Sendable, Hashable {
-            public struct Path: Sendable, Hashable {
-                public var deputyId: Swift.String
-                public init(deputyId: Swift.String) {
-                    self.deputyId = deputyId
-                }
-            }
-            public var path: Operations.UnfollowDeputy.Input.Path
-            public struct Headers: Sendable, Hashable {
-                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnfollowDeputy.AcceptableContentType>]
-                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnfollowDeputy.AcceptableContentType>] = .defaultValues()) {
-                    self.accept = accept
-                }
-            }
-            public var headers: Operations.UnfollowDeputy.Input.Headers
-            public init(
-                path: Operations.UnfollowDeputy.Input.Path,
-                headers: Operations.UnfollowDeputy.Input.Headers = .init()
-            ) {
-                self.path = path
-                self.headers = headers
-            }
-        }
-        @frozen public enum Output: Sendable, Hashable {
-            public struct NoContent: Sendable, Hashable {
-                public init() {}
-            }
-            case noContent(Operations.UnfollowDeputy.Output.NoContent)
-            public static var noContent: Self {
-                .noContent(.init())
-            }
-            public var noContent: Operations.UnfollowDeputy.Output.NoContent {
-                get throws {
-                    switch self {
-                    case let .noContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "noContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            public struct UnprocessableContent: Sendable, Hashable {
-                @frozen public enum Body: Sendable, Hashable {
-                    case json(Components.Schemas.HTTPValidationError)
-                    public var json: Components.Schemas.HTTPValidationError {
-                        get throws {
-                            switch self {
-                            case let .json(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                public var body: Operations.UnfollowDeputy.Output.UnprocessableContent.Body
-                public init(body: Operations.UnfollowDeputy.Output.UnprocessableContent.Body) {
-                    self.body = body
-                }
-            }
-            case unprocessableContent(Operations.UnfollowDeputy.Output.UnprocessableContent)
-            public var unprocessableContent: Operations.UnfollowDeputy.Output.UnprocessableContent {
-                get throws {
-                    switch self {
-                    case let .unprocessableContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "unprocessableContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
-        }
-        @frozen public enum AcceptableContentType: AcceptableProtocol {
-            case json
-            case other(Swift.String)
-            public init?(rawValue: Swift.String) {
-                switch rawValue.lowercased() {
-                case "application/json":
-                    self = .json
-                default:
-                    self = .other(rawValue)
-                }
-            }
-            public var rawValue: Swift.String {
-                switch self {
-                case let .other(string):
-                    return string
-                case .json:
-                    return "application/json"
-                }
-            }
-            public static var allCases: [Self] {
-                [
-                    .json
-                ]
-            }
-        }
-    }
-    public enum ListFollowedThemes {
-        public static let id: Swift.String = "listFollowedThemes"
-        public struct Input: Sendable, Hashable {
-            public struct Headers: Sendable, Hashable {
-                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListFollowedThemes.AcceptableContentType>]
-                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListFollowedThemes.AcceptableContentType>] = .defaultValues()) {
-                    self.accept = accept
-                }
-            }
-            public var headers: Operations.ListFollowedThemes.Input.Headers
-            public init(headers: Operations.ListFollowedThemes.Input.Headers = .init()) {
-                self.headers = headers
-            }
-        }
-        @frozen public enum Output: Sendable, Hashable {
-            public struct Ok: Sendable, Hashable {
-                @frozen public enum Body: Sendable, Hashable {
-                    case json([Components.Schemas.AccountFollowedTheme])
-                    public var json: [Components.Schemas.AccountFollowedTheme] {
-                        get throws {
-                            switch self {
-                            case let .json(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                public var body: Operations.ListFollowedThemes.Output.Ok.Body
-                public init(body: Operations.ListFollowedThemes.Output.Ok.Body) {
-                    self.body = body
-                }
-            }
-            case ok(Operations.ListFollowedThemes.Output.Ok)
-            public var ok: Operations.ListFollowedThemes.Output.Ok {
-                get throws {
-                    switch self {
-                    case let .ok(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "ok",
-                            response: self
-                        )
-                    }
-                }
-            }
-            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
-        }
-        @frozen public enum AcceptableContentType: AcceptableProtocol {
-            case json
-            case other(Swift.String)
-            public init?(rawValue: Swift.String) {
-                switch rawValue.lowercased() {
-                case "application/json":
-                    self = .json
-                default:
-                    self = .other(rawValue)
-                }
-            }
-            public var rawValue: Swift.String {
-                switch self {
-                case let .other(string):
-                    return string
-                case .json:
-                    return "application/json"
-                }
-            }
-            public static var allCases: [Self] {
-                [
-                    .json
-                ]
-            }
-        }
-    }
-    public enum FollowTheme {
-        public static let id: Swift.String = "followTheme"
-        public struct Input: Sendable, Hashable {
-            public struct Path: Sendable, Hashable {
-                public var slug: Swift.String
-                public init(slug: Swift.String) {
-                    self.slug = slug
-                }
-            }
-            public var path: Operations.FollowTheme.Input.Path
-            public struct Headers: Sendable, Hashable {
-                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.FollowTheme.AcceptableContentType>]
-                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.FollowTheme.AcceptableContentType>] = .defaultValues()) {
-                    self.accept = accept
-                }
-            }
-            public var headers: Operations.FollowTheme.Input.Headers
-            public init(
-                path: Operations.FollowTheme.Input.Path,
-                headers: Operations.FollowTheme.Input.Headers = .init()
-            ) {
-                self.path = path
-                self.headers = headers
-            }
-        }
-        @frozen public enum Output: Sendable, Hashable {
-            public struct NoContent: Sendable, Hashable {
-                public init() {}
-            }
-            case noContent(Operations.FollowTheme.Output.NoContent)
-            public static var noContent: Self {
-                .noContent(.init())
-            }
-            public var noContent: Operations.FollowTheme.Output.NoContent {
-                get throws {
-                    switch self {
-                    case let .noContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "noContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            public struct UnprocessableContent: Sendable, Hashable {
-                @frozen public enum Body: Sendable, Hashable {
-                    case json(Components.Schemas.HTTPValidationError)
-                    public var json: Components.Schemas.HTTPValidationError {
-                        get throws {
-                            switch self {
-                            case let .json(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                public var body: Operations.FollowTheme.Output.UnprocessableContent.Body
-                public init(body: Operations.FollowTheme.Output.UnprocessableContent.Body) {
-                    self.body = body
-                }
-            }
-            case unprocessableContent(Operations.FollowTheme.Output.UnprocessableContent)
-            public var unprocessableContent: Operations.FollowTheme.Output.UnprocessableContent {
-                get throws {
-                    switch self {
-                    case let .unprocessableContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "unprocessableContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
-        }
-        @frozen public enum AcceptableContentType: AcceptableProtocol {
-            case json
-            case other(Swift.String)
-            public init?(rawValue: Swift.String) {
-                switch rawValue.lowercased() {
-                case "application/json":
-                    self = .json
-                default:
-                    self = .other(rawValue)
-                }
-            }
-            public var rawValue: Swift.String {
-                switch self {
-                case let .other(string):
-                    return string
-                case .json:
-                    return "application/json"
-                }
-            }
-            public static var allCases: [Self] {
-                [
-                    .json
-                ]
-            }
-        }
-    }
-    public enum UnfollowTheme {
-        public static let id: Swift.String = "unfollowTheme"
-        public struct Input: Sendable, Hashable {
-            public struct Path: Sendable, Hashable {
-                public var slug: Swift.String
-                public init(slug: Swift.String) {
-                    self.slug = slug
-                }
-            }
-            public var path: Operations.UnfollowTheme.Input.Path
-            public struct Headers: Sendable, Hashable {
-                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnfollowTheme.AcceptableContentType>]
-                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnfollowTheme.AcceptableContentType>] = .defaultValues()) {
-                    self.accept = accept
-                }
-            }
-            public var headers: Operations.UnfollowTheme.Input.Headers
-            public init(
-                path: Operations.UnfollowTheme.Input.Path,
-                headers: Operations.UnfollowTheme.Input.Headers = .init()
-            ) {
-                self.path = path
-                self.headers = headers
-            }
-        }
-        @frozen public enum Output: Sendable, Hashable {
-            public struct NoContent: Sendable, Hashable {
-                public init() {}
-            }
-            case noContent(Operations.UnfollowTheme.Output.NoContent)
-            public static var noContent: Self {
-                .noContent(.init())
-            }
-            public var noContent: Operations.UnfollowTheme.Output.NoContent {
-                get throws {
-                    switch self {
-                    case let .noContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "noContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            public struct UnprocessableContent: Sendable, Hashable {
-                @frozen public enum Body: Sendable, Hashable {
-                    case json(Components.Schemas.HTTPValidationError)
-                    public var json: Components.Schemas.HTTPValidationError {
-                        get throws {
-                            switch self {
-                            case let .json(body):
-                                return body
-                            }
-                        }
-                    }
-                }
-                public var body: Operations.UnfollowTheme.Output.UnprocessableContent.Body
-                public init(body: Operations.UnfollowTheme.Output.UnprocessableContent.Body) {
-                    self.body = body
-                }
-            }
-            case unprocessableContent(Operations.UnfollowTheme.Output.UnprocessableContent)
-            public var unprocessableContent: Operations.UnfollowTheme.Output.UnprocessableContent {
-                get throws {
-                    switch self {
-                    case let .unprocessableContent(response):
-                        return response
-                    default:
-                        try throwUnexpectedResponseStatus(
-                            expectedStatus: "unprocessableContent",
-                            response: self
-                        )
-                    }
-                }
-            }
-            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
-        }
-        @frozen public enum AcceptableContentType: AcceptableProtocol {
-            case json
-            case other(Swift.String)
-            public init?(rawValue: Swift.String) {
-                switch rawValue.lowercased() {
-                case "application/json":
-                    self = .json
-                default:
-                    self = .other(rawValue)
-                }
-            }
-            public var rawValue: Swift.String {
-                switch self {
-                case let .other(string):
-                    return string
-                case .json:
-                    return "application/json"
-                }
-            }
-            public static var allCases: [Self] {
-                [
-                    .json
-                ]
-            }
-        }
-    }
     public enum ListBookmarks {
         public static let id: Swift.String = "listBookmarks"
         public struct Input: Sendable, Hashable {
@@ -6268,6 +5700,80 @@ public enum Operations {
             }
             case ok(Operations.Health.Output.Ok)
             public var ok: Operations.Health.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    public enum HealthFreshness {
+        public static let id: Swift.String = "healthFreshness"
+        public struct Input: Sendable, Hashable {
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.HealthFreshness.AcceptableContentType>]
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.HealthFreshness.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.HealthFreshness.Input.Headers
+            public init(headers: Operations.HealthFreshness.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                @frozen public enum Body: Sendable, Hashable {
+                    case json(OpenAPIRuntime.OpenAPIValueContainer)
+                    public var json: OpenAPIRuntime.OpenAPIValueContainer {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                public var body: Operations.HealthFreshness.Output.Ok.Body
+                public init(body: Operations.HealthFreshness.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            case ok(Operations.HealthFreshness.Output.Ok)
+            public var ok: Operations.HealthFreshness.Output.Ok {
                 get throws {
                     switch self {
                     case let .ok(response):

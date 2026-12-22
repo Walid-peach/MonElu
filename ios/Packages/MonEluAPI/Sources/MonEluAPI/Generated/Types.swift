@@ -56,12 +56,6 @@ public protocol APIProtocol: Sendable {
     func updateMyProfile(_ input: Operations.UpdateMyProfile.Input) async throws -> Operations.UpdateMyProfile.Output
     func deleteMyAccount(_ input: Operations.DeleteMyAccount.Input) async throws -> Operations.DeleteMyAccount.Output
     func exportMyData(_ input: Operations.ExportMyData.Input) async throws -> Operations.ExportMyData.Output
-    func listFollowedDeputies(_ input: Operations.ListFollowedDeputies.Input) async throws -> Operations.ListFollowedDeputies.Output
-    func followDeputy(_ input: Operations.FollowDeputy.Input) async throws -> Operations.FollowDeputy.Output
-    func unfollowDeputy(_ input: Operations.UnfollowDeputy.Input) async throws -> Operations.UnfollowDeputy.Output
-    func listFollowedThemes(_ input: Operations.ListFollowedThemes.Input) async throws -> Operations.ListFollowedThemes.Output
-    func followTheme(_ input: Operations.FollowTheme.Input) async throws -> Operations.FollowTheme.Output
-    func unfollowTheme(_ input: Operations.UnfollowTheme.Input) async throws -> Operations.UnfollowTheme.Output
     func listBookmarks(_ input: Operations.ListBookmarks.Input) async throws -> Operations.ListBookmarks.Output
     func addBookmark(_ input: Operations.AddBookmark.Input) async throws -> Operations.AddBookmark.Output
     func removeBookmark(_ input: Operations.RemoveBookmark.Input) async throws -> Operations.RemoveBookmark.Output
@@ -70,6 +64,7 @@ public protocol APIProtocol: Sendable {
     func deletePreferences(_ input: Operations.DeletePreferences.Input) async throws -> Operations.DeletePreferences.Output
     func getAppConfig(_ input: Operations.GetAppConfig.Input) async throws -> Operations.GetAppConfig.Output
     func health(_ input: Operations.Health.Input) async throws -> Operations.Health.Output
+    func healthFreshness(_ input: Operations.HealthFreshness.Input) async throws -> Operations.HealthFreshness.Output
 }
 
 extension APIProtocol {
@@ -438,48 +433,6 @@ extension APIProtocol {
     public func exportMyData(headers: Operations.ExportMyData.Input.Headers = .init()) async throws -> Operations.ExportMyData.Output {
         try await exportMyData(Operations.ExportMyData.Input(headers: headers))
     }
-    public func listFollowedDeputies(headers: Operations.ListFollowedDeputies.Input.Headers = .init()) async throws -> Operations.ListFollowedDeputies.Output {
-        try await listFollowedDeputies(Operations.ListFollowedDeputies.Input(headers: headers))
-    }
-    public func followDeputy(
-        path: Operations.FollowDeputy.Input.Path,
-        headers: Operations.FollowDeputy.Input.Headers = .init()
-    ) async throws -> Operations.FollowDeputy.Output {
-        try await followDeputy(Operations.FollowDeputy.Input(
-            path: path,
-            headers: headers
-        ))
-    }
-    public func unfollowDeputy(
-        path: Operations.UnfollowDeputy.Input.Path,
-        headers: Operations.UnfollowDeputy.Input.Headers = .init()
-    ) async throws -> Operations.UnfollowDeputy.Output {
-        try await unfollowDeputy(Operations.UnfollowDeputy.Input(
-            path: path,
-            headers: headers
-        ))
-    }
-    public func listFollowedThemes(headers: Operations.ListFollowedThemes.Input.Headers = .init()) async throws -> Operations.ListFollowedThemes.Output {
-        try await listFollowedThemes(Operations.ListFollowedThemes.Input(headers: headers))
-    }
-    public func followTheme(
-        path: Operations.FollowTheme.Input.Path,
-        headers: Operations.FollowTheme.Input.Headers = .init()
-    ) async throws -> Operations.FollowTheme.Output {
-        try await followTheme(Operations.FollowTheme.Input(
-            path: path,
-            headers: headers
-        ))
-    }
-    public func unfollowTheme(
-        path: Operations.UnfollowTheme.Input.Path,
-        headers: Operations.UnfollowTheme.Input.Headers = .init()
-    ) async throws -> Operations.UnfollowTheme.Output {
-        try await unfollowTheme(Operations.UnfollowTheme.Input(
-            path: path,
-            headers: headers
-        ))
-    }
     public func listBookmarks(headers: Operations.ListBookmarks.Input.Headers = .init()) async throws -> Operations.ListBookmarks.Output {
         try await listBookmarks(Operations.ListBookmarks.Input(headers: headers))
     }
@@ -521,6 +474,9 @@ extension APIProtocol {
     }
     public func health(headers: Operations.Health.Input.Headers = .init()) async throws -> Operations.Health.Output {
         try await health(Operations.Health.Input(headers: headers))
+    }
+    public func healthFreshness(headers: Operations.HealthFreshness.Input.Headers = .init()) async throws -> Operations.HealthFreshness.Output {
+        try await healthFreshness(Operations.HealthFreshness.Input(headers: headers))
     }
 }
 
