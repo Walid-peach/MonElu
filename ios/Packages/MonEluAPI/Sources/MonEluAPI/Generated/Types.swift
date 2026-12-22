@@ -70,6 +70,7 @@ public protocol APIProtocol: Sendable {
     func deletePreferences(_ input: Operations.DeletePreferences.Input) async throws -> Operations.DeletePreferences.Output
     func getAppConfig(_ input: Operations.GetAppConfig.Input) async throws -> Operations.GetAppConfig.Output
     func health(_ input: Operations.Health.Input) async throws -> Operations.Health.Output
+    func healthFreshness(_ input: Operations.HealthFreshness.Input) async throws -> Operations.HealthFreshness.Output
 }
 
 extension APIProtocol {
@@ -521,6 +522,9 @@ extension APIProtocol {
     }
     public func health(headers: Operations.Health.Input.Headers = .init()) async throws -> Operations.Health.Output {
         try await health(Operations.Health.Input(headers: headers))
+    }
+    public func healthFreshness(headers: Operations.HealthFreshness.Input.Headers = .init()) async throws -> Operations.HealthFreshness.Output {
+        try await healthFreshness(Operations.HealthFreshness.Input(headers: headers))
     }
 }
 

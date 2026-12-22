@@ -6308,4 +6308,78 @@ public enum Operations {
             }
         }
     }
+    public enum HealthFreshness {
+        public static let id: Swift.String = "healthFreshness"
+        public struct Input: Sendable, Hashable {
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.HealthFreshness.AcceptableContentType>]
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.HealthFreshness.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.HealthFreshness.Input.Headers
+            public init(headers: Operations.HealthFreshness.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                @frozen public enum Body: Sendable, Hashable {
+                    case json(OpenAPIRuntime.OpenAPIValueContainer)
+                    public var json: OpenAPIRuntime.OpenAPIValueContainer {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                public var body: Operations.HealthFreshness.Output.Ok.Body
+                public init(body: Operations.HealthFreshness.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            case ok(Operations.HealthFreshness.Output.Ok)
+            public var ok: Operations.HealthFreshness.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
 }
