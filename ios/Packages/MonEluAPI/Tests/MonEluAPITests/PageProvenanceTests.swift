@@ -38,7 +38,7 @@ private func temporaryFile() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "origins-\(UUID().uuidString).json")
 }
 
-private let api = URL(string: "https://api.monelu.test")!
+private let api = URL(string: "https://api.example.test")!
 private let site = URL(string: "https://monelu.test/.well-known/monelu-origins.json")!
 
 struct PageProvenanceTests {
@@ -107,7 +107,7 @@ struct FallbackDiscoveryTests {
     @Test func aDocumentOnTheAPIHostIsNeverFetched() async {
         let requests = Requests()
         let discovery = FallbackDiscovery(
-            apiOrigin: api, configuredOrigins: [], documentURL: URL(string: "https://api.monelu.test/origins.json")!,
+            apiOrigin: api, configuredOrigins: [], documentURL: URL(string: "https://api.example.test/origins.json")!,
             storeFile: temporaryFile(), fetch: { url in requests.add(url); return Data() }
         )
         #expect(await discovery.refresh() == false)
