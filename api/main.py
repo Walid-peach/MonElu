@@ -9,6 +9,7 @@ import threading
 import time
 import traceback
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import psycopg2.errors
 import sentry_sdk
@@ -135,7 +136,7 @@ _warn_if_placeholder("DATABASE_URL", os.getenv("DATABASE_URL"), context="the API
 
 from starlette.concurrency import run_in_threadpool  # noqa: E402
 
-from api import groq_health  # noqa: E402
+from api import freshness, groq_health  # noqa: E402
 from api.auth import API_KEY_HEADER, record_usage, resolve_api_key  # noqa: E402
 from api.cache_headers import PRIVATE_NO_STORE, add_cache_control  # noqa: E402
 from api.client_address import TrustedClientMiddleware  # noqa: E402
@@ -665,3 +666,33 @@ def health() -> JSONResponse:
         )
 
     return JSONResponse(content=body, status_code=200 if all_ok else 207)
+
+
+@app.get(
+    "/health/freshness",
+    tags=["Health"],
+    summary="Three freshness signals for the external checker",
+)
+def health_freshness() -> JSONResponse:
+    """Whether the pipeline, the publication and the parliamentary record are current.
+
+    The external checker (ADR-054 layer 10) reads this address. `signals` holds
+    `pipeline_run` (the last finished ingestion run), `publication` (the last
+    approved publication) and `latest_vote` (the latest scrutin). Each carries
+    its `status`, the `source` it was read from, its moment `at`, the oldest
+    moment it accepts (`required_since`) and its `threshold` in words.
+
+    A signal is `ok`, `stale` (older than its threshold), `missing` (no row to
+    read) or, for `latest_vote` only, `recess` (stale during the summer break,
+    which is expected). Returns 200 when every signal is `ok` or `recess`, 503
+    with `status: stale` otherwise, and 503 with `status: unavailable` when the
+    database cannot be read. It is never cached and carries no personal data.
+    """
+    try:
+        with get_conn() as conn:
+            moments = freshness.read_moments(conn)
+    except Exception as exc:
+        logger.error("Freshness check DB error: %s", exc)
+        return JSONResponse(content={"status": "unavailable", "signals": None}, status_code=503)
+    body = freshness.evaluate(moments, datetime.now(UTC))
+    return JSONResponse(content=body, status_code=200 if body["status"] == freshness.OK else 503)
