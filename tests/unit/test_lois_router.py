@@ -74,6 +74,8 @@ def test_collapsed_kinds_are_the_adr_035_pair():
         ("AN21-DEBATS-SEANCE", True),
         ("CMP-DEBATS-AN-SEANCE", True),
         ("CMP-DEBATS-AN-DEC", True),
+        ("AN21-MOTION", True),
+        ("AN21-MOTION-VOTE", True),
         # Grouping nodes, Sénat steps and non-séance AN steps never bind.
         ("AN1-DEBATS", False),
         ("AN1-DEPOT", False),
@@ -83,10 +85,44 @@ def test_collapsed_kinds_are_the_adr_035_pair():
         ("CMP-DEBATS-SN-DEC", False),
         ("CMP-DEC", False),
         ("PROM-PUB", False),
+        ("ANNLEC-MOTION", False),
+        ("ANLDEF-MOTION-VOTE", False),
+        ("CMP-MOTION", False),
+        ("AN21-DGVT", False),
+        ("AN21-MOTION-RENVOI", False),
     ],
 )
 def test_bindable_acte_pattern(code_acte, bindable):
+    """Only the AN21 censure motion joins the séance steps (#807).
+
+    Rejection and CMP motions sit inside readings that already have séances,
+    so binding them would move votes that bind correctly today.
+    """
     assert bool(re.match(_BINDABLE_ACTE_PATTERN, code_acte)) is bindable
+
+
+PARCOURS_49_3 = [
+    _acte("AN1-DEPOT", "AN1-DEPOT", date(2026, 10, 14), 1),
+    _acte("AN21", "AN21", None, 10),
+    _acte("DGVT", "AN21-DGVT", date(2026, 12, 11), 11),
+    _acte("MOTION", "AN21-MOTION", date(2026, 12, 11), 12),
+]
+
+
+def test_censure_vote_binds_to_the_motion_when_no_seance_exists():
+    """PLFSS 2027 on 2026-12-14 (#807): a 49.3 engagement, then a censure motion.
+
+    The dossier reaches its censure votes with no AN séance at all.
+    """
+    assert bind_scrutin(date(2026, 12, 14), PARCOURS_49_3) == "MOTION"
+
+
+def test_censure_vote_prefers_the_motion_vote_of_its_day():
+    parcours = [
+        *PARCOURS_49_3,
+        _acte("MOTION-VOTE", "AN21-MOTION-VOTE", date(2026, 12, 14), 13),
+    ]
+    assert bind_scrutin(date(2026, 12, 14), parcours) == "MOTION-VOTE"
 
 
 def test_vote_on_the_whole_text_lands_on_the_decision_not_the_senat_step():

@@ -315,6 +315,11 @@ def test_flattened_ordinals_replay_the_acte_tree_in_pre_order(seed):
 
 
 DBT_TESTS = Path(__file__).resolve().parents[2] / "transform" / "tests"
+DBT_PATTERN_MACRO = DBT_TESTS.parent / "macros" / "bindable_acte_pattern.sql"
+
+
+def test_the_dbt_pattern_macro_is_the_router_pattern():
+    assert f"\n'{_BINDABLE_ACTE_PATTERN}'\n" in DBT_PATTERN_MACRO.read_text()
 
 
 @pytest.mark.parametrize(
@@ -326,4 +331,5 @@ DBT_TESTS = Path(__file__).resolve().parents[2] / "transform" / "tests"
 )
 def test_the_dbt_binding_assertions_use_the_router_pattern(name):
     sql = (DBT_TESTS / name).read_text()
-    assert f"'{_BINDABLE_ACTE_PATTERN}'" in sql
+    assert "{{ bindable_acte_pattern() }}" in sql
+    assert "DEBATS-(SEANCE" not in sql
