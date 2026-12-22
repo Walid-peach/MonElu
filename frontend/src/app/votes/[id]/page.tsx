@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import { api, nullIfMissing } from '@/lib/api'
+import { API_BASE, api, nullIfMissing } from '@/lib/api'
 import { getInitials, groupVotesByParty, partyHex, partyShort } from '@/lib/utils'
 import { VoteDetailClient } from './VoteDetailClient'
 import { JsonLd } from '@/components/JsonLd'
@@ -137,8 +137,6 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
     } catch { /* skip */ }
   }
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'https://monelu-production.up.railway.app'
-
   // One seat per recorded position (pour/contre/abstention/nonVotant) for the
   // hemicycle chart (MON-104). Absent deputies have no vote_positions row and
   // are deliberately not seated - the /deputies roster has no active-mandate
@@ -203,7 +201,7 @@ export default async function VoteDetailPage({ params }: { params: Promise<{ id:
           groups={groups}
           dissidents={dissidents}
           related={related}
-          apiUrl={apiUrl}
+          apiUrl={API_BASE}
           deputyLookup={deputyLookup}
           hemicycleDeputies={hemicycleDeputies}
         />

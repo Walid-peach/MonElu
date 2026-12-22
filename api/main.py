@@ -150,6 +150,7 @@ from api.db import (  # noqa: E402
 )
 from api.limiter import limiter  # noqa: E402
 from api.route_templates import route_template  # noqa: E402
+from api.versioning import VersionPrefixMiddleware  # noqa: E402
 from rag.chain.sql_router import warm_pool as _warm_sql_pool  # noqa: E402
 
 
@@ -201,6 +202,10 @@ For participation in the votes that matter most politically, prefer
 `/themes/{slug}`). To walk past that ceiling on `/votes`, page with the opaque
 `next_cursor` returned by each response (`?before=<cursor>`), which has no depth
 limit; `/deputies` has no cursor, but 577 seats fit inside the ceiling anyway.
+
+**Versioned paths.** Every route below also answers under `/v1`, identically
+(`/v1/deputies` is `/deputies`); `/health`, `/docs`, `/redoc` and
+`/openapi.json` stay unversioned.
 
 **Rates are 0-1 floats, not percentages.** `0.87` means 87%.
 
@@ -456,6 +461,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_middleware(VersionPrefixMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from api.routers import (  # noqa: E402
