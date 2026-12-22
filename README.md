@@ -151,14 +151,8 @@ The *rpm* column reads `-` because these routes carry no per-IP limit: every ver
 | GET | `/account/me` | - | The caller's own profile, read through the restricted role under RLS (#413) |
 | POST | `/account/me` | - | Create the caller's MonÉlu profile on first sign-in; idempotent (201 new, 200 existing) (#414) |
 | PATCH | `/account/me` | - | Update display name, language, department and circonscription (#414) |
-| DELETE | `/account/me` | - | Delete the account and, by cascade, every follow, bookmark and preference - irreversible (#414) |
+| DELETE | `/account/me` | - | Delete the account and, by cascade, every bookmark and preference - irreversible (#414) |
 | GET | `/account/export` | - | Every stored row about the caller as a JSON download (RGPD export, #414) |
-| GET | `/account/follows/deputies` | - | Followed deputies, with their public identity fields (#414) |
-| PUT | `/account/follows/deputies/{id}` | - | Follow a deputy; unknown id is 422 (#414) |
-| DELETE | `/account/follows/deputies/{id}` | - | Unfollow a deputy; idempotent (#414) |
-| GET | `/account/follows/themes` | - | Followed themes (#414) |
-| PUT | `/account/follows/themes/{slug}` | - | Follow one of the ten themes; unknown slug is 422 (#414) |
-| DELETE | `/account/follows/themes/{slug}` | - | Unfollow a theme; idempotent (#414) |
 | GET | `/account/bookmarks` | - | Bookmarked votes, with title, date and result (#414) |
 | PUT | `/account/bookmarks/{vote_id}` | - | Bookmark a vote; unknown id is 422 (#414) |
 | DELETE | `/account/bookmarks/{vote_id}` | - | Remove a bookmark; idempotent (#414) |

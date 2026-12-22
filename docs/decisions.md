@@ -1652,6 +1652,10 @@ An account is an upgrade for visitors who want their follows on more than one de
 **Data collected is the minimum for civic personalization:** display name, preferred language, department, circonscription, followed deputies, followed themes, bookmarks, notification preferences.
 No birthdate, no gender, no address, no phone.
 Each field carries an on-page explanation of why it is asked.
+
+**Amended by ADR-054 §11 (2026-12-19, #801):** followed deputies and followed themes are no longer collected.
+The `/account/follows/*` routes are gone and the export no longer carries follows; the two tables, empty on 2026-12-19, wait for a separate drop migration on Walid's decision (#819).
+
 **No political profile is ever derived.** Followed themes and quiz answers are stored as chosen and are never aggregated into an inferred label - the ADR-028 discipline extends here.
 
 **Territory granularity in v1 is department + circonscription.**
@@ -1947,6 +1951,8 @@ Tapping a deputy's circle filters the feed by requesting it with that deputy alo
 **7. Storage.**
 The list lives in `UserDefaults` on the phone; the previous single `monelu.followedDeputyID` migrates into it on first launch so no install loses its follow, and the per-deputy `monelu.lastSeenVoteAt.<id>` keys are unchanged.
 `app_private.followed_deputies` already holds several rows per profile, so the later account sync (#434) needs no schema change.
+
+**Amended by ADR-054 (2026-12-19, #801):** there is no account sync; the follow list never leaves the phone, and the `followed_*` tables are retired (#819).
 
 **Rejected:** retyping `deputy_id` into a list (breaks installed builds); a summed recap (a number about no one); one shared roll-up (double counts); keeping « Mon député » as a distinct single role (two stores for one concept).
 

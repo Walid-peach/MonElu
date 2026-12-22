@@ -144,8 +144,6 @@ CACHEABLE_ROUTES: dict[str, CacheableRoute] = {
 NEVER_CACHED_ROUTES: dict[str, str] = {
     "/account/bookmarks": "per-account",
     "/account/export": "per-account",
-    "/account/follows/deputies": "per-account",
-    "/account/follows/themes": "per-account",
     "/account/me": "per-account",
     "/account/preferences": "per-account",
     "/health": "live state; a cached copy would hide an outage",

@@ -75,30 +75,22 @@ extension Components {
         public struct AccountExport: Codable, Hashable, Sendable {
             public var exportedAt: Foundation.Date?
             public var profile: Components.Schemas.AccountExportProfile?
-            public var followedDeputies: [Components.Schemas.AccountExportFollowedDeputy]?
-            public var followedThemes: [Components.Schemas.AccountExportFollowedTheme]?
             public var bookmarks: [Components.Schemas.AccountExportBookmark]?
             public var notificationPreferences: Components.Schemas.AccountExportNotificationPreferences?
             public init(
                 exportedAt: Foundation.Date? = nil,
                 profile: Components.Schemas.AccountExportProfile? = nil,
-                followedDeputies: [Components.Schemas.AccountExportFollowedDeputy]? = nil,
-                followedThemes: [Components.Schemas.AccountExportFollowedTheme]? = nil,
                 bookmarks: [Components.Schemas.AccountExportBookmark]? = nil,
                 notificationPreferences: Components.Schemas.AccountExportNotificationPreferences? = nil
             ) {
                 self.exportedAt = exportedAt
                 self.profile = profile
-                self.followedDeputies = followedDeputies
-                self.followedThemes = followedThemes
                 self.bookmarks = bookmarks
                 self.notificationPreferences = notificationPreferences
             }
             public enum CodingKeys: String, CodingKey {
                 case exportedAt = "exported_at"
                 case profile
-                case followedDeputies = "followed_deputies"
-                case followedThemes = "followed_themes"
                 case bookmarks
                 case notificationPreferences = "notification_preferences"
             }
@@ -115,36 +107,6 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case voteId = "vote_id"
-                case createdAt = "created_at"
-            }
-        }
-        public struct AccountExportFollowedDeputy: Codable, Hashable, Sendable {
-            public var deputyId: Swift.String?
-            public var createdAt: Foundation.Date?
-            public init(
-                deputyId: Swift.String? = nil,
-                createdAt: Foundation.Date? = nil
-            ) {
-                self.deputyId = deputyId
-                self.createdAt = createdAt
-            }
-            public enum CodingKeys: String, CodingKey {
-                case deputyId = "deputy_id"
-                case createdAt = "created_at"
-            }
-        }
-        public struct AccountExportFollowedTheme: Codable, Hashable, Sendable {
-            public var themeSlug: Swift.String?
-            public var createdAt: Foundation.Date?
-            public init(
-                themeSlug: Swift.String? = nil,
-                createdAt: Foundation.Date? = nil
-            ) {
-                self.themeSlug = themeSlug
-                self.createdAt = createdAt
-            }
-            public enum CodingKeys: String, CodingKey {
-                case themeSlug = "theme_slug"
                 case createdAt = "created_at"
             }
         }
@@ -208,64 +170,6 @@ extension Components {
                 case createdAt = "created_at"
                 case updatedAt = "updated_at"
                 case authUserId = "auth_user_id"
-            }
-        }
-        public struct AccountFollowedDeputy: Codable, Hashable, Sendable {
-            public var deputyId: Swift.String?
-            public var fullName: Swift.String?
-            public var party: Swift.String?
-            public var partyShort: Swift.String?
-            public var department: Swift.String?
-            public var circonscription: Swift.String?
-            public var photoUrl: Swift.String?
-            public var followedAt: Foundation.Date?
-            public init(
-                deputyId: Swift.String? = nil,
-                fullName: Swift.String? = nil,
-                party: Swift.String? = nil,
-                partyShort: Swift.String? = nil,
-                department: Swift.String? = nil,
-                circonscription: Swift.String? = nil,
-                photoUrl: Swift.String? = nil,
-                followedAt: Foundation.Date? = nil
-            ) {
-                self.deputyId = deputyId
-                self.fullName = fullName
-                self.party = party
-                self.partyShort = partyShort
-                self.department = department
-                self.circonscription = circonscription
-                self.photoUrl = photoUrl
-                self.followedAt = followedAt
-            }
-            public enum CodingKeys: String, CodingKey {
-                case deputyId = "deputy_id"
-                case fullName = "full_name"
-                case party
-                case partyShort = "party_short"
-                case department
-                case circonscription
-                case photoUrl = "photo_url"
-                case followedAt = "followed_at"
-            }
-        }
-        public struct AccountFollowedTheme: Codable, Hashable, Sendable {
-            public var slug: Swift.String?
-            public var name: Swift.String?
-            public var followedAt: Foundation.Date?
-            public init(
-                slug: Swift.String? = nil,
-                name: Swift.String? = nil,
-                followedAt: Foundation.Date? = nil
-            ) {
-                self.slug = slug
-                self.name = name
-                self.followedAt = followedAt
-            }
-            public enum CodingKeys: String, CodingKey {
-                case slug
-                case name
-                case followedAt = "followed_at"
             }
         }
         public struct AccountNotificationPreferences: Codable, Hashable, Sendable {

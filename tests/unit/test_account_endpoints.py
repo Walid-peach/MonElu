@@ -70,7 +70,7 @@ def _concrete(path: str) -> str:
 
 def test_every_account_route_requires_a_bearer_token(client, profile_exists, account_pool):
     operations = _account_operations(client)
-    assert len(operations) == 17
+    assert len(operations) == 11
 
     spec = client.get("/openapi.json").json()["paths"]
     for method, path in operations:
@@ -105,17 +105,33 @@ def test_account_store_outage_is_503(client, profile_exists):
 # ---------------------------------------------------------------------------
 
 
-def test_unknown_theme_is_422_without_touching_the_database(client, profile_exists, account_pool):
-    r = client.put("/account/follows/themes/fiscalite", headers=AUTH)
-    assert r.status_code == 422
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/account/follows/deputies"),
+        ("PUT", "/account/follows/deputies/PA720892"),
+        ("DELETE", "/account/follows/deputies/PA720892"),
+        ("GET", "/account/follows/themes"),
+        ("PUT", "/account/follows/themes/agriculture"),
+        ("DELETE", "/account/follows/themes/agriculture"),
+    ],
+)
+def test_follows_have_no_server_route(client, profile_exists, account_pool, method, path):
+    r = client.request(method, path, headers=AUTH)
+    assert r.status_code == 404
     account_pool[0].getconn.assert_not_called()
+
+
+def test_no_published_route_carries_follows(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    assert not [p for p in paths if "follow" in p]
 
 
 @pytest.mark.parametrize(
     "path",
-    ["/account/follows/deputies/PA999999", "/account/bookmarks/VTANR5L17V9999"],
+    ["/account/bookmarks/VTANR5L17V9999"],
 )
-def test_unknown_deputy_or_vote_is_422_and_rolled_back(client, profile_exists, account_pool, path):
+def test_unknown_vote_is_422_and_rolled_back(client, profile_exists, account_pool, path):
     _pool, conn, cursor = account_pool
     cursor.fetchone.return_value = None  # the existence check finds nothing
 
@@ -238,7 +254,9 @@ def test_export_is_a_download_with_no_preferences_when_none_saved(
     body = r.json()
     assert body["profile"]["auth_user_id"] == str(AUTH_USER_ID)
     assert body["notification_preferences"] is None
-    assert body["followed_deputies"] == body["followed_themes"] == body["bookmarks"] == []
+    assert body["bookmarks"] == []
+    assert "followed_deputies" not in body
+    assert "followed_themes" not in body
 
 
 def test_preferences_default_to_false_before_any_save(client, profile_exists, account_pool):
