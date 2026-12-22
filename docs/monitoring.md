@@ -483,3 +483,43 @@ Reading it against the trigger:
 - Note the comparison on the first of each month; the trigger needs two consecutive months above half before ADR-041 is revisited.
 - Every figure is a floor and can be gamed: ad blockers, offline taps and private browsing (no session storage, so no `standalone_visit` or `install_prompt_available`) lose counts, and the endpoint is anonymous, so anyone can add counts within its 20-per-minute per-IP limit.
   Treat a sudden jump as suspect and check it against `app_installed` and the Vercel page views before acting on it.
+
+## 8. The AI spend ledger (#802, ADR-054 §8)
+
+Every model call reserves its maximum cost in `ai_spend_months` before it is sent, and the month's reserved plus spent can never pass $10.
+Migration 027 creates the tables; the Railway start hook applies it with the others.
+Run the commands below with `DATABASE_URL` pointing at the database you mean to read, from the repository root.
+
+```bash
+python -m rag.ai_ledger status
+```
+
+`status` prints the month's ceiling, spend, open reservations, calls charged at their maximum and refusals.
+Open reservations older than a few minutes belong to a process that died mid-call; they stay counted at their maximum until swept.
+
+```bash
+python -m rag.ai_ledger sweep
+```
+
+`sweep` charges every reservation older than 15 minutes at its maximum, which moves it from reserved to spent without changing what the ceiling sees.
+It never releases one by age.
+
+```bash
+python -m rag.ai_ledger reconcile usage.jsonl
+```
+
+`reconcile` lowers calls charged at their maximum to what the provider billed.
+Each line of the file is one request from the provider's usage record: `{"request_id": "...", "prompt_tokens": 0, "completion_tokens": 0}`.
+`request_id` is either MonÉlu's call id, which every request sends as `X-Client-Request-Id`, or the provider's own request id.
+Both counts must be present, integers and not negative; an embeddings call needs only `prompt_tokens`.
+A record that misses one is rejected and reported, and its call keeps its maximum, as does a call with no record at all.
+A call reconciles once: a second record for it changes nothing.
+
+When the ceiling is reached, chat and verify answer 503 with `Retry-After` until the next month, the summary jobs stop early, and every civic read keeps working.
+The refusals behind the 95% objective, per day and purpose:
+
+```sql
+SELECT day, purpose, refusals FROM ai_spend_refusals ORDER BY day DESC, purpose;
+```
+
+Prices live in `PRICES` in `rag/ai_ledger.py`, in dollars per million tokens; a model missing from it is refused, so a model change must add its price first.

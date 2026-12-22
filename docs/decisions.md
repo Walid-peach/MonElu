@@ -2692,6 +2692,26 @@ Phase 5's backfill rehearsal projects the billing-period average at about 436 MB
 Supabase Pro is bought on the storage trigger of §6, inside the $55 ceiling Walid set in phase 2, not on donation income.
 The rest of ADR-029 (donations first, the manual supporter tier, grants) stands; Walid's 2026-12-15 strategy (identity, membership, ownership and entitlements kept apart, for later organisations) revisits it in its own ADR, which this record does not write.
 
+### 18. The AI ledger in code (2026-12-19, #802)
+
+Layer 8 is `rag/ai_ledger.py` and migration 027, and it is the only place that builds a Groq or OpenAI client: `MeteredGroq` and `MeteredOpenAI` wrap the SDKs, and `tests/unit/test_ai_ledger_lint.py` fails on any other construction, `/health`'s catalog probe excepted because it runs no model.
+Chat, its classifier calls, verify, the query embeddings, the vote and agenda summaries and the RAG index build all go through them, so embeddings count against the same $10 as Groq.
+`ai_spend_months` holds one row per UTC month; its CHECK constraints keep reserved plus spent at or under the month's ceiling and the ceiling itself at or under $10, in micro-dollars.
+A reservation is one statement that adds the call's maximum only while it still fits, so concurrent callers are ordered by the row lock and none overshoots.
+The maximum is a strict bound: byte-level BPE never yields more tokens than UTF-8 bytes, so the prompt is bounded by its serialized bytes plus the chat template's overhead, and the output by `max_tokens`, which Groq counts reasoning against.
+A call without `max_tokens`, a streamed call or a model without a price in `PRICES` is refused, since nothing would bound it.
+After the response the call settles the cost the provider's `usage` reports, only when that report is complete: every count present, an integer and not negative, both counts for a chat model and the prompt count for an embeddings model.
+A response whose usage is missing or incomplete is charged at its maximum, because an unknown cost never counts as zero.
+A request the provider refused before running it (401, 403, 404, 413, 429) settles at zero; every other failure, timeouts included, is charged at its maximum, because it may have been billed.
+Each attempt is a reservation of its own: SDK retries are off, and the metered client retries 429, 5xx and connection errors itself.
+A reservation whose process died stays counted at its maximum; `python -m rag.ai_ledger sweep` moves reservations older than 15 minutes, past any call's timeout, to `charged_max`, and only `reconcile`, from the provider's usage record for the call's id, lowers one.
+`reconcile` holds a record to the same evidence: one without a request id or with a count missing, null, negative or not an integer is rejected and its call keeps its maximum, a call reconciles at most once under a row lock, and a CHECK constraint refuses a reconciled call without its counts.
+Every request carries its ledger id as `X-Client-Request-Id`, and a settled call keeps the provider's `x-request-id`, so a usage record can name either.
+When the ledger cannot be reached, the call is refused, never sent unmetered.
+A refusal reaches readers as 503 with `Retry-After`, the start of the next month for the ceiling and 30 seconds for an unreachable ledger; the summary scripts stop on it instead of counting errors, and civic reads never depend on it (§12).
+Refusals are counted per day and purpose in `ai_spend_refusals`, the denominator for the 95% objective.
+The daily cap per install is not built yet: no install identity exists in the app or the website, and an identifier a client sends is not a credential (rule 37), so it waits on its own issue.
+
 ### Rejected
 
 - **F, publication-first (80):** tied with V on score; its reliability costs a second publication target and a second place where a release can be half-written, for one maintainer with no on-call. It is V's named successor (§16, triggers below).

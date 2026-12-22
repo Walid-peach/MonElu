@@ -65,6 +65,8 @@ except ImportError:  # running as a plain file: python scripts/generate_vote_sum
 
 load_dotenv()
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -436,10 +438,9 @@ def main() -> None:
     import warnings
 
     warnings.filterwarnings("ignore")
-    from groq import Groq
+    from rag.ai_ledger import MeteredGroq
 
-    # max_retries=0: disable SDK-level retries so call_groq is the sole backoff controller.
-    client = Groq(api_key=groq_api_key, max_retries=0)
+    client = MeteredGroq("summary", timeout=60.0, retries=0)
 
     conn = psycopg2.connect(database_url)
 

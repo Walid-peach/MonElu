@@ -5,21 +5,20 @@ RAG pipeline: retrieve relevant chunks from pgvector, then answer with
 Groq openai/gpt-oss-120b.
 """
 
-import os
 import re
 
 from dotenv import load_dotenv
-from groq import Groq
 
 load_dotenv()
 
+from rag.ai_ledger import MeteredGroq  # noqa: E402
 from rag.chain.llm_router import detect_claim, llm_route  # noqa: E402
 from rag.chain.prompts import RAG_TEMPLATE, build_system_prompt  # noqa: E402
 from rag.chain.retriever import retrieve  # noqa: E402
 from rag.chain.sql_router import route as sql_route  # noqa: E402
 from rag.constants import LLM_MAX_TOKENS, LLM_MODEL  # noqa: E402
 
-_groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"), timeout=30.0)
+_groq_client = MeteredGroq("chat", timeout=30.0)
 
 _CONFIDENCE_PATTERN = re.compile(r"\[Confiance\s*:\s*(ÉLEVÉ|MOYEN|FAIBLE)\]", re.IGNORECASE)
 _CITATION_MARKER_PATTERN = re.compile(r"【([^】]*)】")
