@@ -193,7 +193,9 @@ struct DeputyModelTests {
 
 /// The live service against responses recorded from the production API.
 struct LiveDeputiesServiceTests {
-    static func service() throws -> LiveDeputiesService {
+    static func service(
+        gates: [String: Gate] = [:], answered: @escaping @Sendable (String) -> Void = { _ in }
+    ) throws -> LiveDeputiesService {
         LiveDeputiesService(client: operationClient([
             "listDeputies": try fixture("deputies"),
             "getDeputy": try fixture("deputy"),
@@ -201,7 +203,7 @@ struct LiveDeputiesServiceTests {
             "getDeputyVotes": try fixture("deputy_votes"),
             "getAlignment": try fixture("deputy_alignment"),
             "getDissidentVotes": try fixture("dissident_votes"),
-        ]))
+        ], gates: gates, answered: answered))
     }
 
     /// The profile page carries the alignment; the dissident votes list maps.
@@ -291,14 +293,30 @@ struct LiveDeputiesServiceTests {
     /// The page is handed over before it is whole: every part carries the
     /// profile, none carries more than the page that is returned, and the
     /// last one is short of at least a section.
-    @Test func profilePageShowsItsPartsAsTheyLand() async throws {
+    @Test(.timeLimit(.minutes(1))) func profilePageShowsItsPartsAsTheyLand() async throws {
+        let sections = ["getScorecard", "getAlignment", "getDeputyVotes"].map { ($0, Gate(opensAfter: 1)) }
+        let service = try Self.service(gates: Dictionary(uniqueKeysWithValues: sections))
         let parts = PageParts()
-        let page = try await Self.service().profilePage(id: "PA1008") { await parts.add($0) }
+        let page = try await service.profilePage(id: "PA1008") {
+            await parts.add($0)
+            sections.forEach { $0.1.signal() }
+        }
         let seen = await parts.pages
-        #expect(!seen.isEmpty)
-        #expect(seen.count <= 3)
+        #expect(seen.count == 3)
+        #expect(seen.first == DeputyProfilePage(profile: page.profile, sections: .init()))
         #expect(seen.allSatisfy { $0.profile == page.profile })
         #expect(seen.allSatisfy { $0 != page })
+        #expect(page.scorecard != nil && page.alignment != nil && page.recentVotes != nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func profilePageIsCompleteWhenTheProfileIsAnsweredLast() async throws {
+        let profile = Gate(opensAfter: 3)
+        let service = try Self.service(gates: ["getDeputy": profile]) { operation in
+            if operation != "getDeputy" { profile.signal() }
+        }
+        let parts = PageParts()
+        let page = try await service.profilePage(id: "PA1008") { await parts.add($0) }
+        #expect(await parts.pages.allSatisfy { $0 != page })
         #expect(page.scorecard != nil && page.alignment != nil && page.recentVotes != nil)
     }
 

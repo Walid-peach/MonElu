@@ -55,10 +55,14 @@ func stubClient(_ json: Data, status: HTTPResponse.Status = .ok, recorder: Reque
 /// Answers each operation with its own recorded body, and any other with 500.
 struct OperationTransport: ClientTransport {
     let responses: [String: Data]
+    var gates: [String: Gate] = [:]
+    var answered: @Sendable (String) -> Void = { _ in }
 
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
+        await gates[operationID]?.wait()
+        defer { answered(operationID) }
         guard let json = responses[operationID] else { return (HTTPResponse(status: .internalServerError), nil) }
         var response = HTTPResponse(status: .ok)
         response.headerFields[.contentType] = "application/json"
@@ -66,8 +70,31 @@ struct OperationTransport: ClientTransport {
     }
 }
 
-func operationClient(_ responses: [String: Data]) -> Client {
-    MonEluAPI.client(baseURL: URL(string: "https://api.test")!, transport: OperationTransport(responses: responses))
+func operationClient(
+    _ responses: [String: Data], gates: [String: Gate] = [:],
+    answered: @escaping @Sendable (String) -> Void = { _ in }
+) -> Client {
+    MonEluAPI.client(
+        baseURL: URL(string: "https://api.test")!,
+        transport: OperationTransport(responses: responses, gates: gates, answered: answered)
+    )
+}
+
+struct Gate: Sendable {
+    private let opensAfter: Int
+    private let signals: AsyncStream<Void>
+    private let continuation: AsyncStream<Void>.Continuation
+
+    init(opensAfter: Int) {
+        self.opensAfter = opensAfter
+        (signals, continuation) = AsyncStream.makeStream()
+    }
+
+    func signal() { continuation.yield() }
+
+    func wait() async {
+        for await _ in signals.prefix(opensAfter) {}
+    }
 }
 
 /// A `VotesService` that records its queries and replays scripted pages.
