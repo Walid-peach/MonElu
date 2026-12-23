@@ -888,6 +888,7 @@ The cutoff is read from it rather than from the rows, because a later run restam
 
 **What does not change.**
 `last_seen_at` is still stamped on every run for one more release, then goes; the dbt tests on the acte tree still read it until then.
+From #811, readers filter on `is_listed` instead of comparing `last_seen_run_id`, and `last_seen_at` goes after that (ADR-054's 2026-12-22 amendment, #808).
 `ingested_at`, `changed_at` and dbt's source freshness are untouched here, as rule 24 requires: they move to `ingestion_runs` and `releases` only in the B3 cutover (ADR-054 §7, #796).
 
 **Migration.**
@@ -1117,6 +1118,7 @@ The read is page-shaped, not analytical, and a mart would add a build step betwe
 Nothing is deleted, so ADR-053 decision 8 holds unchanged.
 `dossier_actes` rows that vanish from the export keep their stale `last_seen_at` and are filtered out on read, exactly as ADR-030 §2 does for agenda items.
 Since #684 the comparison reads `last_seen_run_id`, the run that last saw the row, rather than the timestamp (ADR-030's 2026-12-19 amendment).
+From #811 it reads `dossier_actes.is_listed`, which each complete dossiers run sets (ADR-054's 2026-12-22 amendment, #808).
 
 ### 4. The timeline is headline-first; amendment scrutins collapse
 
@@ -1502,6 +1504,7 @@ A summary generator that dies mid-sweep may have committed summaries it never re
 Everything above holds for ingestion into the B3 candidate, which keeps re-upserting and stamping `ingested_at` on every run.
 Published rows are written only when they change, so at the B3 cutover `loaded_at_field` moves off `ingested_at`: run freshness reads `ingestion_runs`, publication freshness reads `releases`, and the marts' `updated_at` becomes the publication time of the release that last wrote them (ADR-054 §7).
 `changed_at` keeps its meaning here and stays the cache-invalidation signal.
+A row entering or leaving its feed flips `is_listed` and moves `changed_at`, so the first blind spot above closes at the cutover (ADR-054's 2026-12-22 amendment, #808).
 
 ---
 
@@ -2737,6 +2740,88 @@ The daily cap per install is not built yet: no install identity exists in the ap
 - A failed gate reopens only the layer it names; layer 9 falls back to Next.js on Railway if no way under the file limit meets gate 4's criteria.
 - The product strategy changes (Vision B, 2026-12-15), the reader target changes, or a phase 1 fact is shown wrong.
 
+### Amendment, 2026-12-22 - Run stamps stay in the candidate; published readers filter on `is_listed` (#808)
+
+**Status:** Accepted, 2026-12-22, by Walid.
+It takes effect with #811 (readers) and #813 (cutover); until then production reads the stamps as before.
+
+**The problem.**
+A run stamp is a column every run rewrites on every row it sees.
+Three published reads compare one row's stamp with another's, which only works while every row is restamped on every run.
+Layer 7 publishes changed rows only, so after the cutover those comparisons break, and not only on a run that changes nothing:
+
+- **Sitting roster.** `deputy_seat_status` calls a deputy sitting when their `last_listed_at` equals the table's maximum.
+  One changed deputy is published with a newer stamp, becomes the maximum, and every other deputy turns `unconfirmed`: on 2026-12-22 that is 574 sitting deputies down to 1.
+- **Agenda.** The cutoff is the latest successful `ingest_agenda` run, read from the ledger.
+  Every item that run saw but did not change keeps an older run id, so the agenda (437 items passing the cutoff on 2026-12-22) keeps only the items that changed.
+- **Bill timeline.** An acte shows when its run id is at least its dossier's.
+  A changed dossier is published with the new id, its unchanged actes keep the old one, and that bill's timeline goes empty.
+
+Comparing the stamps in the publication diff instead would make every run rewrite every row, against layer 7's changed-rows rule and the cutover's no-change criterion.
+
+**Decision.**
+What readers need is membership (has the feed withdrawn this row or not), so membership becomes data.
+`deputies`, `agenda_items` and `dossier_actes` get `is_listed BOOLEAN NOT NULL DEFAULT FALSE`, an ordinary column that is compared and published like any other.
+It changes only when a row enters or leaves its feed, and that is a real change, published with its release.
+
+| Column | Compared by publication | Published readers | Read instead |
+|--------|-------------------------|-------------------|--------------|
+| `deputies.last_listed_at` | No | None | `deputies.is_listed` |
+| `agenda_items.last_seen_run_id` | No | None | `agenda_items.is_listed`, with the cancelled states as today |
+| `dossier_actes.last_seen_run_id` | No | None | `dossier_actes.is_listed` |
+| `dossiers.last_seen_run_id` | No | None | Nothing: it is only the other side of the acte comparison |
+| `last_seen_at` (all three feed tables) | No | None | `is_listed`, or the ledger for "when did the last dossier run finish" |
+| `ingested_at` (every base table that has it) | No | The API's deputy and vote details only, never a condition | `ingestion_runs` and `releases` for freshness (layer 7) |
+| `is_listed` | Yes | The three reads above | - |
+| `changed_at`, `last_release_id` | No, publication sets them | As layer 7 and ADR-039 say | - |
+
+**Who writes the flag.**
+Only the ingestion script of the feed that owns it, by these rules:
+
+- The upsert sets `is_listed` to true on every row it reads from the feed.
+- Once the whole feed is written, and only if the run wrote at least one of its rows, the script sets it to false on the rows the run did not see.
+  For actes, those are the unseen actes of the dossiers the run saw: a dossier the export dropped keeps its timeline, as today.
+  For agenda items, those are the unseen items dated on or after the run's `--since`: an item older than that was not looked for, so not seeing it says nothing.
+- A feed that fails before that point withdraws nothing, so readers keep the previous membership.
+- A deputy inserted from the all-mandates export (AMO20) starts false.
+- A flip of `is_listed` is a content change, so it moves `changed_at`.
+  This lets a withdrawal reach the cache scope by itself, which ADR-039 lists as a blind spot; the visible-item count that covers it today goes at the cutover, not before.
+
+**One response changes: past agenda days stay.**
+Production ingests the agenda over a rolling 30-day window, so today an item also disappears once its sitting is more than 30 days old.
+On 2026-12-22 that is the case of all 448 hidden items of 885; none was withdrawn by the feed.
+Flipping the flag as items age would publish a release for a withdrawal that never happened, on days the feed changed nothing.
+So an item that ages out keeps its flag, and `GET /agenda` for a past week goes on returning what was on the agenda instead of an empty week.
+Items hidden before #811 stay hidden, since its migration fills the flag from today's rule.
+The current week, the upcoming agenda and every other read return the same rows.
+
+`mandate_end` still wins over the flag: a deputy with an end date is `departed`, one without is `sitting` when listed and `unconfirmed` when not.
+
+**What happens to the stamps.**
+A candidate is a copy of the published tables, so the columns exist on both sides, and publication still copies them with a row that changed for another reason.
+There they say which run last changed the row, and no published reader may use them.
+`last_seen_run_id` stays, because ingestion needs it to find the rows a run did not see.
+`last_seen_at` and `last_listed_at` are dropped in a later migration, once no deployed code reads them; this replaces the "one more release" ADR-030's 2026-12-19 amendment gave `last_seen_at`.
+
+**What `ingested_at` means.**
+In the candidate, nothing changes (rule 24).
+In a published row, from the cutover, it is the time the run that last changed the row wrote it, not the last time MonÉlu checked it.
+`GET /deputies/{id}` and `GET /votes/{id}` keep returning it, because ADR-041 §5 lets a field go only once the minimum app version has moved past every build that reads it, and the app's generated client decodes it; #813 updates its description.
+Neither client shows it, and it must not be presented as a freshness date: `GET /health/freshness` answers that, and the release id (#797) says where a row came from.
+
+**dbt.**
+The tests validate the candidate and follow the same rule.
+Those that compare acte and dossier stamps filter on `is_listed`.
+Those that excuse a vote newer than the latest dossier run read that run's time from the last succeeded `ingest_dossiers` step in `ingestion_run_steps`, instead of the maximum stamp.
+
+**Rejected:**
+- **Compare the stamps like any other column:** every run would publish every row, and there would be no such thing as a no-change run.
+- **Keep the latest run id in a one-row published table:** the unchanged rows would still carry older ids, so the comparison would still fail.
+- **Delete the rows a feed drops, through `release_deletions`:** it breaks the upsert-only rule of ADR-030 and ADR-035, loses the summaries written for a row the feed drops for a day, and publication refuses to remove a row a reader's bookmark references.
+- **A flag on `dossiers`:** no reader hides a dossier the export dropped, so it would record something nobody reads.
+
+**Would reopen this:** a feed that lists its rows across several runs rather than whole each time, since "not seen by this run" would then no longer mean "withdrawn".
+
 ---
 
 ## ADR-055 - The iOS workflow builds before it boots the Simulator, without a cache, from a committed API client, and leaves API-only PRs to the snapshot (#756)
@@ -2863,5 +2948,5 @@ actions/runner-images#15553 is fixed (booting first would again cost nothing, bu
 35. Code carries no comments (ADR-050, #727) - a decision goes to this file, an excuse becomes an issue, a tautology is deleted; directives and docstrings are not comments; never raise an allowance in `comment-baseline.json`, and lower it in the change that deletes comments (`python scripts/comments.py update`)
 36. The API image is `Dockerfile` (ADR-052) - a file the API reads at runtime must be copied there and allowed in `.dockerignore`, the start command stays in `/bin/sh -c` and equal to `CMD`, and never add a cache mount or a source `COPY` before the dependency install
 37. The target architecture is V (ADR-054) - build toward its ten layer verdicts, keep F reachable (published reads are the API's own response models, every published read carries a release id, the read origin is configuration, a first-time client can find a fallback without the API), never treat merged implementation work as launch approval (launch waits on ADR-054 §15's gates), and never turn on the Cloudflare proxy or edge cache before trusted client-address handling and the public cache allowlist (ADR-054 §2); an identifier shipped in the site or the app is public, labels traffic only and never selects a rate-limit bucket or a `rate_limit_multiplier`
-38. B3 publication is the only way data reaches readers (ADR-054 §7) - ingestion writes to the candidate only, publication writes changed rows only in one transaction with its release row, every removal goes to `release_deletions`, release membership is never inferred from `changed_at`, and one request reads one snapshot
+38. B3 publication is the only way data reaches readers (ADR-054 §7) - ingestion writes to the candidate only, publication writes changed rows only in one transaction with its release row, every removal goes to `release_deletions`, release membership is never inferred from `changed_at`, and one request reads one snapshot; run stamps (`last_listed_at`, `last_seen_at`, `last_seen_run_id`, `ingested_at`) are never compared by publication, and from #811 no published reader may filter on one: membership of a feed is `is_listed` (ADR-054's 2026-12-22 amendment, #808)
 39. The AI ledger is the $10 ceiling (ADR-054 §8) - reserve before every model call, never release an abandoned reservation by age (settle it at its maximum until the provider's usage record shows less), and never call a model on a path that bypasses the ledger
