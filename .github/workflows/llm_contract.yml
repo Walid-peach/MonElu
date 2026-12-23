@@ -23,6 +23,7 @@ on:
     paths:
       # Any change to what model is called, or how, re-runs the contract.
       - 'rag/constants.py'
+      - 'rag/ai_ledger.py'
       - 'rag/chain/llm_router.py'
       - 'rag/chain/verify.py'
       - 'rag/chain/rag_chain.py'
@@ -40,6 +41,22 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    env:
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"  # pragma: allowlist secret
+    services:
+      postgres:
+        image: pgvector/pgvector:pg15
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci  # pragma: allowlist secret
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +74,9 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
+
+      - name: Create the AI spend ledger in the throwaway database
+        run: python scripts/migrate.py
 
       - name: Run live LLM contract tests
         env:
