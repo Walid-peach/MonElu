@@ -78,6 +78,8 @@ DEPUTIES_ZIP_PATH = (
 # the amendment summaries are rewritten; the rest wait for the next run (#630).
 DAILY_SUMMARY_LIMIT = 60
 
+NON_CRITICAL_TIMEOUT_S = 600
+
 
 def _download_zips(tmp_dir: str) -> tuple[str, str]:
     """Download each AN ZIP once; the steps read them via --zip-path."""
@@ -90,7 +92,7 @@ def _download_zips(tmp_dir: str) -> tuple[str, str]:
 
     log.info("Downloading deputies/organes ZIP once for deputies + party fix…")
     with open(deputies_path, "wb") as fh:
-        fh.write(download_with_retry(f"{AN_BASE_URL}{DEPUTIES_ZIP_PATH}", timeout=120))
+        fh.write(download_with_retry(f"{AN_BASE_URL}{DEPUTIES_ZIP_PATH}"))
 
     return scrutins_path, deputies_path
 
@@ -154,6 +156,8 @@ def run_step(
     parsing bug in the party step blocked mart refreshes for days even though votes
     and positions had ingested fine). A non-critical failure logs a `::error::`
     annotation, visible in the run summary, and returns None instead of raising.
+    One that hangs is killed after NON_CRITICAL_TIMEOUT_S and counts as failed:
+    on 2026-12-25 a stalled amendments download ran until the job was cancelled.
 
     With `run`, the outcome is also an `ingestion_run_steps` row, written before
     a critical failure raises (#684).
@@ -163,12 +167,19 @@ def run_step(
     log.info("━━━ Starting: %s ━━━", label)
     t0 = time.perf_counter()
     env = {**os.environ, "PYTHONPATH": PROJECT_ROOT}
-    result = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env)
+    timeout = None if critical else NON_CRITICAL_TIMEOUT_S
+    failure = None
+    try:
+        result = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env, timeout=timeout)
+        if result.returncode != 0:
+            failure = f"exit code {result.returncode}"
+    except subprocess.TimeoutExpired:
+        failure = f"a timeout after {timeout}s"
     elapsed = time.perf_counter() - t0
     if run is not None:
-        run.record(script, succeeded=result.returncode == 0, critical=critical, duration_s=elapsed)
-    if result.returncode != 0:
-        message = f"{label} failed with exit code {result.returncode}"
+        run.record(script, succeeded=failure is None, critical=critical, duration_s=elapsed)
+    if failure is not None:
+        message = f"{label} failed with {failure}"
         if critical:
             raise RuntimeError(message)
         print(f"::error::{message} (non-critical - pipeline continues)")

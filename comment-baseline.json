@@ -485,7 +485,7 @@
   "rag/pipeline/index_manager.py": 6,
   "ruff.toml": 8,
   "scripts/_cache_scope.py": 11,
-  "scripts/_http.py": 5,
+  "scripts/_http.py": 4,
   "scripts/_summaries.py": 26,
   "scripts/backfill_party_labels.py": 28,
   "scripts/build_summary_scope.py": 5,

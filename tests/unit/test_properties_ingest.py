@@ -187,7 +187,16 @@ def test_group_resolves_whatever_the_organe_ref_shape(mandat):
 class _Response:
     def __init__(self, status: int):
         self.status_code = status
-        self.content = b"ok"
+        self.headers = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return None
+
+    def iter_content(self, chunk_size):
+        return iter([b"ok"])
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -220,7 +229,7 @@ def test_download_retries_only_transient_statuses(monkeypatch, statuses):
     calls: list[int] = []
     queue = iter(statuses + [200] * _http.MAX_RETRIES)
 
-    def fake_get(url, timeout):
+    def fake_get(url, **kwargs):
         status = next(queue)
         calls.append(status)
         if status == CONNECTION_ERROR:

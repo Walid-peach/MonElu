@@ -6,12 +6,13 @@ rebuild and dbt run/test workflow steps even though core data had ingested).
 """
 
 import os
+import subprocess
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scripts.run_ingestion_prod import main, run_step
+from scripts.run_ingestion_prod import NON_CRITICAL_TIMEOUT_S, main, run_step
 
 
 def _fake_result(returncode: int):
@@ -45,6 +46,25 @@ def test_non_critical_success_returns_elapsed():
     with patch("scripts.run_ingestion_prod.subprocess.run", return_value=_fake_result(0)):
         elapsed = run_step("Fix party + department names", "update_party.py", critical=False)
     assert isinstance(elapsed, float)
+
+
+def test_a_hung_non_critical_step_is_killed_and_recorded_as_failed():
+    run = MagicMock()
+    with patch(
+        "scripts.run_ingestion_prod.subprocess.run",
+        side_effect=subprocess.TimeoutExpired("ingest_amendments.py", NON_CRITICAL_TIMEOUT_S),
+    ) as mock_run:
+        assert run_step("Amendments", "ingest_amendments.py", critical=False, run=run) is None
+    assert mock_run.call_args.kwargs["timeout"] == NON_CRITICAL_TIMEOUT_S
+    assert run.record.call_args.kwargs["succeeded"] is False
+
+
+def test_a_critical_step_has_no_time_limit():
+    with patch(
+        "scripts.run_ingestion_prod.subprocess.run", return_value=_fake_result(0)
+    ) as mock_run:
+        run_step("Votes", "ingest_votes.py")
+    assert mock_run.call_args.kwargs["timeout"] is None
 
 
 class TestDossiersStepIsNonCritical:

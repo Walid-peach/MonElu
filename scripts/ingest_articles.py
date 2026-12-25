@@ -182,7 +182,7 @@ def load_texts(zip_path: str | None) -> dict[str, list[dict]]:
     if zip_path:
         with open(zip_path, "rb") as fh:
             return read_texts(fh.read())
-    return read_texts(download_with_retry(f"{AN_BASE_URL}{DOSSIERS_ZIP_PATH}", timeout=120))
+    return read_texts(download_with_retry(f"{AN_BASE_URL}{DOSSIERS_ZIP_PATH}"))
 
 
 def page_loader():
@@ -192,7 +192,7 @@ def page_loader():
     def load_page(uid: str) -> dict:
         if uid not in pages:
             try:
-                page = download_with_retry(TEXT_URL.format(uid=uid), timeout=120)
+                page = download_with_retry(TEXT_URL.format(uid=uid))
                 pages[uid] = parse_articles(page.decode("utf-8", errors="ignore"))
             except RuntimeError as exc:  # a text the AN has not published as HTML
                 log.warning("No HTML for %s: %s", uid, exc)
