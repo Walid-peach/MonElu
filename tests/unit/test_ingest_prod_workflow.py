@@ -126,6 +126,25 @@ def test_gate_precedes_the_failure_notifications(steps):
     assert gate < _index_of(steps, "Email failure alert")
 
 
+@pytest.mark.parametrize("name", ["Notify failure", "Email failure alert"])
+def test_a_cancelled_run_is_reported_like_a_failed_one(steps, name):
+    """GitHub cancels a job that hits its time limit, and `failure()` is false then."""
+    condition = steps[_index_of(steps, name)]["if"]
+    assert "failure() || cancelled()" in condition
+    assert "!cancelled()" not in condition
+
+
+def test_long_steps_time_out_before_the_job_does(steps):
+    """A step past its limit fails and the tail still runs; a job past its limit is cancelled."""
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["ingest"]
+    long_steps = [steps[_index_of(steps, n)] for n in ("Run ingestion", "Rebuild RAG index")]
+    room_for_the_rest = 5
+    assert (
+        sum(s["timeout-minutes"] for s in long_steps) + room_for_the_rest
+        <= (job["timeout-minutes"])
+    )
+
+
 def test_dbt_test_and_source_freshness_are_separate_steps(steps):
     """Split so the run summary says which assertion tripped (MON-250)."""
     test_step = steps[_index_of(steps, "dbt test")]
