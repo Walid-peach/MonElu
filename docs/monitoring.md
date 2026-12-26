@@ -175,7 +175,7 @@ window between two runs, to a human reading `/health`.
 
 ADR-054 makes monitoring an independent external checker that watches three things: API availability, website availability and one freshness address.
 It runs as `.github/workflows/external_checker.yml`, a scheduled GitHub Actions workflow, so it sits outside Railway and Supabase and costs nothing on a public repository.
-Every 15 minutes (at :07, :22, :37 and :52) it runs `scripts/external_check.py`, which uses only the standard library and read-only `GET` requests to public addresses, and needs no new secret.
+It is scheduled every 15 minutes (at :07, :22, :37 and :52), though GitHub runs it far less often (see Limits), and it runs `scripts/external_check.py`, which uses only the standard library and read-only `GET` requests to public addresses, and needs no new secret.
 
 | Check | Address | Red when |
 |---|---|---|
@@ -230,7 +230,9 @@ It finds the previous verdict with `gh run list` and the workflow's own `GITHUB_
 
 ### Limits
 
-- GitHub may start a scheduled run late, sometimes by tens of minutes under load, so an outage is reported within about 15 to 30 minutes, not to the minute.
+- GitHub drops or delays most scheduled runs: in late December 2026 the last 16 were a median of 6.1 hours apart, and 7.5 hours at most, so an outage can go unreported for that long.
+  A missed ingestion is red from 03:00 UTC the next day and may be reported as late as about 10:30 UTC.
+  If the next ingestion succeeds before a check runs, the miss is never reported.
 - GitHub disables scheduled workflows in a public repository after 60 days without a commit; re-enable it from the Actions tab if that happens.
 - The checker and the daily ingestion both run on GitHub Actions, so an Actions outage silences both. `pipeline_run` turns red once Actions is back, but nothing reports during the outage itself.
   A free uptime monitor (UptimeRobot or Better Stack) on `GET /health/freshness` expecting `200` would cover that gap; it is optional and needs an account.
