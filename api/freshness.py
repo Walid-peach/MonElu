@@ -8,7 +8,9 @@ silences apart, each with its own threshold:
 * `pipeline_run` - the last finished ingestion run. The daily job runs on
   weekdays at 06:00 UTC (`.github/workflows/ingest_prod.yml`), so the threshold
   is the schedule itself: once a scheduled run is `RUN_GRACE` overdue, a run
-  must have finished since that slot. A dead cron is red within hours, and a
+  must have finished since that slot. GitHub starts the job up to 20 h late, so
+  the grace covers that and still ends before the next slot: a dead cron is red
+  within a day, and a
   weekend is never mistaken for one.
 * `publication` - the last approved publication. Until the B3 cutover (#796,
   #813) every successful run writes the published tables in place, so this
@@ -44,7 +46,7 @@ PARIS = ZoneInfo("Europe/Paris")
 INGEST_HOUR_UTC = 6
 INGEST_WEEKDAYS = frozenset(range(5))
 INGEST_CRON = f"0 {INGEST_HOUR_UTC} * * 1-5"
-RUN_GRACE = dt.timedelta(hours=3)
+RUN_GRACE = dt.timedelta(hours=21)
 PUBLICATION_MAX_AGE = dt.timedelta(days=7)
 VOTE_MAX_AGE = dt.timedelta(days=30)
 RECESS_START = (7, 15)

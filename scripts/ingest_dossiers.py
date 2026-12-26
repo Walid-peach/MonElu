@@ -121,7 +121,7 @@ def fetch_all_dossiers(zip_path: str | None = None) -> list[dict]:
     else:
         url = f"{AN_BASE_URL}{DOSSIERS_ZIP_PATH}"
         log.info("Downloading dossiers ZIP from %s…", url)
-        raw = download_with_retry(url, timeout=120)
+        raw = download_with_retry(url)
 
     dossiers: list[dict] = []
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:

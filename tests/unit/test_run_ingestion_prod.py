@@ -6,12 +6,13 @@ rebuild and dbt run/test workflow steps even though core data had ingested).
 """
 
 import os
+import subprocess
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scripts.run_ingestion_prod import main, run_step
+from scripts.run_ingestion_prod import NON_CRITICAL_TIMEOUT_S, TimeBudget, main, run_step
 
 
 def _fake_result(returncode: int):
@@ -45,6 +46,60 @@ def test_non_critical_success_returns_elapsed():
     with patch("scripts.run_ingestion_prod.subprocess.run", return_value=_fake_result(0)):
         elapsed = run_step("Fix party + department names", "update_party.py", critical=False)
     assert isinstance(elapsed, float)
+
+
+def test_a_hung_non_critical_step_is_killed_and_recorded_as_failed():
+    run = MagicMock()
+    with patch(
+        "scripts.run_ingestion_prod.subprocess.run",
+        side_effect=subprocess.TimeoutExpired("ingest_amendments.py", NON_CRITICAL_TIMEOUT_S),
+    ) as mock_run:
+        assert run_step("Amendments", "ingest_amendments.py", critical=False, run=run) is None
+    assert mock_run.call_args.kwargs["timeout"] == NON_CRITICAL_TIMEOUT_S
+    assert run.record.call_args.kwargs["succeeded"] is False
+
+
+def test_a_critical_step_has_no_time_limit():
+    with patch(
+        "scripts.run_ingestion_prod.subprocess.run", return_value=_fake_result(0)
+    ) as mock_run:
+        run_step("Votes", "ingest_votes.py")
+    assert mock_run.call_args.kwargs["timeout"] is None
+
+
+def test_a_hung_step_process_is_really_killed(tmp_path, monkeypatch):
+    monkeypatch.setattr("scripts.run_ingestion_prod.PROJECT_ROOT", str(tmp_path))
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "hang.py").write_text(
+        "import os, pathlib, time\n"
+        "pathlib.Path('pid').write_text(str(os.getpid()))\n"
+        "time.sleep(60)\n"
+    )
+    assert run_step("Hang", "hang.py", critical=False, budget=TimeBudget(left_s=2)) is None
+    with pytest.raises(ProcessLookupError):
+        os.kill(int((tmp_path / "pid").read_text()), 0)
+
+
+def test_non_critical_steps_share_one_time_budget():
+    budget = TimeBudget(left_s=100)
+    with (
+        patch(
+            "scripts.run_ingestion_prod.subprocess.run", return_value=_fake_result(0)
+        ) as mock_run,
+        patch("scripts.run_ingestion_prod.time.perf_counter", side_effect=[0, 70, 70, 100]),
+    ):
+        run_step("Agenda", "ingest_agenda.py", critical=False, budget=budget)
+        run_step("Bills", "ingest_bills.py", critical=False, budget=budget)
+    assert [call.kwargs["timeout"] for call in mock_run.call_args_list] == [100, 30]
+
+
+def test_a_step_without_time_left_fails_without_starting():
+    run = MagicMock()
+    with patch("scripts.run_ingestion_prod.subprocess.run") as mock_run:
+        step = run_step("Bills", "b.py", critical=False, run=run, budget=TimeBudget(left_s=0))
+    assert step is None
+    mock_run.assert_not_called()
+    assert run.record.call_args.kwargs["succeeded"] is False
 
 
 class TestDossiersStepIsNonCritical:

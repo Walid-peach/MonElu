@@ -62,14 +62,19 @@ def test_all_green_on_a_normal_weekday():
     assert body["signals"]["pipeline_run"]["source"] == "ingestion_runs.finished_at"
 
 
-def test_a_missed_run_turns_the_run_signal_red_three_hours_after_its_slot():
+def test_a_missed_run_turns_the_run_signal_red_before_the_next_slot():
     yesterday = TUESDAY_RUN - dt.timedelta(days=1)
-    before_grace = dt.datetime(2026, 12, 15, 8, 59, tzinfo=UTC)
-    after_grace = dt.datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
+    before_grace = dt.datetime(2026, 12, 16, 2, 59, tzinfo=UTC)
+    after_grace = dt.datetime(2026, 12, 16, 3, 0, tzinfo=UTC)
     assert _statuses(evaluate(_moments(run_at=yesterday), before_grace))["pipeline_run"] == OK
     body = evaluate(_moments(run_at=yesterday), after_grace)
     assert _statuses(body)["pipeline_run"] == STALE
     assert body["status"] == STALE
+
+
+def test_the_grace_covers_a_late_github_start_but_not_a_whole_day():
+    latest_start_seen = dt.timedelta(hours=20, minutes=15)
+    assert latest_start_seen < freshness.RUN_GRACE < dt.timedelta(days=1)
 
 
 def test_a_weekend_without_runs_stays_green():

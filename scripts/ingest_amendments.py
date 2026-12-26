@@ -245,7 +245,7 @@ def main() -> None:
         if not zip_path:
             zip_path = os.path.join(tmp_dir, "Amendements.json.zip")
             with open(zip_path, "wb") as fh:
-                fh.write(download_with_retry(f"{AN_BASE_URL}{AMENDMENTS_ZIP_PATH}", timeout=300))
+                fh.write(download_with_retry(f"{AN_BASE_URL}{AMENDMENTS_ZIP_PATH}"))
         index, total, skipped = read_amendments(zip_path)
 
     rows = []

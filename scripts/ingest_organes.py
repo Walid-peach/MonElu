@@ -34,7 +34,7 @@ def download_zip(zip_path: str | None = None) -> zipfile.ZipFile:
     else:
         url = AN_BASE + ZIP_PATH
         print(f"Downloading {url} …")
-        raw = download_with_retry(url, timeout=120)
+        raw = download_with_retry(url)
     print(f"  {len(raw):,} bytes loaded.")
     return zipfile.ZipFile(io.BytesIO(raw))
 
