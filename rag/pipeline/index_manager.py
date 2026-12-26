@@ -45,7 +45,7 @@ class BuildInterrupted(Exception):
 def _raise_on_termination():
     """Turn SIGTERM/SIGINT into `BuildInterrupted` for the duration of the block.
 
-    A GitHub Actions job timeout (`ingest_prod.yml`, `timeout-minutes: 30`) and
+    A GitHub Actions job timeout (`timeout-minutes` in `ingest_prod.yml`) and
     a cancelled workflow both send SIGTERM before SIGKILL. Under the default
     disposition that kills the process outright, so the `except`/`finally`
     cleanup never runs and `document_chunks_staging` survives with however many

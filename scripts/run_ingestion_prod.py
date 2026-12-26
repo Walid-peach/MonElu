@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 import psycopg2
@@ -78,6 +79,16 @@ DEPUTIES_ZIP_PATH = (
 # the amendment summaries are rewritten; the rest wait for the next run (#630).
 DAILY_SUMMARY_LIMIT = 60
 
+NON_CRITICAL_TIMEOUT_S = 600
+NON_CRITICAL_BUDGET_S = 900
+
+
+@dataclass
+class TimeBudget:
+    """The time the non-critical steps of one run still have between them."""
+
+    left_s: float = NON_CRITICAL_BUDGET_S
+
 
 def _download_zips(tmp_dir: str) -> tuple[str, str]:
     """Download each AN ZIP once; the steps read them via --zip-path."""
@@ -90,7 +101,7 @@ def _download_zips(tmp_dir: str) -> tuple[str, str]:
 
     log.info("Downloading deputies/organes ZIP once for deputies + party fix…")
     with open(deputies_path, "wb") as fh:
-        fh.write(download_with_retry(f"{AN_BASE_URL}{DEPUTIES_ZIP_PATH}", timeout=120))
+        fh.write(download_with_retry(f"{AN_BASE_URL}{DEPUTIES_ZIP_PATH}"))
 
     return scrutins_path, deputies_path
 
@@ -143,6 +154,7 @@ def run_step(
     extra_args: list[str] | None = None,
     critical: bool = True,
     run: Run | None = None,
+    budget: TimeBudget | None = None,
 ) -> float | None:
     """Run a script file as a subprocess, streaming its output. Returns elapsed seconds.
 
@@ -154,6 +166,10 @@ def run_step(
     parsing bug in the party step blocked mart refreshes for days even though votes
     and positions had ingested fine). A non-critical failure logs a `::error::`
     annotation, visible in the run summary, and returns None instead of raising.
+    One that hangs is killed after NON_CRITICAL_TIMEOUT_S and counts as failed:
+    on 2026-12-25 a stalled amendments download ran until the job was cancelled.
+    `budget` is shared by all of them, so several slow steps cannot use up the
+    job either; once it is spent the remaining steps fail without starting.
 
     With `run`, the outcome is also an `ingestion_run_steps` row, written before
     a critical failure raises (#684).
@@ -163,12 +179,26 @@ def run_step(
     log.info("━━━ Starting: %s ━━━", label)
     t0 = time.perf_counter()
     env = {**os.environ, "PYTHONPATH": PROJECT_ROOT}
-    result = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env)
+    timeout = None if critical else NON_CRITICAL_TIMEOUT_S
+    if timeout is not None and budget is not None:
+        timeout = min(timeout, budget.left_s)
+    failure = None
+    if timeout is not None and timeout <= 0:
+        failure = f"no time left in the {NON_CRITICAL_BUDGET_S}s shared by non-critical steps"
+    else:
+        try:
+            result = subprocess.run(cmd, cwd=PROJECT_ROOT, env=env, timeout=timeout)
+            if result.returncode != 0:
+                failure = f"exit code {result.returncode}"
+        except subprocess.TimeoutExpired:
+            failure = f"a timeout after {timeout:.0f}s"
     elapsed = time.perf_counter() - t0
+    if budget is not None:
+        budget.left_s -= elapsed
     if run is not None:
-        run.record(script, succeeded=result.returncode == 0, critical=critical, duration_s=elapsed)
-    if result.returncode != 0:
-        message = f"{label} failed with exit code {result.returncode}"
+        run.record(script, succeeded=failure is None, critical=critical, duration_s=elapsed)
+    if failure is not None:
+        message = f"{label} failed with {failure}"
         if critical:
             raise RuntimeError(message)
         print(f"::error::{message} (non-critical - pipeline continues)")
@@ -226,6 +256,7 @@ def main() -> None:
     # guard, so an AN record republished unchanged is not in the window.
     run_started_at = _now(lock_conn)
     scope = CacheScope()
+    budget = TimeBudget()
 
     soft_failures: list[str] = []
     # Holds the summary generators' changed-id files. Not the `tmp_dir` below:
@@ -263,6 +294,7 @@ def main() -> None:
                 ["--zip-path", deputies_zip],
                 critical=False,
                 run=run,
+                budget=budget,
             )
             if t_party is None:
                 soft_failures.append("Fix party + department names")
@@ -284,6 +316,7 @@ def main() -> None:
                 ["--since", args.since, "--run-id", str(run.run_id)],
                 critical=False,
                 run=run,
+                budget=budget,
             )
             if t_agenda is None:
                 soft_failures.append("Agenda")
@@ -304,6 +337,7 @@ def main() -> None:
                 ["--run-id", str(run.run_id)],
                 critical=False,
                 run=run,
+                budget=budget,
             )
             if t_dossiers is None:
                 soft_failures.append("Dossiers")
@@ -317,20 +351,31 @@ def main() -> None:
                 ["--since", args.since],
                 critical=False,
                 run=run,
+                budget=budget,
             )
             if t_amendments is None:
                 soft_failures.append("Amendments")
 
             # Same reasoning for article text (#642, ADR-044).
             t_articles = run_step(
-                "Articles", "ingest_articles.py", ["--since", args.since], critical=False, run=run
+                "Articles",
+                "ingest_articles.py",
+                ["--since", args.since],
+                critical=False,
+                run=run,
+                budget=budget,
             )
             if t_articles is None:
                 soft_failures.append("Articles")
 
             # Same reasoning for whole-text votes (#645, ADR-046).
             t_bills = run_step(
-                "Bills", "ingest_bills.py", ["--since", args.since], critical=False, run=run
+                "Bills",
+                "ingest_bills.py",
+                ["--since", args.since],
+                critical=False,
+                run=run,
+                budget=budget,
             )
             if t_bills is None:
                 soft_failures.append("Bills")
@@ -404,6 +449,7 @@ def main() -> None:
             ],
             critical=False,
             run=run,
+            budget=budget,
         )
         if t_summaries is None:
             soft_failures.append("Vote summaries")
@@ -425,6 +471,7 @@ def main() -> None:
             ["--changed-ids-out", agenda_summary_ids_path],
             critical=False,
             run=run,
+            budget=budget,
         )
         if t_agenda_summaries is None:
             soft_failures.append("Agenda summaries")

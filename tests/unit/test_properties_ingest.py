@@ -187,7 +187,18 @@ def test_group_resolves_whatever_the_organe_ref_shape(mandat):
 class _Response:
     def __init__(self, status: int):
         self.status_code = status
-        self.content = b"ok"
+        self.headers = {}
+        self.raw = self
+        self.left = [b"ok"]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return None
+
+    def read1(self, amt, decode_content):
+        return self.left.pop() if self.left else b""
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -208,7 +219,7 @@ CONNECTION_ERROR = 0
             st.just(CONNECTION_ERROR),
         ),
         min_size=1,
-        max_size=_http.MAX_RETRIES,
+        max_size=_http.DOWNLOAD_ATTEMPTS,
     )
 )
 def test_download_retries_only_transient_statuses(monkeypatch, statuses):
@@ -218,9 +229,9 @@ def test_download_retries_only_transient_statuses(monkeypatch, statuses):
     failure until it succeeds, fails permanently or runs out of attempts.
     """
     calls: list[int] = []
-    queue = iter(statuses + [200] * _http.MAX_RETRIES)
+    queue = iter(statuses + [200] * _http.DOWNLOAD_ATTEMPTS)
 
-    def fake_get(url, timeout):
+    def fake_get(url, **kwargs):
         status = next(queue)
         calls.append(status)
         if status == CONNECTION_ERROR:
@@ -234,8 +245,8 @@ def test_download_retries_only_transient_statuses(monkeypatch, statuses):
         return s in (429, CONNECTION_ERROR) or s >= 500
 
     expected: list[int] = []
-    for status in statuses + [200] * _http.MAX_RETRIES:
-        if len(expected) == _http.MAX_RETRIES:
+    for status in statuses + [200] * _http.DOWNLOAD_ATTEMPTS:
+        if len(expected) == _http.DOWNLOAD_ATTEMPTS:
             break
         expected.append(status)
         if not transient(status):

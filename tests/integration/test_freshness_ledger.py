@@ -76,7 +76,7 @@ def test_a_feed_run_alone_never_hides_a_missed_daily_pipeline(ledger):
     moments = freshness.read_moments(ledger)
     assert (moments.run_source, moments.run_at) == ("ingestion_runs.finished_at", friday_run)
 
-    body = freshness.evaluate(moments, MONDAY.replace(hour=9, minute=1))
+    body = freshness.evaluate(moments, MONDAY.replace(hour=3, minute=1) + dt.timedelta(days=1))
     statuses = {name: signal["status"] for name, signal in body["signals"].items()}
     assert statuses == {
         "pipeline_run": freshness.STALE,
@@ -84,5 +84,7 @@ def test_a_feed_run_alone_never_hides_a_missed_daily_pipeline(ledger):
         "latest_vote": freshness.OK,
     }
 
-    before_grace = freshness.evaluate(moments, MONDAY.replace(hour=8, minute=59))
+    before_grace = freshness.evaluate(
+        moments, MONDAY.replace(hour=2, minute=59) + dt.timedelta(days=1)
+    )
     assert before_grace["signals"]["pipeline_run"]["status"] == freshness.OK
