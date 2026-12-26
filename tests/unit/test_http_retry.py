@@ -20,7 +20,7 @@ import pytest
 import requests
 
 from scripts import _http
-from scripts._http import connect_with_retry, download_with_retry
+from scripts._http import DOWNLOAD_ATTEMPTS, connect_with_retry, download_with_retry
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 
@@ -29,7 +29,8 @@ def _response(status_code: int) -> Mock:
     resp = MagicMock(spec=requests.Response)
     resp.status_code = status_code
     resp.headers = {}
-    resp.iter_content = Mock(return_value=iter([b"payload"]))
+    resp.raw = Mock()
+    resp.raw.read1 = Mock(side_effect=[b"payload", b""])
     resp.__enter__ = Mock(return_value=resp)
     resp.__exit__ = Mock(return_value=None)
     if status_code >= 400:
@@ -61,14 +62,14 @@ class TestDownloadWithRetryTransientErrors:
             with patch("scripts._http.time.sleep"):
                 with pytest.raises(RuntimeError, match="last status: 429"):
                     download_with_retry("https://example.com/rate-limited.zip")
-        assert mock_get.call_count == 5
+        assert mock_get.call_count == DOWNLOAD_ATTEMPTS
 
     def test_500_retries_then_raises_with_last_status(self):
         with patch("scripts._http.requests.get", return_value=_response(500)) as mock_get:
             with patch("scripts._http.time.sleep"):
                 with pytest.raises(RuntimeError, match="last status: 500"):
                     download_with_retry("https://example.com/server-error.zip")
-        assert mock_get.call_count == 5
+        assert mock_get.call_count == DOWNLOAD_ATTEMPTS
 
     def test_success_after_transient_failure(self):
         with patch(
@@ -86,7 +87,7 @@ class TestDownloadWithRetryTransientErrors:
             with patch("scripts._http.time.sleep"):
                 with pytest.raises(RuntimeError, match="Failed to download"):
                     download_with_retry("https://example.com/unreachable.zip")
-        assert mock_get.call_count == 5
+        assert mock_get.call_count == DOWNLOAD_ATTEMPTS
 
 
 PAYLOAD = bytes(range(256)) * 1024
@@ -120,16 +121,36 @@ class _AnHandler(BaseHTTPRequestHandler):
         start = 0
         if self.headers.get("Range") and self.headers.get("If-Range") == etag:
             start = int(self.headers["Range"].removeprefix("bytes=").rstrip("-"))
+        if ending == "drip headers":
+            while not server.released.wait(0.02):
+                try:
+                    self.wfile.write(b"H")
+                except OSError:
+                    return
+            return
+        if start >= len(PAYLOAD):
+            self.send_error(416)
+            return
+        end = start + 1024 if ending == "short range" and start else len(PAYLOAD)
         self.send_response(206 if start else 200)
-        self.send_header("Content-Length", str(len(PAYLOAD) - start))
+        self.send_header("Content-Length", str(end - start))
         if start:
-            self.send_header("Content-Range", f"bytes {start}-{len(PAYLOAD) - 1}/{len(PAYLOAD)}")
+            self.send_header("Content-Range", f"bytes {start}-{end - 1}/{len(PAYLOAD)}")
         if server.resumable:
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("ETag", etag)
         self.end_headers()
         if ending == "whole":
             self.wfile.write(PAYLOAD[start:])
+            return
+        if ending == "short range" and start:
+            self.wfile.write(PAYLOAD[start:end])
+            return
+        if ending == "pause before the end":
+            self.wfile.write(PAYLOAD[start:-16])
+            self.wfile.flush()
+            server.released.wait(0.25)
+            self.wfile.write(PAYLOAD[-16:])
             return
         sent = max(start, HALF)
         self.wfile.write(PAYLOAD[start:sent])
@@ -148,7 +169,6 @@ class _AnHandler(BaseHTTPRequestHandler):
 def an_server(monkeypatch):
     monkeypatch.setattr(_http, "IDLE_TIMEOUT_S", 0.3)
     monkeypatch.setattr(_http, "SPEED_WINDOW_S", 0.2)
-    monkeypatch.setattr(_http, "CHUNK_BYTES", 16)
     monkeypatch.setattr(_http, "BACKOFF_BASE", 0.01)
     servers = []
 
@@ -186,12 +206,35 @@ class TestDownloadResumesAStalledTransfer:
         assert download_with_retry(url) == PAYLOAD
         assert server.ranges == [None, None]
 
-    def test_the_deadline_ends_a_download_that_never_finishes(self, an_server):
-        _, url = an_server(["trickle"])
+    def test_a_pause_before_the_last_bytes_does_not_fail_a_complete_file(
+        self, an_server, monkeypatch
+    ):
+        monkeypatch.setattr(_http, "MIN_BYTES_PER_S", 10 * len(PAYLOAD))
+        server, url = an_server(["pause before the end"])
+        assert download_with_retry(url) == PAYLOAD
+        assert server.ranges == [None]
+
+    def test_a_range_shorter_than_asked_is_continued_not_returned(self, an_server):
+        server, url = an_server(["cut", "short range", "whole"])
+        assert download_with_retry(url) == PAYLOAD
+        starts = [int(r.removeprefix("bytes=").rstrip("-")) for r in server.ranges[1:]]
+        assert starts[1] == starts[0] + 1024
+
+    def test_a_file_that_always_ends_early_is_never_returned(self, an_server):
+        _, url = an_server(["cut"], resumable=False)
+        with pytest.raises(RuntimeError, match=f"after {DOWNLOAD_ATTEMPTS} attempts"):
+            download_with_retry(url)
+
+    @pytest.mark.parametrize("ending", ["trickle", "drip headers"])
+    def test_the_deadline_interrupts_a_connection_that_never_goes_quiet(
+        self, an_server, monkeypatch, ending
+    ):
+        monkeypatch.setattr(_http, "SPEED_WINDOW_S", 60)
+        _, url = an_server([ending])
         started = time.monotonic()
         with pytest.raises(RuntimeError, match="within 1s"):
             download_with_retry(url, deadline_s=1)
-        assert time.monotonic() - started < 3
+        assert time.monotonic() - started < 2
 
 
 class TestConnectWithRetry:
