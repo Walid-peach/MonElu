@@ -58,6 +58,7 @@ jobs:
 
       - name: Run ingestion
         id: ingest
+        timeout-minutes: 28
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           AN_API_BASE_URL: ${{ secrets.AN_API_BASE_URL }}
@@ -67,6 +68,7 @@ jobs:
       - name: Rebuild RAG index
         id: rag_index
         continue-on-error: true
+        timeout-minutes: 16
         # Unconditional: vote corrections (upsert DO UPDATE, delta 0) and
         # summaries that soft-failed yesterday and succeed today must still
         # get re-embedded, not just runs with new votes (MON-218).
@@ -353,19 +355,19 @@ jobs:
             Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       - name: Notify failure
-        if: failure()
+        if: failure() || cancelled()
         run: |
-          echo "::error::Daily ingestion failed — data will go stale until fixed."
+          echo "::error::Daily ingestion failed or was cancelled - data will go stale until fixed."
           echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           echo "## ❌ Ingestion failed" >> "$GITHUB_STEP_SUMMARY"
           echo "See the failed step above. Data goes stale until this is fixed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Email failure alert
-        # Covers both a hard step failure above and a stale-data failure from
+        # Covers a hard step failure, a cancelled job and a stale-data failure from
         # "dbt snapshot + source freshness" (error_after thresholds in
         # transform/models/staging/_sources.yml). Skipped entirely if the mail
         # secrets aren't configured yet (e.g. before MON-99 setup is finished).
-        if: failure() && env.MAIL_SERVER != '' && env.NOTIFY_EMAIL_TO != ''
+        if: (failure() || cancelled()) && env.MAIL_SERVER != '' && env.NOTIFY_EMAIL_TO != ''
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: ${{ secrets.MAIL_SERVER }}
@@ -376,9 +378,10 @@ jobs:
           to: ${{ secrets.NOTIFY_EMAIL_TO }}
           from: MonÉlu CI <${{ secrets.MAIL_USERNAME }}>
           body: |
-            Daily ingestion (or the dbt source-freshness check) failed.
+            Daily ingestion (or the dbt source-freshness check) failed or was cancelled.
 
             Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            This could be a hard ingestion failure, or stale production data
+            This could be a hard ingestion failure, a run that hit its time
+            limit or was cancelled by hand, or stale production data
             (see transform/models/staging/_sources.yml for freshness thresholds).

@@ -46,6 +46,12 @@ still fire either way. Once set, a failed ingestion step *or* a `dbt source
 freshness` failure (stale data past the thresholds in
 `transform/models/staging/_sources.yml`) both trigger an email.
 
+A run that takes too long also counts as a failure.
+`Run ingestion` stops at 28 minutes and `Rebuild RAG index` at 16, both inside the job's 50.
+A step past its own limit fails, so the dbt steps after it that run on `!cancelled()`, the cache revalidation and the alert still run, and GitHub marks the run as failed.
+A job past its limit is only marked as cancelled, which is how the run of 25 December 2026 stopped without an alert.
+If that still happens, or if someone cancels the run by hand, the two failure steps run on `cancelled()` too.
+
 Since MON-250 the data-quality assertions no longer fail the job directly.
 `dbt snapshot`, `dbt test`, `dbt source freshness` and the quiz vote_id
 validation each run with `continue-on-error`, and a final `Data-quality gate`
