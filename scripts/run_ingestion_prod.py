@@ -535,7 +535,9 @@ def main() -> None:
                 f"{', '.join(soft_failures)}. Core data (deputies/votes/positions) is fine; "
                 f"these steps should be re-run or fixed."
             )
-    except BaseException:
+    except BaseException as exc:
+        reason = str(exc).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error::Ingestion failed: {reason}", flush=True)
         log.error("Ingestion failed — see above for details.")
         _close_failed_run(lock_conn, run.run_id)
         raise

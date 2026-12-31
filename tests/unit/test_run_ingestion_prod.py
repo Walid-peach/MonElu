@@ -108,7 +108,7 @@ class TestDossiersStepIsNonCritical:
     workflow runs after this script - untouched, exactly as the agenda step does.
     """
 
-    def _run_main(self, tmp_path, failing_script: str | None):
+    def _run_main(self, tmp_path, failing_script: str | None, download_error=None):
         """Drive main() end to end with the DB and the subprocesses stubbed out."""
         github_output = tmp_path / "github_output"
         github_output.write_text("")
@@ -125,7 +125,11 @@ class TestDossiersStepIsNonCritical:
             patch("scripts.run_ingestion_prod.row_count", return_value=0),
             patch("scripts.run_ingestion_prod.visible_agenda_count", return_value=0),
             patch("scripts.run_ingestion_prod.changed_ids", return_value=[]),
-            patch("scripts.run_ingestion_prod._download_zips", return_value=("a.zip", "b.zip")),
+            patch(
+                "scripts.run_ingestion_prod._download_zips",
+                return_value=("a.zip", "b.zip"),
+                side_effect=download_error,
+            ),
             patch("scripts.run_ingestion_prod.publish_scope"),
             patch.dict(
                 os.environ,
@@ -144,6 +148,13 @@ class TestDossiersStepIsNonCritical:
         """The contrast that makes the assertion above mean something."""
         with pytest.raises(RuntimeError, match="Votes failed"):
             self._run_main(tmp_path, failing_script="ingest_votes.py")
+
+    def test_the_reason_for_a_failed_run_is_one_escaped_annotation(self, tmp_path, capsys):
+        error = RuntimeError("100% down\r\n::warning::injected")
+        with pytest.raises(RuntimeError):
+            self._run_main(tmp_path, failing_script=None, download_error=error)
+        annotations = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("::")]
+        assert annotations == ["::error::Ingestion failed: 100%25 down%0D%0A::warning::injected"]
 
     def test_a_clean_run_reports_no_soft_failures(self, tmp_path):
         output = self._run_main(tmp_path, failing_script=None)

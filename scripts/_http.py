@@ -31,6 +31,8 @@ MIN_BYTES_PER_S = 1_000_000
 CHUNK_BYTES = 16 * 1024
 DOWNLOAD_DEADLINE_S = 300
 DOWNLOAD_ATTEMPTS = 7
+ZIP_SIGNATURE = b"PK"
+HTML_TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 CONTENT_RANGE = re.compile(r"bytes (?P<start>\d+)-\d+/(?P<total>\d+)")
 
 # Abort an ingestion run when more than this share of records fail to parse — a
@@ -42,6 +44,10 @@ SKIP_RATE_THRESHOLD = 0.05
 
 class StalledDownload(requests.RequestException):
     """A connection that delivers too little to be worth waiting for."""
+
+
+class NotAnExport(requests.RequestException):
+    """Anything but a ZIP served with a success status where an export was expected."""
 
 
 class _Body:
@@ -76,6 +82,16 @@ class _Body:
         etag = resp.headers.get("ETag", "")
         if self.total and resp.headers.get("Accept-Ranges") == "bytes" and etag.startswith('"'):
             self.etag = etag
+
+    def require_zip(self) -> None:
+        """During maintenance the AN answers 200 with a web page at every export's URL."""
+        if self.data.startswith(ZIP_SIGNATURE):
+            return
+        title = HTML_TITLE.search(self.data)
+        name = " ".join(title[1].decode("utf-8", "replace").split()) if title else ""
+        received = f"a web page ({name})" if name else "something that is not a ZIP file"
+        self.restart()
+        raise NotAnExport(f"the server sent {received} instead of the export")
 
     def restart(self) -> None:
         self.data.clear()
@@ -164,6 +180,8 @@ def download_with_retry(url: str, deadline_s: float = DOWNLOAD_DEADLINE_S) -> by
         held = len(body.data)
         try:
             _receive_until(url, body, give_up_at)
+            if url.endswith(".zip"):
+                body.require_zip()
             return bytes(body.data)
         except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
             response = getattr(exc, "response", None)
@@ -176,11 +194,11 @@ def download_with_retry(url: str, deadline_s: float = DOWNLOAD_DEADLINE_S) -> by
             suffix = f" (last status: {status})" if status is not None else ""
             if failures >= DOWNLOAD_ATTEMPTS:
                 raise RuntimeError(
-                    f"Failed to download {url} after {DOWNLOAD_ATTEMPTS} attempts{suffix}"
+                    f"Failed to download {url} after {DOWNLOAD_ATTEMPTS} attempts{suffix}: {exc}"
                 ) from exc
             if time.monotonic() + wait >= give_up_at:
                 raise RuntimeError(
-                    f"Failed to download {url} within {deadline_s:.0f}s{suffix}"
+                    f"Failed to download {url} within {deadline_s:.0f}s{suffix}: {exc}"
                 ) from exc
             log.warning(
                 "Request failed (%s) with %d bytes held. Retrying in %ss…",
