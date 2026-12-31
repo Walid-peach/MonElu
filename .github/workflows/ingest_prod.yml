@@ -83,9 +83,11 @@ jobs:
       # (freshness exists to alarm on silence; party changes and vote
       # corrections arrive without new votes - MON-218).
       - name: Install dbt
+        if: ${{ !cancelled() }}
         run: pip install "dbt-core>=1.9,<1.10" "dbt-postgres>=1.9,<1.10"
 
       - name: Write dbt profiles.yml
+        if: ${{ !cancelled() }}
         env:
           DBT_HOST: ${{ secrets.DBT_HOST }}
           DBT_PORT: ${{ secrets.DBT_PORT }}
@@ -95,6 +97,7 @@ jobs:
         run: python3 scripts/create_dbt_profile.py
 
       - name: Install dbt packages
+        if: ${{ !cancelled() }}
         run: cd transform && dbt deps --profiles-dir .
 
       - name: Run dbt transformations

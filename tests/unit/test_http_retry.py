@@ -90,6 +90,38 @@ class TestDownloadWithRetryTransientErrors:
         assert mock_get.call_count == DOWNLOAD_ATTEMPTS
 
 
+MAINTENANCE_PAGE = (
+    b'<!DOCTYPE html>\n<html lang="fr">\n<head>\n<title>Site en cours de maintenance</title>\n'
+)
+
+
+def _page() -> Mock:
+    resp = _response(200)
+    resp.raw.read1 = Mock(side_effect=[MAINTENANCE_PAGE, b""])
+    return resp
+
+
+class TestDownloadRefusesAWebPageForAnExport:
+    """2026-12-30: the AN's maintenance page came with a 200 and was saved as the export."""
+
+    def test_a_maintenance_page_is_retried_then_named_in_the_error(self):
+        pages = [_page() for _ in range(DOWNLOAD_ATTEMPTS)]
+        with patch("scripts._http.requests.get", side_effect=pages) as mock_get:
+            with patch("scripts._http.time.sleep"):
+                with pytest.raises(RuntimeError, match="Site en cours de maintenance"):
+                    download_with_retry("https://example.com/export.zip")
+        assert mock_get.call_count == DOWNLOAD_ATTEMPTS
+
+    def test_the_export_is_returned_once_maintenance_ends(self):
+        with patch("scripts._http.requests.get", side_effect=[_page(), _response(200)]):
+            with patch("scripts._http.time.sleep"):
+                assert download_with_retry("https://example.com/export.zip") == b"payload"
+
+    def test_a_page_asked_for_as_html_is_returned(self):
+        with patch("scripts._http.requests.get", return_value=_page()):
+            assert download_with_retry("https://example.com/text.html") == MAINTENANCE_PAGE
+
+
 PAYLOAD = bytes(range(256)) * 1024
 HALF = len(PAYLOAD) // 2
 

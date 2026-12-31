@@ -75,6 +75,13 @@ def test_operational_tail_runs_even_after_an_earlier_failure(steps):
         )
 
 
+@pytest.mark.parametrize("name", ["Install dbt", "Write dbt profiles.yml", "Install dbt packages"])
+def test_dbt_is_installed_even_when_the_ingestion_failed(steps, name):
+    """Without dbt the checks exit 127, and the gate reports that as stale data."""
+    exact = next(s for s in steps if s.get("name") == name)
+    assert "!cancelled()" in str(exact.get("if", ""))
+
+
 def test_gate_fails_the_job_on_every_gated_step(steps):
     gate = steps[_index_of(steps, "Data-quality gate")]
     assert gate.get("continue-on-error") is not True, "the gate itself must be able to fail the job"
