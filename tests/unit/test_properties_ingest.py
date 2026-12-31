@@ -189,7 +189,7 @@ class _Response:
         self.status_code = status
         self.headers = {}
         self.raw = self
-        self.left = [b"ok"]
+        self.left = [b"PK ok"]
 
     def __enter__(self):
         return self
@@ -254,7 +254,7 @@ def test_download_retries_only_transient_statuses(monkeypatch, statuses):
 
     last = expected[-1]
     if last == 200:
-        assert _http.download_with_retry("https://example.test/x.zip") == b"ok"
+        assert _http.download_with_retry("https://example.test/x.zip") == b"PK ok"
     else:
         with pytest.raises(RuntimeError):
             _http.download_with_retry("https://example.test/x.zip")

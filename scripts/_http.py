@@ -31,8 +31,8 @@ MIN_BYTES_PER_S = 1_000_000
 CHUNK_BYTES = 16 * 1024
 DOWNLOAD_DEADLINE_S = 300
 DOWNLOAD_ATTEMPTS = 7
-HTML_START = re.compile(rb"\s*<(?:!doctype html|html)\b", re.IGNORECASE)
-HTML_TITLE = re.compile(rb"<title>\s*(.*?)\s*</title>", re.IGNORECASE | re.DOTALL)
+ZIP_SIGNATURE = b"PK"
+HTML_TITLE = re.compile(rb"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 CONTENT_RANGE = re.compile(r"bytes (?P<start>\d+)-\d+/(?P<total>\d+)")
 
 # Abort an ingestion run when more than this share of records fail to parse — a
@@ -46,8 +46,8 @@ class StalledDownload(requests.RequestException):
     """A connection that delivers too little to be worth waiting for."""
 
 
-class WebPageInsteadOfExport(requests.RequestException):
-    """A web page served with a success status where a ZIP export was expected."""
+class NotAnExport(requests.RequestException):
+    """Anything but a ZIP served with a success status where an export was expected."""
 
 
 class _Body:
@@ -83,14 +83,15 @@ class _Body:
         if self.total and resp.headers.get("Accept-Ranges") == "bytes" and etag.startswith('"'):
             self.etag = etag
 
-    def refuse_web_page(self) -> None:
+    def require_zip(self) -> None:
         """During maintenance the AN answers 200 with a web page at every export's URL."""
-        if not HTML_START.match(self.data):
+        if self.data.startswith(ZIP_SIGNATURE):
             return
         title = HTML_TITLE.search(self.data)
-        name = title[1].decode("utf-8", "replace") if title else "untitled"
+        name = " ".join(title[1].decode("utf-8", "replace").split()) if title else ""
+        received = f"a web page ({name})" if name else "something that is not a ZIP file"
         self.restart()
-        raise WebPageInsteadOfExport(f"the server sent a web page ({name}) instead of the export")
+        raise NotAnExport(f"the server sent {received} instead of the export")
 
     def restart(self) -> None:
         self.data.clear()
@@ -180,7 +181,7 @@ def download_with_retry(url: str, deadline_s: float = DOWNLOAD_DEADLINE_S) -> by
         try:
             _receive_until(url, body, give_up_at)
             if url.endswith(".zip"):
-                body.refuse_web_page()
+                body.require_zip()
             return bytes(body.data)
         except (requests.RequestException, urllib3.exceptions.HTTPError) as exc:
             response = getattr(exc, "response", None)

@@ -536,7 +536,8 @@ def main() -> None:
                 f"these steps should be re-run or fixed."
             )
     except BaseException as exc:
-        print(f"::error::Ingestion failed: {exc}", flush=True)
+        reason = str(exc).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error::Ingestion failed: {reason}", flush=True)
         log.error("Ingestion failed — see above for details.")
         _close_failed_run(lock_conn, run.run_id)
         raise

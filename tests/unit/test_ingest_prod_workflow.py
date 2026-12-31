@@ -82,6 +82,16 @@ def test_dbt_is_installed_even_when_the_ingestion_failed(steps, name):
     assert "!cancelled()" in str(exact.get("if", ""))
 
 
+def test_dbt_run_is_skipped_when_the_ingestion_failed(steps):
+    """Without a condition of its own, a step runs only if every earlier one succeeded."""
+    assert "if" not in steps[_index_of(steps, "Run dbt transformations")]
+
+
+def test_the_gate_does_not_claim_the_ingestion_completed(steps):
+    """The gate also runs after a failed ingestion."""
+    assert "completed" not in steps[_index_of(steps, "Data-quality gate")]["run"]
+
+
 def test_gate_fails_the_job_on_every_gated_step(steps):
     gate = steps[_index_of(steps, "Data-quality gate")]
     assert gate.get("continue-on-error") is not True, "the gate itself must be able to fail the job"

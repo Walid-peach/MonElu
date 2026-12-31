@@ -312,7 +312,7 @@ jobs:
           {
             echo "## ❌ Data-quality checks failed"
             echo ""
-            echo "Ingestion, dbt run and the monitoring probes all completed - only the checks below failed:"
+            echo "These checks failed. The ingestion and dbt run report their own result in their steps above:"
             echo ""
             for item in "${failed[@]}"; do echo "- ${item}"; done
           } >> "$GITHUB_STEP_SUMMARY"
