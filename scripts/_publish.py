@@ -21,7 +21,8 @@ named by `last_release_id` and `release_deletions`, never inferred from
 Compared columns are every column but the key, the stamped columns,
 `last_release_id` and `RUN_STAMPS`, the columns a run rewrites on every row it
 sees. Run stamps are copied with a row that changed for another reason but never
-make a row change on their own; #808 decides which of them stay published.
+make a row change on their own, so no published reader may filter on one: `is_listed`
+says whether the feed still lists a row (ADR-054's 2026-12-22 amendment, #808).
 
 Deletions run children first, so a row a cascade would remove is always deleted,
 and recorded, on its own table first. A candidate child whose published parent
